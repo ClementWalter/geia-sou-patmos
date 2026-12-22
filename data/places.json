@@ -1,0 +1,212 @@
+{
+ "start": [
+  -1690,
+  20,
+  1.6
+ ],
+ "story": [
+  "skala",
+  "apocalypse",
+  "chora",
+  "monastere",
+  "moulins",
+  "prophete",
+  "grikos",
+  "kalikatsou",
+  "psili"
+ ],
+ "places": [
+  {
+   "id": "skala",
+   "n": "Skala, le port",
+   "x": -1715,
+   "y": -20,
+   "r": 90,
+   "t": "Le port de l'île. Les ferries du Pirée accostent ici, souvent au milieu de la nuit."
+  },
+  {
+   "id": "apocalypse",
+   "n": "Grotte de l'Apocalypse",
+   "x": -1641,
+   "y": -991,
+   "r": 55,
+   "t": "À mi-pente entre Skala et Chora. La tradition veut que Jean y ait reçu la vision du dernier livre du Nouveau Testament."
+  },
+  {
+   "id": "chora",
+   "n": "Chora",
+   "x": -1255,
+   "y": -1640,
+   "r": 70,
+   "t": "Le village blanc serré autour du monastère : ruelles couvertes, demeures d'armateurs, une chapelle à chaque coin."
+  },
+  {
+   "id": "monastere",
+   "n": "Monastère Saint-Jean",
+   "x": -1345,
+   "y": -1597,
+   "r": 60,
+   "t": "Fondé en 1088 par le moine Christodoulos, fortifié contre les pirates. Inscrit au patrimoine mondial en 1999."
+  },
+  {
+   "id": "moulins",
+   "n": "Les trois moulins",
+   "x": -1197,
+   "y": -1405,
+   "r": 55,
+   "t": "Au vent, sur la crête de Chora. Ils ont moulu le grain de l'île pendant des siècles."
+  },
+  {
+   "id": "prophete",
+   "n": "Prophète-Élie",
+   "x": -2000,
+   "y": -2558,
+   "r": 70,
+   "t": "Le sommet de l'île, à près de 270 m. Par temps clair on voit Samos, Ikaria, Leros et Lipsi."
+  },
+  {
+   "id": "grikos",
+   "n": "Grikos",
+   "x": -125,
+   "y": -2115,
+   "r": 90,
+   "t": "Une baie ronde abritée par l'îlot de Tragonisi, l'eau la plus calme de l'île."
+  },
+  {
+   "id": "kalikatsou",
+   "n": "Rocher de Kalikatsou",
+   "x": -10,
+   "y": -2905,
+   "r": 75,
+   "t": "Au bout de la langue de galets de Petra. Ses cavités taillées ont abrité des ermites."
+  },
+  {
+   "id": "psili",
+   "n": "Psili Ammos",
+   "x": -1470,
+   "y": -4965,
+   "r": 80,
+   "t": "La plage de sable fin du sud. On n'y vient qu'à pied ou en bateau."
+  },
+  {
+   "id": "petra",
+   "n": "Plage de Petra",
+   "x": -115,
+   "y": -3045,
+   "r": 70,
+   "t": "Galets blonds, lagune et tamaris, face à Tragonisi."
+  },
+  {
+   "id": "diakofti",
+   "n": "Diakofti",
+   "x": -563,
+   "y": -4058,
+   "r": 90,
+   "t": "L'isthme étroit qui retient le sud de l'île."
+  },
+  {
+   "id": "sapsila",
+   "n": "Sapsila",
+   "x": -203,
+   "y": -1278,
+   "r": 80,
+   "t": "Une crique calme sous Chora."
+  },
+  {
+   "id": "evangelismos",
+   "n": "Couvent de l'Annonciation",
+   "x": -2102,
+   "y": -1914,
+   "r": 65,
+   "t": "Un couvent en terrasses au-dessus de la côte ouest, connu pour ses broderies."
+  },
+  {
+   "id": "hochlakas",
+   "n": "Hochlakas",
+   "x": -2235,
+   "y": -290,
+   "r": 70,
+   "t": "L'autre rive de Skala : de gros galets multicolores et le soleil couchant en face."
+  },
+  {
+   "id": "aspri",
+   "n": "Aspri",
+   "x": -694,
+   "y": 405,
+   "r": 80,
+   "t": "Une petite plage au nord de la baie de Skala."
+  },
+  {
+   "id": "meloi",
+   "n": "Meloi",
+   "x": -690,
+   "y": 1050,
+   "r": 110,
+   "t": "Tamaris au bord de l'eau et voiliers au mouillage."
+  },
+  {
+   "id": "agriolivado",
+   "n": "Agriolivado",
+   "x": -720,
+   "y": 2110,
+   "r": 90,
+   "t": "Une baie de sable face à l'îlot d'Agia Thekla."
+  },
+  {
+   "id": "kampos",
+   "n": "Kampos",
+   "x": -723,
+   "y": 3282,
+   "r": 110,
+   "t": "Le village du nord, sa place et sa plage un peu plus bas."
+  },
+  {
+   "id": "lefkes",
+   "n": "Lefkes",
+   "x": -2157,
+   "y": 3483,
+   "r": 90,
+   "t": "Une vallée verte ouverte sur la mer à l'ouest, exposée au meltem."
+  },
+  {
+   "id": "lambi",
+   "n": "Lambi",
+   "x": 960,
+   "y": 4860,
+   "r": 100,
+   "t": "La plage aux galets de couleur. On les regarde, on les laisse."
+  },
+  {
+   "id": "kalogiron",
+   "n": "Livadi Kalogiron",
+   "x": -262,
+   "y": 5180,
+   "r": 100,
+   "t": "La prairie des moines, au bout de la route du nord."
+  },
+  {
+   "id": "vagia",
+   "n": "Vagia",
+   "x": 1065,
+   "y": 3560,
+   "r": 110,
+   "t": "Réputée pour l'eau la plus fraîche de l'île."
+  },
+  {
+   "id": "apollou",
+   "n": "Ermitage d'Apollou",
+   "x": 3058,
+   "y": 3201,
+   "r": 60,
+   "t": "Un ermitage isolé sur la côte est, près d'une source tiède."
+  },
+  {
+   "id": "geranos",
+   "n": "Panagia Geranou",
+   "x": 3437,
+   "y": 2003,
+   "r": 60,
+   "t": "Une chapelle blanche seule au bout du cap du nord-est."
+  }
+ ]
+}

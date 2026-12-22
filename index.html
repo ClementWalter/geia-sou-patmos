@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Patmos, à pied</title>
+<meta name="description" content="Se promener dans toute l'île de Patmos, à pied, à la nage ou en scooter.">
+<meta property="og:title" content="Geia sou Patmos">
+<meta property="og:description" content="Se promener dans toute l'île de Patmos, à pied, à la nage ou en scooter.">
+<meta property="og:image" content="https://clementwalter.github.io/geia-sou-patmos/preview.jpg">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=GFS+Didot&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div id="compass"><div id="ticks"></div><i></i></div>
+  <p id="goal"></p>
+  <div id="score"></div>
+  <div id="card" role="status"></div>
+  <p id="hint"></p>
+  <div id="keys"><kbd>Z Q S D</kbd> marcher <kbd>Maj</kbd> courir <kbd>Espace</kbd> sauter <kbd>F</kbd> scooter <kbd>M</kbd> carte <kbd>T</kbd> avancer l'heure</div>
+  <div id="stick"><span></span></div>
+  <div id="pads"><button data-act="jump">Saut</button><button data-act="scooter">Scooter</button><button data-act="use">Cloche</button><button data-act="map">Carte</button></div>
+</div>
+<div id="map" hidden><canvas></canvas><p>Clique un lieu déjà visité pour y retourner. <kbd>M</kbd> pour fermer.</p></div>
+<main id="title">
+  <h1>Patmos</h1>
+  <p>L'île entière, à pied : trente-quatre kilomètres carrés de relief réel, ses villages, ses plages et ses chapelles.</p>
+  <button id="play" disabled>Chargement de l'île…</button>
+  <button id="reset" hidden>Recommencer depuis le port</button>
+  <small>Photos Esri World Imagery · relief Copernicus GLO-30 · cartes © les contributeurs d'OpenStreetMap</small>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

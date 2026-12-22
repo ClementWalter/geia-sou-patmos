@@ -1,0 +1,170 @@
+// Patmos on foot: game loop, walker, scooter, camera, discoveries.
+import * as THREE from 'three';
+import {world, loadWorld, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
+import {buildSky, buildSea, setHour, light} from './sky.js';
+import {settleHouses, buildHouses, buildMonuments, nightWindows, turnMills, rockBoats, pierTop} from './village.js';
+import {plantChunk, dressTrees, dressGround, nearTrees} from './plants.js';
+import {avatar, poseAvatar} from './figure.js';
+import * as sound from './sound.js';
+
+const $ = q => document.querySelector(q), TAU = 2 * Math.PI, touch = matchMedia('(pointer: coarse)').matches;
+const EYE = 1.6, SWIM = 1.3, WALK = 2.1, RUN = 6.2, RIDE = 15, SAVE = 'patmos-a-pied';
+const renderer = new THREE.WebGLRenderer({canvas: $('#view'), antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.4 : 1.75)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .15, 90000), town = new THREE.Group(); scene.add(town);
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
+
+let places, saved = {}; try { saved = JSON.parse(localStorage.getItem(SAVE)) || {}; } catch { /* a blocked storage starts a new walk */ }
+const me = {x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, air: false, yaw: 0, pitch: -.12, face: 0, dist: 4.2, phase: 0, stroke: 0, run: 0, swim: 0, scooter: false, speed: 0, hour: 9, seen: new Set(), rung: new Set(), playing: false};
+const keys = new Set(), stick = {x: 0, y: 0};
+
+// Surface under a body whose feet are at z: ground, pier deck, or the sea bed held at swimming depth.
+export function floor(x, y) {
+  const d = -shore(x, y), g = ground(x, y), p = pierTop(x, y); if (p !== null) return Math.max(p, g);
+  return d > 0 ? WATER - Math.min(SWIM, .1 + d * .16) : Math.max(g, WATER - .05);
+}
+const inside = (x, y) => x > world.bounds[0] + 60 && x < world.bounds[1] - 60 && y > world.bounds[2] + 60 && y < world.bounds[3] - 60;
+const free = (x, y, z) => inside(x, y) && !blocked(x, y, z, me.scooter ? .5 : .3) && floor(x, y) - z < (me.scooter ? .6 : .75);
+function step(dx, dy) { let ok = true; if (free(me.x + dx, me.y, me.z)) me.x += dx; else { ok = false; me.vx = 0; } if (free(me.x, me.y + dy, me.z)) me.y += dy; else { ok = false; me.vy = 0; } return ok; }
+// Open length ahead of a spot in a direction, up to 40 m.
+const reach = (x, y, a) => { let d = 1; while (d < 40 && !blocked(x - Math.sin(a) * d, y + Math.cos(a) * d, floor(x, y), .4)) d += 1; return d; };
+// Nearest open spot to a wished one, on a road when there is one, facing the open side unless told where to look.
+function land(x, y, yaw) {
+  for (const road of [true, false]) for (let r = 0; r < 60; r += 1.5) for (let k = 0; k < 12; k++) {
+    const X = x + r * Math.cos(k * TAU / 12), Y = y + r * Math.sin(k * TAU / 12), z = floor(X, Y); if (shore(X, Y) < 2 || blocked(X, Y, z, .8) || road && (!onRoad(X, Y, -.3) || r > 40)) continue;
+    const dirs = Array.from({length: 16}, (_, q) => q * TAU / 16), a = yaw ?? dirs.sort((p, q) => reach(X, Y, q) + reach(X, Y, q + Math.PI) / 3 - reach(X, Y, p) - reach(X, Y, p + Math.PI) / 3)[0];
+    Object.assign(me, {x: X, y: Y, z, vx: 0, vy: 0, vz: 0, speed: 0, air: false, swim: 0, yaw: a, face: a}); return;
+  }
+}
+
+function move(dt) {
+  let fw = keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0, sd = keys.has('KeyD') ? 1 : 0; if (keys.has('KeyS') || keys.has('ArrowDown')) fw--; if (keys.has('KeyA')) sd--;
+  if (me.scooter) { if (keys.has('ArrowRight')) sd++; if (keys.has('ArrowLeft')) sd--; } else { if (keys.has('ArrowRight')) me.yaw -= 1.9 * dt; if (keys.has('ArrowLeft')) me.yaw += 1.9 * dt; }
+  fw += stick.y; sd += stick.x; const m = Math.hypot(fw, sd); if (m > 1) { fw /= m; sd /= m; }
+  const here = floor(me.x, me.y), depth = WATER - here, afloat = depth > SWIM - .25 && me.z < WATER; me.swim += ((afloat ? 1 : 0) - me.swim) * Math.min(1, 5 * dt);
+  if (me.scooter && depth > .35) { me.scooter = false; say('Le scooter reste au sec', ''); }
+  let pace;
+  if (me.scooter) {
+    const ahead = floor(me.x - Math.sin(me.face) * 3, me.y + Math.cos(me.face) * 3), slope = (ahead - here) / 3, top = RIDE * (1 - .45 * ramp(.1, .5, slope));
+    me.speed += (fw > 0 ? (top * fw - me.speed) * .7 : fw < 0 ? -(me.speed > .3 ? 14 : 2.5) : -me.speed * .5) * dt; me.speed = Math.max(-2.5, me.speed);
+    const turn = -sd * Math.min(1.7, 9 / (Math.abs(me.speed) + 2.2)) * Math.min(1, Math.abs(me.speed) / 2) * Math.sign(me.speed) * dt; me.face += turn; me.yaw += turn; me.lean = (me.lean || 0) + (sd * Math.min(1, me.speed / 12) * .3 - (me.lean || 0)) * 6 * dt;
+    const n = Math.max(1, Math.ceil(Math.abs(me.speed) * dt / .4)); for (let k = 0; k < n; k++) if (!step(-Math.sin(me.face) * me.speed * dt / n, Math.cos(me.face) * me.speed * dt / n)) { me.speed *= .82; }
+    pace = 0;
+  } else {
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(stick.x, stick.y) > .97, slope = Math.max(0, (floor(me.x + me.vx * .2, me.y + me.vy * .2) - here)), top = me.swim > .5 ? (run ? 2.2 : 1.3) : (run ? RUN : WALK) * (1 - .5 * ramp(.2, 1.1, slope)) * (depth > .2 ? .6 : 1);
+    const wx = (-Math.sin(me.yaw) * fw + Math.cos(me.yaw) * sd) * top, wy = (Math.cos(me.yaw) * fw + Math.sin(me.yaw) * sd) * top, k = 1 - Math.exp(-dt * (me.air ? 2 : 9)); me.vx += (wx - me.vx) * k; me.vy += (wy - me.vy) * k;
+    step(me.vx * dt, me.vy * dt); pace = Math.hypot(me.vx, me.vy);
+    if (pace > .15) { const want = Math.atan2(-me.vx, me.vy); me.face += Math.atan2(Math.sin(want - me.face), Math.cos(want - me.face)) * Math.min(1, 10 * dt); }
+    me.run += ((run && pace > 3 ? 1 : 0) - me.run) * Math.min(1, 6 * dt);
+    const before = Math.floor(me.phase / Math.PI); me.phase += pace * dt * (me.run > .5 ? 2.55 : 4.1); me.stroke += dt * (1 + 1.6 * Math.min(1, pace)); if (!me.air && pace > .5 && me.swim < .3 && Math.floor(me.phase / Math.PI) > before) sound.step(depth > 0);
+  }
+  const z = floor(me.x, me.y);
+  if (me.air) { me.vz -= 15 * dt; me.z += me.vz * dt; if (me.z <= z) { me.z = z; me.vz = 0; me.air = false; } } else if (me.z - z > .9) { me.air = true; me.vz = 0; } else me.z += (z - me.z) * Math.min(1, 16 * dt);
+  return pace;
+}
+const scooter = (() => {
+  const g = new THREE.Group(), L = c => new THREE.MeshLambertMaterial({color: c}), body = L(0x7fb3b8), black = L(0x23262a), seat = L(0x6b4630), chrome = L(0xc9ced2), add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+  const wheel = new THREE.TorusGeometry(.19, .065, 10, 22).rotateY(Math.PI / 2), ball = new THREE.SphereGeometry(1, 20, 14), b = new THREE.BoxGeometry(1, 1, 1); g.wheels = [add(wheel, black, 0, .25, -.66), add(wheel, black, 0, .25, .56)];
+  add(ball, body, 0, .46, .5, .24, .26, .42); add(b, body, 0, .27, -.06, .34, .06, .6); add(b, body, 0, .6, -.45, .4, .66, .05, -.22); add(ball, body, 0, .42, -.68, .1, .13, .24); add(b, seat, 0, .76, .38, .27, .1, .66);
+  add(b, chrome, 0, .97, -.5, .62, .035, .035); add(ball, chrome, 0, .97, -.55, .11, .11, .09); add(ball, L(0xffe9b0), 0, .97, -.62, .075, .075, .04); for (const s of [-1, 1]) { add(b, black, s * .33, .97, -.49, .13, .05, .05); add(new THREE.CylinderGeometry(.012, .012, .24), chrome, s * .27, 1.08, -.5); add(ball, chrome, s * .27, 1.21, -.5, .06, .045, .02); }
+  g.visible = false; g.lamp = new THREE.SpotLight(0xffe2b0, 0, 45, .62, 1, 1.2); g.lamp.position.set(0, 1, -.6); g.lamp.target.position.set(0, -.6, -10); g.add(g.lamp, g.lamp.target); return g;
+})();
+
+const cam = {x: 0, y: 0, z: 0, d: 4};
+function aim(dt) {
+  const h = (me.z + (me.scooter ? 1.35 : EYE - .1)) * (1 - me.swim) + (WATER + .5) * me.swim, want = me.dist + (me.scooter ? 1.6 + me.speed * .07 : 0), cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dy = -Math.cos(me.yaw) * cp, dz = -Math.sin(me.pitch); let d = want;
+  for (let t = .4; t <= want; t += .25) { const x = me.x + dx * t, y = me.y + dy * t, z = h + dz * t; if (z < Math.max(ground(x, y), WATER) + .3 || blocked(x, y, z, .25)) { d = Math.max(.7, t - .35); break; } }
+  cam.d += (d - cam.d) * (d < cam.d ? 1 : Math.min(1, 3 * dt)); const X = me.x + dx * cam.d, Y = me.y + dy * cam.d, Z = Math.max(h + dz * cam.d, Math.max(ground(X, Y), WATER) + .28);
+  camera.position.copy(V(X, Y, Z)); camera.lookAt(V(me.x, me.y, h + .15 - .06 * (4 - Math.min(4, cam.d)))); eye.value.copy(camera.position); avatar.root.visible = cam.d > .95;
+}
+
+// --- Discoveries -------------------------------------------------------------
+let cardTimer;
+function say(title, text) { const c = $('#card'); c.replaceChildren(Object.assign(document.createElement('b'), {textContent: title}), text || ''); c.classList.add('on'); clearTimeout(cardTimer); cardTimer = setTimeout(() => c.classList.remove('on'), 3500 + 45 * (text || '').length); }
+const goal = () => places.story.map(id => places.places.find(p => p.id === id)).find(p => !me.seen.has(p.id));
+const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, seen: [...me.seen], rung: [...me.rung], scooter: me.scooter})); } catch { /* the walk goes on without a memory */ } };
+function score() { $('#score').textContent = ''; $('#score').append(`${me.seen.size} / ${places.places.length} lieux`, document.createElement('br'), `${me.rung.size} / ${world.chapels.length} cloches`, document.createElement('br'), `${String(Math.floor(me.hour)).padStart(2, '0')} h ${String(Math.floor(me.hour % 1 * 6) * 10).padStart(2, '0')}`); }
+// Greek names in Latin letters.
+const PAIRS = {ου: 'ou', αι: 'ai', ει: 'ei', οι: 'oi', γγ: 'ng', μπ: 'b', ντ: 'd', θ: 'th', χ: 'ch', ψ: 'ps', ξ: 'x', α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ο: 'o', π: 'p', ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', ω: 'o'};
+export const latin = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(new RegExp(Object.keys(PAIRS).join('|'), 'gi'), m => { const t = PAIRS[m.toLowerCase()]; return m[0] === m[0].toLowerCase() ? t : t[0].toUpperCase() + t.slice(1); });
+let chapel = null;
+function discover() {
+  for (const p of places.places) if (!me.seen.has(p.id) && Math.hypot(p.x - me.x, p.y - me.y) < p.r) { me.seen.add(p.id); say(p.n, p.t); sound.bell(.2); store(); if (!goal() && places.story.includes(p.id)) setTimeout(() => say('Le tour est fait', 'Reste à trouver les autres plages et à sonner toutes les cloches.'), 9000); break; }
+  chapel = null; let best = 16; world.chapels.forEach((c, i) => { const d = Math.hypot(c.x - me.x, c.y - me.y); if (d < best) { best = d; chapel = i; } });
+  $('#hint').textContent = chapel !== null && !me.rung.has(chapel) ? (touch ? 'Touche Cloche pour la sonner' : 'E : sonner la cloche') + `, ${latin(world.chapels[chapel].n)}` : '';
+  const g = goal(); $('#goal').textContent = g ? `${g.n}, ${(d => d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km')(Math.hypot(g.x - me.x, g.y - me.y))}` : ''; score();
+}
+function ring() { if (chapel === null) return; sound.bell(.4 + (chapel * 7 % 10) / 10); if (!me.rung.has(chapel)) { me.rung.add(chapel); say(latin(world.chapels[chapel].n), `${me.rung.size} ${me.rung.size > 1 ? 'cloches sonnées' : 'cloche sonnée'} sur ${world.chapels.length}.`); store(); discover(); } }
+function compass() {
+  const box = $('#ticks'), w = box.parentNode.clientWidth, put = (el, bearing) => { const a = Math.atan2(Math.sin(bearing + me.yaw), Math.cos(bearing + me.yaw)); el.style.left = `${w / 2 + a / 1.15 * w / 2}px`; el.hidden = Math.abs(a) > 1.15; };
+  if (!box.children.length) for (const t of ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO', '◆']) box.append(Object.assign(document.createElement('span'), {textContent: t, className: t === '◆' ? 'goal' : ''}));
+  [...box.children].forEach((el, i) => { if (i < 8) put(el, i * TAU / 8); else { const g = goal(); if (g) put(el, Math.atan2(g.x - me.x, g.y - me.y)); else el.hidden = true; } });
+}
+
+// --- Map ---------------------------------------------------------------------
+const sheet = new Image(); sheet.src = 'world/island.jpg'; // Part of the island on the sheet (west, north, metres per unit), on 1000 x 1600 units.
+const WEST = -3500, NORTH = 6300, SPOT = 8;
+const toMap = (x, y) => [(x - WEST) / SPOT, (NORTH - y) / SPOT];
+function drawMap() {
+  const c = $('#map canvas'), g = c.getContext('2d'), k = 2; c.width = 1000 * k; c.height = 1600 * k; g.scale(k, k); g.drawImage(sheet, (WEST - world.bounds[0]) / 5, (world.bounds[3] - NORTH) / 5, 200 * SPOT, 320 * SPOT, 0, 0, 1000, 1600); g.strokeStyle = 'rgba(255,244,214,.55)';
+  for (const r of world.roads) { g.lineWidth = r.w > 4 ? 1.8 : .8; g.beginPath(); for (let q = 0; q < r.p.length; q += 2) g.lineTo(...toMap(r.p[q], r.p[q + 1])); g.stroke(); }
+  me.rung.forEach(i => { g.fillStyle = '#fff'; g.beginPath(); g.arc(...toMap(world.chapels[i].x, world.chapels[i].y), 3, 0, 7); g.fill(); });
+  g.font = '500 30px "Alegreya Sans"'; g.lineWidth = 6; g.strokeStyle = 'rgba(15,40,52,.85)';
+  const taken = [];
+  for (const p of [...places.places].sort((a, b) => b.y - a.y)) {
+    const [x, y] = toMap(p.x, p.y), next = goal() === p; if (!me.seen.has(p.id) && !next) continue;
+    g.fillStyle = next ? '#ffd27d' : '#f7f3e8'; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill();
+    // Labels too close to one another step down.
+    let v = y + 10; while (taken.some(([a, b]) => Math.abs(a - x) < 260 && Math.abs(b - v) < 30)) v += 4; taken.push([x, v]);
+    const right = x > 700; g.textAlign = right ? 'right' : 'left'; g.strokeText(p.n, x + (right ? -14 : 14), v); g.fillText(p.n, x + (right ? -14 : 14), v);
+  }
+  const [x, y] = toMap(me.x, me.y); g.save(); g.translate(x, y); g.rotate(-me.face); g.fillStyle = '#e4572e'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -22); g.lineTo(15, 16); g.lineTo(0, 8); g.lineTo(-15, 16); g.closePath(); g.fill(); g.stroke(); g.restore();
+}
+function openMap(on = $('#map').hidden) { $('#map').hidden = !on; keys.clear(); if (on) { document.exitPointerLock?.(); drawMap(); } }
+$('#map').addEventListener('click', ev => {
+  const c = $('#map canvas'); if (ev.target !== c) return openMap(false); const r = c.getBoundingClientRect(), x = WEST + (ev.clientX - r.left) / r.width * 1000 * SPOT, y = NORTH - (ev.clientY - r.top) / r.height * 1600 * SPOT;
+  const p = places.places.filter(q => me.seen.has(q.id)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (p && Math.hypot(p.x - x, p.y - y) < 260) { land(p.x, p.y); openMap(false); say(p.n, ''); store(); }
+});
+
+// --- Controls ----------------------------------------------------------------
+const acts = {jump() { if (!me.air && !me.scooter && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air) return; me.scooter = !me.scooter; me.speed = me.vx = me.vy = 0; if (me.scooter) me.yaw = me.face; }, use: ring, map: () => openMap(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
+const BIND = {Space: 'jump', KeyF: 'scooter', KeyE: 'use', KeyM: 'map', Semicolon: 'map', KeyT: 'hour'};
+addEventListener('keydown', ev => { if (!me.playing || ev.ctrlKey || ev.metaKey || ev.altKey) return; if (ev.code === 'Escape') return openMap(false); const letter = ev.key.toLowerCase(), act = letter === 'm' ? 'map' : BIND[ev.code]; if (act && !(act === 'map' && letter !== 'm')) { ev.preventDefault(); if (!ev.repeat || act === 'hour') acts[act](); return; } if (!$('#map').hidden) return; if (/^(Key[WASD]|Arrow|Shift)/.test(ev.code)) { ev.preventDefault(); keys.add(ev.code); } });
+addEventListener('keyup', ev => keys.delete(ev.code)); addEventListener('blur', () => keys.clear());
+const look = (dx, dy) => { me.yaw -= dx * .0032; me.pitch = Math.max(-1.2, Math.min(.55, me.pitch - dy * .0026)); };
+let drag = null; const view = $('#view');
+view.addEventListener('pointerdown', ev => { if (!me.playing) return; if (ev.pointerType === 'mouse') { try { view.requestPointerLock?.()?.catch?.(() => {}); } catch { /* dragging still turns the view */ } } drag = {id: ev.pointerId, x: ev.clientX, y: ev.clientY}; try { view.setPointerCapture(ev.pointerId); } catch { /* the pointer is gone */ } });
+view.addEventListener('pointermove', ev => { if (document.pointerLockElement === view) look(ev.movementX, ev.movementY); else if (drag && drag.id === ev.pointerId) { look((ev.clientX - drag.x) * 1.5, (ev.clientY - drag.y) * 1.5); drag.x = ev.clientX; drag.y = ev.clientY; } });
+for (const e of ['pointerup', 'pointercancel']) view.addEventListener(e, () => { drag = null; });
+view.addEventListener('wheel', ev => { ev.preventDefault(); me.dist = Math.max(1.6, Math.min(14, me.dist * Math.exp(ev.deltaY * .0012))); }, {passive: false});
+const pad = $('#stick'), knob = pad.firstElementChild, tilt = ev => { const r = pad.getBoundingClientRect(); let x = (ev.clientX - r.left - 62) / 46, y = -(ev.clientY - r.top - 62) / 46; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = `translate(${x * 38}px,${-y * 38}px)`; };
+pad.addEventListener('pointerdown', ev => { pad.setPointerCapture(ev.pointerId); tilt(ev); }); pad.addEventListener('pointermove', ev => { if (pad.hasPointerCapture(ev.pointerId)) tilt(ev); }); for (const e of ['pointerup', 'pointercancel']) pad.addEventListener(e, () => { stick.x = stick.y = 0; knob.style.transform = ''; });
+$('#pads').addEventListener('click', ev => { const a = ev.target.dataset?.act; if (a) acts[a](); });
+
+// --- Loop --------------------------------------------------------------------
+let last = 0, tick = 0;
+function stream() { streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); plantChunk(c, c.parts).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = null; }); dressTrees(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); }
+export function frame(dt) {
+  clock.value += dt; let pace = 0; const open = $('#map').hidden;
+  if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }
+  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: me.scooter ? 1 : 0});
+  scooter.visible = me.scooter;
+  if (me.scooter) { scooter.position.copy(A.position); const f = [-Math.sin(me.face), Math.cos(me.face)], tilt = Math.atan2(floor(me.x + f[0] * .7, me.y + f[1] * .7) - floor(me.x - f[0] * .7, me.y - f[1] * .7), 1.4); for (const o of [scooter, A]) { o.rotation.order = 'YXZ'; o.rotation.set(tilt, me.face, -(me.lean || 0)); } A.translateZ(.33); A.translateY(.27); scooter.wheels.forEach(w => { w.rotation.x -= me.speed * dt / .25; }); scooter.lamp.intensity = 60 * light.night; }
+  if (me.playing) aim(dt); else { const a = clock.value * .025 + 2.2; camera.position.copy(V(-1330 + 520 * Math.cos(a), -1560 + 520 * Math.sin(a), 330)); camera.lookAt(V(-1330, -1600, 185)); eye.value.copy(camera.position); }
+  setHour(scene, me.hour, A.position); nightWindows(); turnMills(dt); rockBoats(clock.value);
+  if (++tick % 12 === 0) { stream(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: me.scooter ? .07 : 0, rev: 48 + 9 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
+  if (me.playing) compass(); renderer.render(scene, camera);
+}
+function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (!game.paused) frame(dt); }
+
+async function boot() {
+  const [, p] = await Promise.all([loadWorld(), fetch('data/places.json').then(r => r.json())]); places = p;
+  buildSky(scene); buildTerrain(scene); buildHorizon(scene); buildSea(scene); settleHouses(); buildMonuments(scene); for (const c of chunks.values()) town.add(buildHouses(c)); scene.add(avatar.root, scooter); avatar.root.visible = true;
+  const old = Number.isFinite(saved.x); land(...(old ? [saved.x, saved.y, saved.yaw] : places.start)); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); }
+  $('#play').disabled = false; $('#play').textContent = old ? 'Reprendre la marche' : 'Débarquer à Skala'; $('#reset').hidden = !old; requestAnimationFrame(loop);
+}
+function play() { sound.startSound(); me.playing = true; $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); setTimeout(() => { $('#keys').style.opacity = 0; }, 16000); if (!me.seen.size) say('Patmos', 'Tu descends du ferry. Suis le losange de la boussole.'); }
+$('#play').addEventListener('click', play);
+$('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; me.scooter = false; land(...places.start); store(); play(); });
+export const game = {me, keys, stick, camera, scene, renderer, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, discover, goal, openMap, paused: false}; window.game = game;
+boot().catch(e => { console.error(e); $('#play').textContent = 'L\'île ne s\'est pas chargée. Recharge la page.'; });

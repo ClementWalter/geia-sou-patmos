@@ -22,18 +22,19 @@
   <div id="score"></div>
   <div id="card" role="status"></div>
   <p id="hint"></p>
-  <div id="keys"><kbd>Z Q S D</kbd> marcher <kbd>Maj</kbd> courir <kbd>Espace</kbd> sauter <kbd>F</kbd> scooter <kbd>M</kbd> carte <kbd>T</kbd> avancer l'heure</div>
+  <div id="keys"><kbd data-t="kMove">Z Q S D</kbd> <span data-t="walk">marcher</span> <kbd data-t="kShift">Maj</kbd> <span data-t="run">courir</span> <kbd data-t="kSpace">Espace</kbd> <span data-t="jump">sauter</span> <kbd>F</kbd> <span data-t="scooter">scooter</span> <kbd>M</kbd> <span data-t="map">carte</span> <kbd>T</kbd> <span data-t="hour">avancer l'heure</span></div>
   <div id="stick"><span></span></div>
-  <div id="pads"><button data-act="jump">Saut</button><button data-act="scooter">Scooter</button><button data-act="use">Cloche</button><button data-act="map">Carte</button></div>
+  <div id="pads"><button data-act="jump" data-t="bJump">Saut</button><button data-act="scooter" data-t="bScooter">Scooter</button><button data-act="use" data-t="bBell">Cloche</button><button data-act="map" data-t="bMap">Carte</button></div>
 </div>
-<div id="map" hidden><canvas></canvas><p>Clique un lieu déjà visité pour y retourner. <kbd>M</kbd> pour fermer.</p></div>
+<div id="map" hidden><canvas></canvas><p><span data-t="mapHelp">Clique un lieu déjà visité pour y retourner.</span> <kbd>M</kbd> <span data-t="mapClose">pour fermer.</span></p></div>
 <main id="title">
-  <h1>Patmos</h1>
-  <p>L'île entière, à pied : trente-quatre kilomètres carrés de relief réel, ses villages, ses plages et ses chapelles.</p>
-  <button id="play" disabled>Chargement de l'île…</button>
-  <button id="reset" hidden>Recommencer depuis le port</button>
-  <small>Photos Esri World Imagery · relief Copernicus GLO-30 · cartes © les contributeurs d'OpenStreetMap</small>
+  <h1 data-t="title">Patmos</h1>
+  <p data-t="intro">L'île entière, à pied : trente-quatre kilomètres carrés de relief réel, ses villages, ses plages et ses chapelles.</p>
+  <button id="play" data-t="loading" disabled>Chargement de l'île…</button>
+  <button id="reset" data-t="reset" hidden>Recommencer depuis le port</button>
+  <small data-t="credits">Photos Esri World Imagery · relief Copernicus GLO-30 · cartes © les contributeurs d'OpenStreetMap</small>
 </main>
+<select id="lang" aria-label="Langue" hidden></select>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@ import {buildSky, buildSea, setHour, light} from './sky.js';
 import {settleHouses, buildHouses, buildMonuments, nightWindows, turnMills, rockBoats, pierTop} from './village.js';
 import {plantChunk, dressTrees, dressGround, nearTrees} from './plants.js';
 import {avatar, poseAvatar} from './figure.js';
+import {t, own, greek, onLanguage, loadLanguage} from './language.js';
 import * as sound from './sound.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, touch = matchMedia('(pointer: coarse)').matches;
@@ -42,7 +43,7 @@ function move(dt) {
   if (me.scooter) { if (keys.has('ArrowRight')) sd++; if (keys.has('ArrowLeft')) sd--; } else { if (keys.has('ArrowRight')) me.yaw -= 1.9 * dt; if (keys.has('ArrowLeft')) me.yaw += 1.9 * dt; }
   fw += stick.y; sd += stick.x; const m = Math.hypot(fw, sd); if (m > 1) { fw /= m; sd /= m; }
   const here = floor(me.x, me.y), depth = WATER - here, afloat = depth > SWIM - .25 && me.z < WATER; me.swim += ((afloat ? 1 : 0) - me.swim) * Math.min(1, 5 * dt);
-  if (me.scooter && depth > .35) { me.scooter = false; say('Le scooter reste au sec', ''); }
+  if (me.scooter && depth > .35) { me.scooter = false; say(t('dry'), ''); }
   let pace;
   if (me.scooter) {
     const ahead = floor(me.x - Math.sin(me.face) * 3, me.y + Math.cos(me.face) * 3), slope = (ahead - here) / 3, top = RIDE * (1 - .45 * ramp(.1, .5, slope));
@@ -83,21 +84,23 @@ let cardTimer;
 function say(title, text) { const c = $('#card'); c.replaceChildren(Object.assign(document.createElement('b'), {textContent: title}), text || ''); c.classList.add('on'); clearTimeout(cardTimer); cardTimer = setTimeout(() => c.classList.remove('on'), 3500 + 45 * (text || '').length); }
 const goal = () => places.story.map(id => places.places.find(p => p.id === id)).find(p => !me.seen.has(p.id));
 const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, seen: [...me.seen], rung: [...me.rung], scooter: me.scooter})); } catch { /* the walk goes on without a memory */ } };
-function score() { $('#score').textContent = ''; $('#score').append(`${me.seen.size} / ${places.places.length} lieux`, document.createElement('br'), `${me.rung.size} / ${world.chapels.length} cloches`, document.createElement('br'), `${String(Math.floor(me.hour)).padStart(2, '0')} h ${String(Math.floor(me.hour % 1 * 6) * 10).padStart(2, '0')}`); }
+function score() { $('#score').textContent = ''; $('#score').append(t('places', {a: me.seen.size, b: places.places.length}), document.createElement('br'), t('bells', {a: me.rung.size, b: world.chapels.length}), document.createElement('br'), t('clock', {h: String(Math.floor(me.hour)).padStart(2, '0'), m: String(Math.floor(me.hour % 1 * 6) * 10).padStart(2, '0')})); }
 // Greek names in Latin letters.
 const PAIRS = {ου: 'ou', αι: 'ai', ει: 'ei', οι: 'oi', γγ: 'ng', μπ: 'b', ντ: 'd', θ: 'th', χ: 'ch', ψ: 'ps', ξ: 'x', α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ο: 'o', π: 'p', ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', ω: 'o'};
 export const latin = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(new RegExp(Object.keys(PAIRS).join('|'), 'gi'), m => { const t = PAIRS[m.toLowerCase()]; return m[0] === m[0].toLowerCase() ? t : t[0].toUpperCase() + t.slice(1); });
+const chapelName = i => { const n = world.chapels[i].n; return n === 'Chapelle' ? t('chapel') : greek() ? n : latin(n); };
+const distance = d => d < 1000 ? `${Math.round(d / 10) * 10} ${t('m')}` : `${(d / 1000).toFixed(1).replace('.', t('decimal'))} ${t('km')}`;
 let chapel = null;
 function discover() {
-  for (const p of places.places) if (!me.seen.has(p.id) && Math.hypot(p.x - me.x, p.y - me.y) < p.r) { me.seen.add(p.id); say(p.n, p.t); sound.bell(.2); store(); if (!goal() && places.story.includes(p.id)) setTimeout(() => say('Le tour est fait', 'Reste à trouver les autres plages et à sonner toutes les cloches.'), 9000); break; }
+  for (const p of places.places) if (!me.seen.has(p.id) && Math.hypot(p.x - me.x, p.y - me.y) < p.r) { me.seen.add(p.id); say(own(p.n), own(p.t)); sound.bell(.2); store(); if (!goal() && places.story.includes(p.id)) setTimeout(() => say(t('done'), t('doneText')), 9000); break; }
   chapel = null; let best = 16; world.chapels.forEach((c, i) => { const d = Math.hypot(c.x - me.x, c.y - me.y); if (d < best) { best = d; chapel = i; } });
-  $('#hint').textContent = chapel !== null && !me.rung.has(chapel) ? (touch ? 'Touche Cloche pour la sonner' : 'E : sonner la cloche') + `, ${latin(world.chapels[chapel].n)}` : '';
-  const g = goal(); $('#goal').textContent = g ? `${g.n}, ${(d => d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km')(Math.hypot(g.x - me.x, g.y - me.y))}` : ''; score();
+  $('#hint').textContent = chapel !== null && !me.rung.has(chapel) ? t(touch ? 'ringTouch' : 'ringKey', {n: chapelName(chapel)}) : '';
+  const g = goal(); $('#goal').textContent = g ? t('away', {n: own(g.n), d: distance(Math.hypot(g.x - me.x, g.y - me.y))}) : ''; score();
 }
-function ring() { if (chapel === null) return; sound.bell(.4 + (chapel * 7 % 10) / 10); if (!me.rung.has(chapel)) { me.rung.add(chapel); say(latin(world.chapels[chapel].n), `${me.rung.size} ${me.rung.size > 1 ? 'cloches sonnées' : 'cloche sonnée'} sur ${world.chapels.length}.`); store(); discover(); } }
+function ring() { if (chapel === null) return; sound.bell(.4 + (chapel * 7 % 10) / 10); if (!me.rung.has(chapel)) { me.rung.add(chapel); say(chapelName(chapel), t(me.rung.size > 1 ? 'rung' : 'rungOne', {a: me.rung.size, b: world.chapels.length})); store(); discover(); } }
 function compass() {
   const box = $('#ticks'), w = box.parentNode.clientWidth, put = (el, bearing) => { const a = Math.atan2(Math.sin(bearing + me.yaw), Math.cos(bearing + me.yaw)); el.style.left = `${w / 2 + a / 1.15 * w / 2}px`; el.hidden = Math.abs(a) > 1.15; };
-  if (!box.children.length) for (const t of ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO', '◆']) box.append(Object.assign(document.createElement('span'), {textContent: t, className: t === '◆' ? 'goal' : ''}));
+  if (!box.children.length) for (const w of [...t('compass').split(' '), '◆']) box.append(Object.assign(document.createElement('span'), {textContent: w, className: w === '◆' ? 'goal' : ''}));
   [...box.children].forEach((el, i) => { if (i < 8) put(el, i * TAU / 8); else { const g = goal(); if (g) put(el, Math.atan2(g.x - me.x, g.y - me.y)); else el.hidden = true; } });
 }
 
@@ -116,20 +119,20 @@ function drawMap() {
     g.fillStyle = next ? '#ffd27d' : '#f7f3e8'; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill();
     // Labels too close to one another step down.
     let v = y + 10; while (taken.some(([a, b]) => Math.abs(a - x) < 260 && Math.abs(b - v) < 30)) v += 4; taken.push([x, v]);
-    const right = x > 700; g.textAlign = right ? 'right' : 'left'; g.strokeText(p.n, x + (right ? -14 : 14), v); g.fillText(p.n, x + (right ? -14 : 14), v);
+    const right = x > 700; g.textAlign = right ? 'right' : 'left'; g.strokeText(own(p.n), x + (right ? -14 : 14), v); g.fillText(own(p.n), x + (right ? -14 : 14), v);
   }
   const [x, y] = toMap(me.x, me.y); g.save(); g.translate(x, y); g.rotate(-me.face); g.fillStyle = '#e4572e'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -22); g.lineTo(15, 16); g.lineTo(0, 8); g.lineTo(-15, 16); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
 function openMap(on = $('#map').hidden) { $('#map').hidden = !on; keys.clear(); if (on) { document.exitPointerLock?.(); drawMap(); } }
 $('#map').addEventListener('click', ev => {
   const c = $('#map canvas'); if (ev.target !== c) return openMap(false); const r = c.getBoundingClientRect(), x = WEST + (ev.clientX - r.left) / r.width * 1000 * SPOT, y = NORTH - (ev.clientY - r.top) / r.height * 1600 * SPOT;
-  const p = places.places.filter(q => me.seen.has(q.id)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (p && Math.hypot(p.x - x, p.y - y) < 260) { land(p.x, p.y); openMap(false); say(p.n, ''); store(); }
+  const p = places.places.filter(q => me.seen.has(q.id)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (p && Math.hypot(p.x - x, p.y - y) < 260) { land(p.x, p.y); openMap(false); say(own(p.n), ''); store(); }
 });
 
 // --- Controls ----------------------------------------------------------------
 const acts = {jump() { if (!me.air && !me.scooter && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air) return; me.scooter = !me.scooter; me.speed = me.vx = me.vy = 0; if (me.scooter) me.yaw = me.face; }, use: ring, map: () => openMap(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
 const BIND = {Space: 'jump', KeyF: 'scooter', KeyE: 'use', KeyM: 'map', Semicolon: 'map', KeyT: 'hour'};
-addEventListener('keydown', ev => { if (!me.playing || ev.ctrlKey || ev.metaKey || ev.altKey) return; if (ev.code === 'Escape') return openMap(false); const letter = ev.key.toLowerCase(), act = letter === 'm' ? 'map' : BIND[ev.code]; if (act && !(act === 'map' && letter !== 'm')) { ev.preventDefault(); if (!ev.repeat || act === 'hour') acts[act](); return; } if (!$('#map').hidden) return; if (/^(Key[WASD]|Arrow|Shift)/.test(ev.code)) { ev.preventDefault(); keys.add(ev.code); } });
+addEventListener('keydown', ev => { if (!me.playing || ev.ctrlKey || ev.metaKey || ev.altKey) return; if (ev.code === 'Escape') return openMap(false); const letter = ev.key.toLowerCase(), act = letter === 'm' || letter === 'μ' ? 'map' : BIND[ev.code]; if (act && !(act === 'map' && !'mμ'.includes(letter))) { ev.preventDefault(); if (!ev.repeat || act === 'hour') acts[act](); return; } if (!$('#map').hidden) return; if (/^(Key[WASD]|Arrow|Shift)/.test(ev.code)) { ev.preventDefault(); keys.add(ev.code); } });
 addEventListener('keyup', ev => keys.delete(ev.code)); addEventListener('blur', () => keys.clear());
 const look = (dx, dy) => { me.yaw -= dx * .0032; me.pitch = Math.max(-1.2, Math.min(.55, me.pitch - dy * .0026)); };
 let drag = null; const view = $('#view');
@@ -157,14 +160,17 @@ export function frame(dt) {
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (!game.paused) frame(dt); }
 
+// Words of the start button, kept as a key for the next change of language.
+const label = key => { $('#play').dataset.t = key; $('#play').textContent = t(key); };
+onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) drawMap(); });
 async function boot() {
-  const [, p] = await Promise.all([loadWorld(), fetch('data/places.json').then(r => r.json())]); places = p;
+  await loadLanguage(); const [, p] = await Promise.all([loadWorld(), fetch('data/places.json').then(r => r.json())]); places = p;
   buildSky(scene); buildTerrain(scene); buildHorizon(scene); buildSea(scene); settleHouses(); buildMonuments(scene); for (const c of chunks.values()) town.add(buildHouses(c)); scene.add(avatar.root, scooter); avatar.root.visible = true;
   const old = Number.isFinite(saved.x); land(...(old ? [saved.x, saved.y, saved.yaw] : places.start)); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); }
-  $('#play').disabled = false; $('#play').textContent = old ? 'Reprendre la marche' : 'Débarquer à Skala'; $('#reset').hidden = !old; requestAnimationFrame(loop);
+  $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
 }
-function play() { sound.startSound(); me.playing = true; $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); setTimeout(() => { $('#keys').style.opacity = 0; }, 16000); if (!me.seen.size) say('Patmos', 'Tu descends du ferry. Suis le losange de la boussole.'); }
+function play() { sound.startSound(); me.playing = true; $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); setTimeout(() => { $('#keys').style.opacity = 0; }, 16000); if (!me.seen.size) say(t('title'), t('arrive')); }
 $('#play').addEventListener('click', play);
 $('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; me.scooter = false; land(...places.start); store(); play(); });
 export const game = {me, keys, stick, camera, scene, renderer, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, discover, goal, openMap, paused: false}; window.game = game;
-boot().catch(e => { console.error(e); $('#play').textContent = 'L\'île ne s\'est pas chargée. Recharge la page.'; });
+boot().catch(e => { console.error(e); label('failed'); });

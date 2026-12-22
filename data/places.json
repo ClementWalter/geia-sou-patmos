@@ -18,195 +18,387 @@
  "places": [
   {
    "id": "skala",
-   "n": "Skala, le port",
+   "n": {
+    "fr": "Skala, le port",
+    "en": "Skala, the port",
+    "el": "Σκάλα, το λιμάνι"
+   },
    "x": -1715,
    "y": -20,
    "r": 90,
-   "t": "Le port de l'île. Les ferries du Pirée accostent ici, souvent au milieu de la nuit."
+   "t": {
+    "fr": "Le port de l'île. Les ferries du Pirée accostent ici, souvent au milieu de la nuit.",
+    "en": "The island's port. The Piraeus ferries dock here, often in the middle of the night.",
+    "el": "Το λιμάνι του νησιού. Εδώ δένουν τα πλοία από τον Πειραιά, συχνά μέσα στη νύχτα."
+   }
   },
   {
    "id": "apocalypse",
-   "n": "Grotte de l'Apocalypse",
+   "n": {
+    "fr": "Grotte de l'Apocalypse",
+    "en": "Cave of the Apocalypse",
+    "el": "Σπήλαιο της Αποκάλυψης"
+   },
    "x": -1641,
    "y": -991,
    "r": 55,
-   "t": "À mi-pente entre Skala et Chora. La tradition veut que Jean y ait reçu la vision du dernier livre du Nouveau Testament."
+   "t": {
+    "fr": "À mi-pente entre Skala et Chora. La tradition veut que Jean y ait reçu la vision du dernier livre du Nouveau Testament.",
+    "en": "Halfway up from Skala to Chora. Tradition says John received here the vision of the last book of the New Testament.",
+    "el": "Στα μισά του δρόμου από τη Σκάλα στη Χώρα. Κατά την παράδοση, εδώ είδε ο Ιωάννης το όραμα του τελευταίου βιβλίου της Καινής Διαθήκης."
+   }
   },
   {
    "id": "chora",
-   "n": "Chora",
+   "n": {
+    "fr": "Chora",
+    "en": "Chora",
+    "el": "Χώρα"
+   },
    "x": -1255,
    "y": -1640,
    "r": 70,
-   "t": "Le village blanc serré autour du monastère : ruelles couvertes, demeures d'armateurs, une chapelle à chaque coin."
+   "t": {
+    "fr": "Le village blanc serré autour du monastère : ruelles couvertes, demeures d'armateurs, une chapelle à chaque coin.",
+    "en": "The white village huddled around the monastery: covered lanes, shipowners' mansions, a chapel at every corner.",
+    "el": "Το λευκό χωριό γύρω από το μοναστήρι: στεγασμένα σοκάκια, αρχοντικά καραβοκύρηδων, ένα εκκλησάκι σε κάθε γωνιά."
+   }
   },
   {
    "id": "monastere",
-   "n": "Monastère Saint-Jean",
+   "n": {
+    "fr": "Monastère Saint-Jean",
+    "en": "Monastery of Saint John",
+    "el": "Μονή Αγίου Ιωάννη"
+   },
    "x": -1345,
    "y": -1597,
    "r": 60,
-   "t": "Fondé en 1088 par le moine Christodoulos, fortifié contre les pirates. Inscrit au patrimoine mondial en 1999."
+   "t": {
+    "fr": "Fondé en 1088 par le moine Christodoulos, fortifié contre les pirates. Inscrit au patrimoine mondial en 1999.",
+    "en": "Founded in 1088 by the monk Christodoulos and fortified against pirates. A World Heritage site since 1999.",
+    "el": "Ιδρύθηκε το 1088 από τον μοναχό Χριστόδουλο και οχυρώθηκε κατά των πειρατών. Μνημείο Παγκόσμιας Κληρονομιάς από το 1999."
+   }
   },
   {
    "id": "moulins",
-   "n": "Les trois moulins",
+   "n": {
+    "fr": "Les trois moulins",
+    "en": "The three windmills",
+    "el": "Οι τρεις ανεμόμυλοι"
+   },
    "x": -1197,
    "y": -1405,
    "r": 55,
-   "t": "Au vent, sur la crête de Chora. Ils ont moulu le grain de l'île pendant des siècles."
+   "t": {
+    "fr": "Au vent, sur la crête de Chora. Ils ont moulu le grain de l'île pendant des siècles.",
+    "en": "In the wind, on the ridge of Chora. They ground the island's grain for centuries.",
+    "el": "Στον άνεμο, στην κορυφογραμμή της Χώρας. Άλεθαν για αιώνες το σιτάρι του νησιού."
+   }
   },
   {
    "id": "prophete",
-   "n": "Prophète-Élie",
+   "n": {
+    "fr": "Prophète-Élie",
+    "en": "Prophet Elias",
+    "el": "Προφήτης Ηλίας"
+   },
    "x": -2000,
    "y": -2558,
    "r": 70,
-   "t": "Le sommet de l'île, à près de 270 m. Par temps clair on voit Samos, Ikaria, Leros et Lipsi."
+   "t": {
+    "fr": "Le sommet de l'île, à près de 270 m. Par temps clair on voit Samos, Ikaria, Leros et Lipsi.",
+    "en": "The top of the island, at nearly 270 m. On a clear day you can see Samos, Ikaria, Leros and Lipsi.",
+    "el": "Η κορυφή του νησιού, σχεδόν στα 270 μ. Με καθαρό καιρό φαίνονται η Σάμος, η Ικαρία, η Λέρος και οι Λειψοί."
+   }
   },
   {
    "id": "grikos",
-   "n": "Grikos",
+   "n": {
+    "fr": "Grikos",
+    "en": "Grikos",
+    "el": "Γροίκος"
+   },
    "x": -125,
    "y": -2115,
    "r": 90,
-   "t": "Une baie ronde abritée par l'îlot de Tragonisi, l'eau la plus calme de l'île."
+   "t": {
+    "fr": "Une baie ronde abritée par l'îlot de Tragonisi, l'eau la plus calme de l'île.",
+    "en": "A round bay sheltered by the islet of Tragonisi, with the calmest water on the island.",
+    "el": "Ένας στρογγυλός κόλπος προστατευμένος από το Τραγονήσι, με τα πιο ήρεμα νερά του νησιού."
+   }
   },
   {
    "id": "kalikatsou",
-   "n": "Rocher de Kalikatsou",
+   "n": {
+    "fr": "Rocher de Kalikatsou",
+    "en": "Kalikatsou Rock",
+    "el": "Βράχος της Καλικατσούς"
+   },
    "x": -10,
    "y": -2905,
    "r": 75,
-   "t": "Au bout de la langue de galets de Petra. Ses cavités taillées ont abrité des ermites."
+   "t": {
+    "fr": "Au bout de la langue de galets de Petra. Ses cavités taillées ont abrité des ermites.",
+    "en": "At the end of Petra's spit of pebbles. Hermits once lived in its carved hollows.",
+    "el": "Στην άκρη της βοτσαλωτής γλώσσας της Πέτρας. Στις λαξευμένες κοιλότητές του έζησαν ερημίτες."
+   }
   },
   {
    "id": "psili",
-   "n": "Psili Ammos",
+   "n": {
+    "fr": "Psili Ammos",
+    "en": "Psili Ammos",
+    "el": "Ψιλή Άμμος"
+   },
    "x": -1470,
    "y": -4965,
    "r": 80,
-   "t": "La plage de sable fin du sud. On n'y vient qu'à pied ou en bateau."
+   "t": {
+    "fr": "La plage de sable fin du sud. On n'y vient qu'à pied ou en bateau.",
+    "en": "The fine-sand beach of the south. You can only get here on foot or by boat.",
+    "el": "Η παραλία του νότου με την ψιλή άμμο. Έρχεσαι μόνο με τα πόδια ή με βάρκα."
+   }
   },
   {
    "id": "petra",
-   "n": "Plage de Petra",
+   "n": {
+    "fr": "Plage de Petra",
+    "en": "Petra Beach",
+    "el": "Παραλία Πέτρας"
+   },
    "x": -115,
    "y": -3045,
    "r": 70,
-   "t": "Galets blonds, lagune et tamaris, face à Tragonisi."
+   "t": {
+    "fr": "Galets blonds, lagune et tamaris, face à Tragonisi.",
+    "en": "Pale pebbles, a lagoon and tamarisks, facing Tragonisi.",
+    "el": "Ανοιχτόχρωμα βότσαλα, λιμνοθάλασσα και αρμυρίκια, απέναντι από το Τραγονήσι."
+   }
   },
   {
    "id": "diakofti",
-   "n": "Diakofti",
+   "n": {
+    "fr": "Diakofti",
+    "en": "Diakofti",
+    "el": "Διακόφτι"
+   },
    "x": -563,
    "y": -4058,
    "r": 90,
-   "t": "L'isthme étroit qui retient le sud de l'île."
+   "t": {
+    "fr": "L'isthme étroit qui retient le sud de l'île.",
+    "en": "The narrow isthmus that holds on to the south of the island.",
+    "el": "Ο στενός ισθμός που κρατά το νότιο κομμάτι του νησιού."
+   }
   },
   {
    "id": "sapsila",
-   "n": "Sapsila",
+   "n": {
+    "fr": "Sapsila",
+    "en": "Sapsila",
+    "el": "Σάψιλα"
+   },
    "x": -203,
    "y": -1278,
    "r": 80,
-   "t": "Une crique calme sous Chora."
+   "t": {
+    "fr": "Une crique calme sous Chora.",
+    "en": "A quiet cove below Chora.",
+    "el": "Ένας ήσυχος όρμος κάτω από τη Χώρα."
+   }
   },
   {
    "id": "evangelismos",
-   "n": "Couvent de l'Annonciation",
+   "n": {
+    "fr": "Couvent de l'Annonciation",
+    "en": "Convent of the Annunciation",
+    "el": "Μονή Ευαγγελισμού"
+   },
    "x": -2102,
    "y": -1914,
    "r": 65,
-   "t": "Un couvent en terrasses au-dessus de la côte ouest, connu pour ses broderies."
+   "t": {
+    "fr": "Un couvent en terrasses au-dessus de la côte ouest, connu pour ses broderies.",
+    "en": "A terraced convent above the west coast, known for its embroidery.",
+    "el": "Γυναικείο μοναστήρι με αναβαθμίδες πάνω από τη δυτική ακτή, γνωστό για τα κεντήματά του."
+   }
   },
   {
    "id": "hochlakas",
-   "n": "Hochlakas",
+   "n": {
+    "fr": "Hochlakas",
+    "en": "Hochlakas",
+    "el": "Χοχλακάς"
+   },
    "x": -2235,
    "y": -290,
    "r": 70,
-   "t": "L'autre rive de Skala : de gros galets multicolores et le soleil couchant en face."
+   "t": {
+    "fr": "L'autre rive de Skala : de gros galets multicolores et le soleil couchant en face.",
+    "en": "The other shore of Skala: big coloured pebbles, facing the sunset.",
+    "el": "Η άλλη ακτή της Σκάλας: μεγάλα πολύχρωμα βότσαλα και το ηλιοβασίλεμα απέναντι."
+   }
   },
   {
    "id": "aspri",
-   "n": "Aspri",
+   "n": {
+    "fr": "Aspri",
+    "en": "Aspri",
+    "el": "Άσπρη"
+   },
    "x": -694,
    "y": 405,
    "r": 80,
-   "t": "Une petite plage au nord de la baie de Skala."
+   "t": {
+    "fr": "Une petite plage au nord de la baie de Skala.",
+    "en": "A small beach north of Skala bay.",
+    "el": "Μια μικρή παραλία βόρεια του κόλπου της Σκάλας."
+   }
   },
   {
    "id": "meloi",
-   "n": "Meloi",
+   "n": {
+    "fr": "Meloi",
+    "en": "Meloi",
+    "el": "Μελόι"
+   },
    "x": -690,
    "y": 1050,
    "r": 110,
-   "t": "Tamaris au bord de l'eau et voiliers au mouillage."
+   "t": {
+    "fr": "Tamaris au bord de l'eau et voiliers au mouillage.",
+    "en": "Tamarisks at the water's edge and sailing boats at anchor.",
+    "el": "Αρμυρίκια δίπλα στο κύμα και ιστιοπλοϊκά αγκυροβολημένα."
+   }
   },
   {
    "id": "agriolivado",
-   "n": "Agriolivado",
+   "n": {
+    "fr": "Agriolivado",
+    "en": "Agriolivado",
+    "el": "Αγριολίβαδο"
+   },
    "x": -720,
    "y": 2110,
    "r": 90,
-   "t": "Une baie de sable face à l'îlot d'Agia Thekla."
+   "t": {
+    "fr": "Une baie de sable face à l'îlot d'Agia Thekla.",
+    "en": "A sandy bay facing the islet of Agia Thekla.",
+    "el": "Ένας αμμουδερός κόλπος απέναντι από το νησάκι της Αγίας Θέκλας."
+   }
   },
   {
    "id": "kampos",
-   "n": "Kampos",
+   "n": {
+    "fr": "Kampos",
+    "en": "Kampos",
+    "el": "Κάμπος"
+   },
    "x": -723,
    "y": 3282,
    "r": 110,
-   "t": "Le village du nord, sa place et sa plage un peu plus bas."
+   "t": {
+    "fr": "Le village du nord, sa place et sa plage un peu plus bas.",
+    "en": "The village of the north, with its square, and its beach a little further down.",
+    "el": "Το χωριό του βορρά, με την πλατεία του και την παραλία λίγο πιο κάτω."
+   }
   },
   {
    "id": "lefkes",
-   "n": "Lefkes",
+   "n": {
+    "fr": "Lefkes",
+    "en": "Lefkes",
+    "el": "Λεύκες"
+   },
    "x": -2157,
    "y": 3483,
    "r": 90,
-   "t": "Une vallée verte ouverte sur la mer à l'ouest, exposée au meltem."
+   "t": {
+    "fr": "Une vallée verte ouverte sur la mer à l'ouest, exposée au meltem.",
+    "en": "A green valley open to the sea on the west, exposed to the meltemi.",
+    "el": "Μια πράσινη κοιλάδα ανοιχτή στη θάλασσα προς τα δυτικά, εκτεθειμένη στο μελτέμι."
+   }
   },
   {
    "id": "lambi",
-   "n": "Lambi",
+   "n": {
+    "fr": "Lambi",
+    "en": "Lambi",
+    "el": "Λάμπη"
+   },
    "x": 960,
    "y": 4860,
    "r": 100,
-   "t": "La plage aux galets de couleur. On les regarde, on les laisse."
+   "t": {
+    "fr": "La plage aux galets de couleur. On les regarde, on les laisse.",
+    "en": "The beach of coloured pebbles. Look at them, and leave them there.",
+    "el": "Η παραλία με τα χρωματιστά βότσαλα. Τα κοιτάμε και τα αφήνουμε στη θέση τους."
+   }
   },
   {
    "id": "kalogiron",
-   "n": "Livadi Kalogiron",
+   "n": {
+    "fr": "Livadi Kalogiron",
+    "en": "Livadi Kalogiron",
+    "el": "Λιβάδι Καλογήρων"
+   },
    "x": -262,
    "y": 5180,
    "r": 100,
-   "t": "La prairie des moines, au bout de la route du nord."
+   "t": {
+    "fr": "La prairie des moines, au bout de la route du nord.",
+    "en": "The monks' meadow, at the end of the northern road.",
+    "el": "Το λιβάδι των καλόγερων, στο τέλος του βόρειου δρόμου."
+   }
   },
   {
    "id": "vagia",
-   "n": "Vagia",
+   "n": {
+    "fr": "Vagia",
+    "en": "Vagia",
+    "el": "Βαγιά"
+   },
    "x": 1065,
    "y": 3560,
    "r": 110,
-   "t": "Réputée pour l'eau la plus fraîche de l'île."
+   "t": {
+    "fr": "Réputée pour l'eau la plus fraîche de l'île.",
+    "en": "Known for the coolest water on the island.",
+    "el": "Γνωστή για τα πιο δροσερά νερά του νησιού."
+   }
   },
   {
    "id": "apollou",
-   "n": "Ermitage d'Apollou",
+   "n": {
+    "fr": "Ermitage d'Apollou",
+    "en": "Hermitage of Apollou",
+    "el": "Κάθισμα Απολλού"
+   },
    "x": 3058,
    "y": 3201,
    "r": 60,
-   "t": "Un ermitage isolé sur la côte est, près d'une source tiède."
+   "t": {
+    "fr": "Un ermitage isolé sur la côte est, près d'une source tiède.",
+    "en": "A lonely hermitage on the east coast, near a lukewarm spring.",
+    "el": "Ένα απομονωμένο ερημητήριο στην ανατολική ακτή, κοντά σε μια χλιαρή πηγή."
+   }
   },
   {
    "id": "geranos",
-   "n": "Panagia Geranou",
+   "n": {
+    "fr": "Panagia Geranou",
+    "en": "Panagia Geranou",
+    "el": "Παναγία Γερανού"
+   },
    "x": 3437,
    "y": 2003,
    "r": 60,
-   "t": "Une chapelle blanche seule au bout du cap du nord-est."
+   "t": {
+    "fr": "Une chapelle blanche seule au bout du cap du nord-est.",
+    "en": "A white chapel alone at the end of the north-eastern cape.",
+    "el": "Ένα λευκό ξωκλήσι μόνο του στην άκρη του βορειοανατολικού ακρωτηρίου."
+   }
   }
  ]
 }

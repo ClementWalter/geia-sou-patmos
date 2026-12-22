@@ -39,3 +39,8 @@ button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
   #pads button{padding:13px 12px;font-size:15px;opacity:.88}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#lang{position:fixed;z-index:5;top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));font:500 16px/1.2 "Alegreya Sans",sans-serif;color:var(--lime);background:rgba(23,50,63,.55);border:1px solid rgba(247,243,232,.45);border-radius:4px;padding:7px 8px;cursor:pointer}
+#lang option{color:var(--ink);background:var(--lime)}
+#lang:focus-visible{outline:3px solid #ffd27d;outline-offset:2px}
+html[lang=el] h1{margin-bottom:.14em}

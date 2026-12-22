@@ -143,6 +143,8 @@ export function roofTop(k, L, D, h, seed) {
   k.bar('paint', [x + .8, h, y - .6], [x + .8, h + 2.8, y - .6], .02, 0x9a9ea2, near); for (const z of [2.2, 2.45, 2.7]) k.bar('paint', [x + .35, h + z, y - .6], [x + 1.25, h + z, y - .6], .012, 0x9a9ea2, near);
 }
 
+// Outline drawn in by `d`, so that a floor ends inside its walls.
+const within = (P, d) => P.map((p, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length], la = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, lb = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1, x = -(p[1] - a[1]) / la - (b[1] - p[1]) / lb, y = (p[0] - a[0]) / la + (b[0] - p[0]) / lb, k = 2 * d / Math.max(.45, x * x + y * y); return [p[0] + x * k, p[1] + y * k]; });
 // House on a polygon (counter-clockwise on the map). `style`: levels, storey, parapet, stone, paint, shutters, shop (edges with shop fronts), balconies, seed, front (heading its main fronts look to).
 // Floors of the terraces: mostly limed, some of bare screed or red tiles.
 const TERRACE = [['plaster', 0xf2f3f4], ['plaster', 0xe6e8ea], ['plaster', 0xf6f6f4], ['concrete', 0xc4cfe2], ['plaster', 0xeceeef], ['plaster', 0xd8a78f], ['concrete', 0xb4bed0]];
@@ -160,7 +162,7 @@ export function house(k, pts, style = {}) {
     }
     wall(k, l, low, H + (roof === 'flat' ? par : 0), holes, {mat, tint}); after.forEach(f => f()); if (cornice && roof === 'flat') k.add('plaster', box(l + .16, .14, .44), stone ?? LIME, l / 2, H + par, -.12);
   }));
-  k.at(0, 0, base, 0, () => k.add(roof !== 'flat' ? 'plaster' : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][0], new THREE.ExtrudeGeometry(shape(P), {depth: .2, bevelEnabled: false}).rotateX(-Math.PI / 2), roof !== 'flat' ? 0xd8d4c8 : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][1], 0, H - .2)); addSolid(P, base + H + (roof === 'flat' ? par : 0));
+  k.at(0, 0, base, 0, () => k.add(roof !== 'flat' ? 'plaster' : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][0], new THREE.ExtrudeGeometry(shape(within(P, .15)), {depth: .2, bevelEnabled: false}).rotateX(-Math.PI / 2), roof !== 'flat' ? 0xd8d4c8 : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][1], 0, H - .2)); addSolid(P, base + H + (roof === 'flat' ? par : 0));
   const e = edges.reduce((m, q) => q.l > m.l ? q : m), far = Math.max(...P.map(([x, y]) => -(x - e.p[0]) * Math.sin(e.a) + (y - e.p[1]) * Math.cos(e.a)));
   k.at(...e.p, base, e.a, () => { if (roof === 'hip') hip(k, e.l, far, H + tilt); else if (area(P) > 30) roofTop(k, e.l, far * .7, H, seed); }); return {base, H};
 }

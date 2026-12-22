@@ -22,6 +22,8 @@ export const rod = (r, h, x = 0, y = 0, z = 0, rx = 0, rz = 0, n = 6, r2 = r) =>
    turned by `a`: its x axis runs along `a`, its z axis (the front) to the right of it, its y axis up. */
 export class Kit {
   constructor(name) { this.name = name; this.by = new Map(); }
+  // Furniture and chips of stone, a kit of its own since they show only from nearer.
+  get small() { return this.little ||= new Kit(this.name + '-small'); }
   put(parts, x = 0, y = 0, z = 0, a = 0, s = 1) {
     const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a), new THREE.Vector3(s, s, s)), c = new THREE.Color(), p = new THREE.Vector3(), n = new THREE.Vector3();
     for (const [kind, g, color = 0xffffff] of parts) {
@@ -149,7 +151,7 @@ export function taverna(kit, floors, lights, {x, y, a, w, d, h = 3.3, deep = 5, 
   kit.put(lodge({w, d, h, front: holes, sides: [{u: d * .3, w: 1, h: 1.2, y: 1}], paint, foot: z - Math.min(low, ...plan.map(p => ground(...p))) + .6}), x, y, z, a); addSolid(plan, z + h + .5);
   const depth = z - low + .6; kit.put([['paving', box(w, .1, deep, w / 2, -.05, deep / 2)], ['stone', box(w - .04, depth, deep - .04, w / 2, -.1 - depth / 2, deep / 2)], ...pergola(w, deep, 2.55, 0xffffff, .1)], x, y, z, a); floors.push({pts: stage, z});
   for (let k = 0, m = Math.max(1, Math.round(w / 3.6)); k <= m; k++) addSolid(rect(x, y, a, .02 + (w - .3) * k / m, .28 + (w - .3) * k / m, deep - .33, deep - .07), z + 2.5, z - 1);
-  for (let v = 1.35, r = 0; v < deep - .6; v += 2, r++) for (let u = 1.2 + .4 * (r % 2); u < w - .9; u += 2.25) { const [[X, Y]] = rect(x, y, a, u, u, v, v), door = holes.some(o => o.door && v < 2 && u > o.u - .8 && u < o.u + o.w + .8); if (door) continue; kit.put(table(seats, legs, white, seed + Math.round(u * 7 + v * 31)), X, Y, z, a + .1 * (hash(r, Math.round(u), seed) - .5)); addSolid(rect(X, Y, a, -.45, .45, -.45, .45), z + .75, z - .5); }
+  for (let v = 1.35, r = 0; v < deep - .6; v += 2, r++) for (let u = 1.2 + .4 * (r % 2); u < w - .9; u += 2.25) { const [[X, Y]] = rect(x, y, a, u, u, v, v), door = holes.some(o => o.door && v < 2 && u > o.u - .8 && u < o.u + o.w + .8); if (door) continue; kit.small.put(table(seats, legs, white, seed + Math.round(u * 7 + v * 31)), X, Y, z, a + .1 * (hash(r, Math.round(u), seed) - .5)); addSolid(rect(X, Y, a, -.45, .45, -.45, .45), z + .75, z - .5); }
   for (let u = 2; u < w; u += 4) lights.push([...rect(x, y, a, u, u, deep / 2, deep / 2)[0], z + 2.4]);
 }
 
@@ -192,8 +194,8 @@ export function boulder(k, fine = 3) {
 // Rocks fallen along the water between two drawn points, half sunk.
 export function rocks(kit, line, every, big = 1.5, seed = 1) {
   walk(line, every).forEach(([x, y], k) => { const [X, Y] = snap(x, y, 3.2 - 6 * hash(k, seed, 21)), r = .3 + big * hash(k, seed, 22) ** 2.2, z = ground(X, Y), v = .85 + .3 * hash(k, seed, 24); if (z < -r * 1.4) return;
-    for (let i = 0, n = Math.floor(5 * hash(k, seed, 26)); i < n; i++) { const a = 6.28 * hash(k, i, seed + 40), q = r + .5 * hash(k, i, seed + 41), t = .1 + .22 * hash(k, i, seed + 42), U = X + q * Math.cos(a), W = Y + q * Math.sin(a); kit.put([['rock', boulder(5 + i % 3, 1), new THREE.Color(.86, .9, 1).multiplyScalar(v)]], U, W, ground(U, W) + .03, a, t); }
-    kit.put([['rock', boulder(k % 5, r > .9 ? 5 : r > .5 ? 3 : 2), new THREE.Color(.86, .9, 1).multiplyScalar(v)]], X, Y, z + r * .12, 6.28 * hash(k, seed, 23), r); if (r > .7) addSolid(Array.from({length: 7}, (_, i) => [X + .75 * r * Math.cos(i * .9), Y + .75 * r * Math.sin(i * .9)]), z + r * .75); });
+    for (let i = 0, n = Math.floor(5 * hash(k, seed, 26)); i < n; i++) { const a = 6.28 * hash(k, i, seed + 40), q = r + .5 * hash(k, i, seed + 41), t = .1 + .22 * hash(k, i, seed + 42), U = X + q * Math.cos(a), W = Y + q * Math.sin(a); kit.small.put([['rock', boulder(5 + i % 3, 1), new THREE.Color(.86, .9, 1).multiplyScalar(v)]], U, W, ground(U, W) + .03, a, t); }
+    kit.put([['rock', boulder(k % 5, r > .9 ? 3 : 2), new THREE.Color(.86, .9, 1).multiplyScalar(v)]], X, Y, z + r * .12, 6.28 * hash(k, seed, 23), r); if (r > .7) addSolid(Array.from({length: 7}, (_, i) => [X + .75 * r * Math.cos(i * .9), Y + .75 * r * Math.sin(i * .9)]), z + r * .75); });
 }
 // Loose pebbles along a strand, in cells drawn only near the walker. `tones`: colours to draw from.
 export function shingle(name, line, wide, tones, {each = 1500, size = [.025, .085], far = 46, seed = 1} = {}) {

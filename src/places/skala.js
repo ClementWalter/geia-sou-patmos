@@ -1,9 +1,10 @@
 // Skala: the customs house and its tower, the harbour front, the ferry terminal, the square, the twin-domed church.
-import {world, ground, hash, inPoly, onRoad, blocked, shore} from '../world.js';
+import {world, ground, hash, inPoly, inAny, onRoad, blocked, shore} from '../world.js';
 import {buildTufts} from '../plants.js';
 import {matter} from '../materials.js';
 import {Kit, surface, wall, sash, door, railing, balcony, awning, hip, house, rect, pave, box, tube, ball, slabOf, gate, cut, LIME, OCHRE, BROWN, IRON} from '../build.js';
 import {lights, bake, glow} from '../parts.js';
+import {careen} from '../boats.js';
 import {DECK, ROWS, PLACE, quays, buildPort} from '../port.js';
 import * as THREE from 'three';
 
@@ -11,10 +12,21 @@ import * as THREE from 'three';
 const FIRST = {pier: '-1765.1_61.7', kiosk: '-1755.6_69.5', terminal: '-1668.3_13', west: '-1827.6_77.4', corner: '-1769.9_-2.4', lane: '-1772.4_-90.6', big: '-1761.8_-12.3', row: '-1725.6_-14.8', gap: '-1740.5_-13.2', church: '-1660.8_-40.8', cafe: '-1803.4_6.1', shade: '-1797.9_-17', shed: '-1604.4_-32.9', store: '-1622.6_-37.5'};
 const first = b => b.p[0] + '_' + b.p[1], mine = new Set(Object.values(FIRST));
 export const claims = b => mine.has(first(b));
+// Middle of the shore road from the square northwards, and strips beside it: quads between two distances to its left, seen going north.
+const WAY = [[-1784, 43], [-1790, 47], [-1799, 55], [-1837, 101], [-1856, 127], [-1860, 134], [-1862, 142], [-1863, 149], [-1863, 163], [-1862, 177], [-1858, 196], [-1850, 224]];
+const beside = (o, p, way = WAY) => { const n = way.map((_, i) => { const a = way[Math.max(0, i - 1)], b = way[Math.min(way.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(a[1] - b[1]) / l, (b[0] - a[0]) / l]; }), at = (i, d) => [way[i][0] + d * n[i][0], way[i][1] + d * n[i][1]]; return way.slice(1).map((_, i) => [at(i, o), at(i + 1, o), at(i + 1, p), at(i, p)]); };
+// Pavement before the houses of the front, and the verge joining the road to the quay a hair below its deck.
+export const FRONT = beside(3, 11.5), VERGE = beside(-7, 3), HAIR = 1.27;
+// Roadway beyond the quay, drawn a little above the ground.
+const TAIL = beside(-3.3, 3.3, [[-1850, 224], [-1845, 237], [-1837, 254], [-1826, 272]]);
+// Shingle strand below the wall of the road, north of the quay, down into the water.
+const SHINGLE = beside(-24, -4, [[-1853, 214], [-1850, 224], [-1845, 237], [-1837, 254], [-1826, 272], [-1797, 315], [-1779, 336]]).concat([[[-1612, -70], [-1604, -98], [-1570, -98], [-1586, -70]]]);
+// Concrete between the street of the port, the apron and the fishing beach.
+const LOT = [[[-1702, -22], [-1700, -40], [-1664, -40], [-1690, -26]], [[-1692, -12], [-1690, -27], [-1664, -40], [-1662, -26]], [[-1664, -26], [-1664, -42], [-1640, -48], [-1636, -26]], [[-1640, -26], [-1644, -48], [-1606, -70], [-1598, -58]]];
 // Paved ground where nothing grows.
-export const clear = [[[-1845, 100], [-1838, 40], [-1800, -20], [-1690, -60], [-1600, -60], [-1600, 20], [-1740, 90], [-1785, 60]], [[-1612, -58], [-1586, -58], [-1572, -112], [-1602, -112]]];
+export const clear = [...FRONT, ...VERGE, ...beside(-24, -7), ...SHINGLE, ...LOT, [[-1845, 100], [-1838, 40], [-1800, -20], [-1690, -60], [-1600, -60], [-1600, 20], [-1740, 90], [-1785, 60]], [[-1612, -58], [-1586, -58], [-1572, -112], [-1602, -112]]];
 export const LEVEL = 1.32;
-const FLAG = 0xc9cbcd, BLUE = 0x2f5f92, GREEN = 0x3f6b5c, CREAM = 0xf0e6cf, near = {fine: true};
+const FLAG = 0x9b9ea3, BLUE = 0x2f5f92, GREEN = 0x3f6b5c, CREAM = 0xf0e6cf, near = {fine: true};
 
 // Row of pointed arches on squat columns of sandstone: n bays along L, springing at 1.5 m.
 function arcade(k, L, n, top, {first = true, t = .5} = {}) {
@@ -26,9 +38,11 @@ function arcade(k, L, n, top, {first = true, t = .5} = {}) {
 // Scalloped corbel table under the top of the tower: trefoil hollows between pendants.
 function corbels(k, L, n, h, top) {
   const b = L / n, out = [[0, h]], half = [[.1, 0], [.14, .28], [.24, .46], [.34, .5], [.35, .72], [.4, .9], [.5, 1]];
-  for (let i = 0; i < n; i++) for (const [x, y] of [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [1 - x, y])]) out.push([(i + x) * b, h + y * 1.25]);
-  out.push([L, h], [L, top], [0, top]); k.add('plaster', slabOf(out, .55), LIME, 0, 0, -.55);
+  for (let i = 0; i < n; i++) for (const [x, y] of [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [1 - x, y])]) out.push([(i + x) * b, h + y * 1.7]);
+  out.push([L, h], [L, top], [0, top]); k.add('plaster', slabOf(out, .55), LIME, 0, 0, -.55); k.add('plaster', box(L - 1, 1.75, .04), SHADE, L / 2, h + .88, -.42);
 }
+// Limewash in the shade of the arcades.
+const SHADE = 0x8d8983;
 const cornice = (k, u0, u1, h, d = 0, s = 1) => { k.add('plaster', box(u1 - u0, .16 * s, .5), OCHRE, (u0 + u1) / 2, h + .08 * s, d - .1); k.add('plaster', box(u1 - u0 + .16, .12 * s, .66), OCHRE, (u0 + u1) / 2, h + .22 * s, d - .1); };
 // Iron cage of a street lantern on its arm.
 const lantern = (k, u, h) => { k.bar('paint', [u, h, 0], [u, h, .8], .025, IRON); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; k.bar('paint', [u + .19 * Math.cos(a), h - .05, .8 + .19 * Math.sin(a)], [u + .24 * Math.cos(a), h + .95, .8 + .24 * Math.sin(a)], .012, IRON, near); } for (const y of [0, .45, .92]) k.add('paint', new THREE.TorusGeometry(.22, .014, 4, 14), IRON, u, h + y, .8, {rx: Math.PI / 2, fine: true}); k.add('glass', tube(.09, .07, .3, 8), 0xf2e2bb, u, h + .35, .8, near); };
@@ -41,8 +55,8 @@ function customs(k) {
     // North front: five tall narrow pointed openings, a small balcony by the tower.
     { const n = 5, bay = wing / n, o = Array.from({length: n}, (_, i) => ({u: (i + .5) * bay, h: .02, w: 1.7, H: 3.75, arch: 'pointed'})); wall(k, wing, -.5, H, o); for (let i = 0; i <= n; i++) k.solid(Math.max(0, i * bay - bay / 2 + .85), Math.min(wing, i * bay + bay / 2 - .85), -.35, .05, undefined, 4); for (const q of o) k.add('plaster', box(2, .1, .5), OCHRE, q.u, .06, .05); balcony(k, wing - 2.4, 4.02, 2.3); cornice(k, 0, wing, H); }
     // Behind the arcade: rooms, vault, floor.
-    k.sub(0, 0, -3.3, 0, () => { const holes = []; for (let i = 0; i < 6; i++) holes.push({u: (i + .5) * wing / 6, h: i % 3 === 1 ? .02 : .9, w: i % 3 === 1 ? 1.5 : 1.2, H: i % 3 === 1 ? 2.75 : 1.8, arch: 'round'}); wall(k, wing + T - .4, -.5, H, holes); for (const o of holes) o.h < .1 ? door(k, o, {paint: BROWN}) : sash(k, o); });
-    k.add('plaster', box(W - .3, .25, 3.3), LIME, W / 2 - .1, H - .55, -1.75); k.add('terracotta', box(W - .2, .16, 3.4), 0xffffff, W / 2 - .05, .05, -1.72);
+    k.sub(0, 0, -3.3, 0, () => { const holes = []; for (let i = 0; i < 6; i++) holes.push({u: (i + .5) * wing / 6, h: i % 3 === 1 ? .02 : .9, w: i % 3 === 1 ? 1.5 : 1.2, H: i % 3 === 1 ? 2.75 : 1.8, arch: 'round'}); wall(k, wing + T - .4, -.5, H, holes, {tint: SHADE}); for (const o of holes) o.h < .1 ? door(k, o, {paint: BROWN}) : sash(k, o); });
+    k.add('plaster', box(W - .3, .25, 3.3), SHADE, W / 2 - .1, H - .55, -1.75); k.add('terracotta', box(W - .2, .16, 3.4), 0xffffff, W / 2 - .05, .05, -1.72);
     // Terraces of red tiles, a stair head and the upper rooms beside the tower.
     k.add('plaster', box(W - .7, .16, D - .7), 0xd8a78f, W / 2, H - .2, -D / 2); k.sub(wing - 6.2, H - .2, -1.4, 0, () => block(k, 6.2, 7.6, 3.1, [[1.6, 4.4], [2, 5.4], [], []]));
     k.sub(3, H - .2, -10.5, 0, () => block(k, 7, 6.5, 2.7, [[1.8, 5], [2], [], []]));
@@ -54,8 +68,8 @@ function customs(k) {
     k.sub(wing, 0, 0, 0, () => tower(k)); lantern(k, wing + .6, 5.1);
     // Front on the square: three arches of the post office.
     k.sub(W, 0, 0, Math.PI / 2, () => {
-      k.sub(T, 0, 0, 0, () => { arcade(k, side, 3, H, {first: false}); cornice(k, 0, side, H); k.add('terracotta', box(side, .16, 3.4), 0xffffff, side / 2, .05, -1.72); k.add('plaster', box(side, .25, 3.3), LIME, side / 2, H - .55, -1.75);
-        k.sub(0, 0, -3.3, 0, () => { const o = [{u: 1.8, h: .95, w: 1.15, H: 1.75, arch: 'round'}, {u: 5.3, h: .3, w: 1.5, H: 2.6, arch: 'round'}, {u: 8.8, h: .3, w: 1.5, H: 2.6, arch: 'round'}]; wall(k, side - .3, -.5, H, o); sash(k, o[0]); door(k, o[1], {paint: 0x5e2417}); door(k, o[2], {paint: 0x5e2417}); k.add('plaster', box(6, .3, .7), LIME, 7, .1, .35); });
+      k.sub(T, 0, 0, 0, () => { arcade(k, side, 3, H, {first: false}); cornice(k, 0, side, H); k.add('terracotta', box(side, .16, 3.4), 0xffffff, side / 2, .05, -1.72); k.add('plaster', box(side, .25, 3.3), SHADE, side / 2, H - .55, -1.75);
+        k.sub(0, 0, -3.3, 0, () => { const o = [{u: 1.8, h: .95, w: 1.15, H: 1.75, arch: 'round'}, {u: 5.3, h: .3, w: 1.5, H: 2.6, arch: 'round'}, {u: 8.8, h: .3, w: 1.5, H: 2.6, arch: 'round'}]; wall(k, side - .3, -.5, H, o, {tint: SHADE}); sash(k, o[0]); door(k, o[1], {paint: 0x5e2417}); door(k, o[2], {paint: 0x5e2417}); k.add('plaster', box(6, .3, .7), LIME, 7, .1, .35); });
         k.add('plaster', slabOf([[0, 0], [1.05, 0], [1.05, 1.15], [0, 1.15]], .05), 0xffffff, 1.4, 4.05 - .35, 0); k.add('gloss', box(.45, .75, .3), 0xe8a81c, 7, 1.35, -.3); lantern(k, side - .7, 2.9); lights.push(k.spot(5, 3, -1.6)); });
     });
     // South and east fronts.
@@ -75,11 +89,11 @@ function tower(k) {
     if (open) { const s = [[0, 1.5], ...gate(T / 2 + (i ? -.2 : .2), 1.5, T - 2, 2.75, 'pointed'), [T, 1.5], [T, 12.8], [0, 12.8]], sh = new THREE.Shape(s.map(p => new THREE.Vector2(...p))); for (const q of o) sh.holes.push(new THREE.Path(gate(q.u, q.h, q.w, q.H, q.arch).map(p => new THREE.Vector2(...p)))); k.add('plaster', new THREE.ExtrudeGeometry(sh, {depth: .6, bevelEnabled: false}), LIME, 0, 0, -.6); } else wall(k, T, 4, 12.8, o);
     for (const q of pair) sash(k, q, {paint: 0x4a2419, stone: null}); k.add('plaster', box(3, .16, .34), OCHRE, T / 2, 9.82, .06); for (const x of [-1.1, 0, 1.1]) k.add('plaster', box(.16, .22, .2), OCHRE, T / 2 + x, 9.64, .08);
     if (open) { sash(k, cross, {paint: 0x4a2419}); k.add('plaster', box(.16, 2.1, .16), OCHRE, cross.u, 6.75, -.04); k.add('plaster', box(1.5, .16, .16), OCHRE, cross.u, 6.95, -.04); }
-    k.sub(-.45, 0, .45, 0, () => { corbels(k, T + .9, 5, 11.4, top); k.add('plaster', box(T + 1.1, .2, .7), OCHRE, T / 2 + .45, top + .1, -.2); k.add('plaster', box(T + 1.4, .16, .8), OCHRE, T / 2 + .45, top + .27, -.12); });
+    k.sub(-.45, 0, .45, 0, () => { corbels(k, T + .9, 5, 11.2, top); k.add('plaster', box(T + 1.1, .2, .7), OCHRE, T / 2 + .45, top + .1, -.2); k.add('plaster', box(T + 1.4, .16, .8), OCHRE, T / 2 + .45, top + .27, -.12); });
   }));
   // Corner piers in sandstone, as below the arcades.
   for (const [u, d] of [[.55, -.55], [T - .55, -.55], [T - .55, -T + .55]]) { k.add('plaster', box(1.1, 1.36, 1.1), OCHRE, u, .68, d); k.add('plaster', box(1.24, .16, 1.24), OCHRE, u, 1.42, d); k.solid(u - .55, u + .55, d - .55, d + .55, undefined, 4); }
-  k.add('concrete', box(T + .4, .2, T + .4), 0xe8e4da, T / 2, top - .3, -T / 2); k.add('plaster', box(T - .3, .25, T - .3), LIME, T / 2, 4.4, -T / 2); for (const x of [1.5, 3.4]) k.bar('paint', [T / 2 + x, top, -T / 2], [T / 2 + x, top + 3.2 + x, -T / 2], .03, 0xd4d6d8);
+  k.add('concrete', box(T + .4, .2, T + .4), 0xe8e4da, T / 2, top - .3, -T / 2); k.add('plaster', box(T - .3, .25, T - .3), SHADE, T / 2, 4.4, -T / 2); for (const x of [1.5, 3.4]) k.bar('paint', [T / 2 + x, top, -T / 2], [T / 2 + x, top + 3.2 + x, -T / 2], .03, 0xd4d6d8);
 }
 
 // Fronts of the west shore, looking to the bay: [x, y, front, depth, style].
@@ -138,13 +152,13 @@ export const parasol = (k, u, d, tint = 0xf3efe3) => { k.bar('paint', [u, 0, d],
 
 const decks = [];
 // Deck of a pier or quay, or paving of the square, under a point; null elsewhere.
-export const top = (x, y) => decks.some(d => inPoly(x, y, d)) ? Math.max(DECK, inPoly(x, y, SQUARE) ? ground(x, y) + .13 : 0) : inPoly(x, y, SQUARE) ? ground(x, y) + .13 : null;
-// Timber jetties of the northern beaches, modelled with them.
-const NORTH = [[-686, 2150.6], [157, 3065.2], [398.5, 3063]];
+export const top = (x, y) => inAny(x, y, decks) ? Math.max(DECK, inAny(x, y, [SQUARE]) ? ground(x, y) + .13 : 0) : inAny(x, y, [SQUARE]) ? ground(x, y) + .13 : inAny(x, y, FRONT) ? ground(x, y) + .11 : inAny(x, y, VERGE) ? Math.max(onRoad(x, y, 0) ? HAIR + .05 : HAIR, ground(x, y) + .12) : inAny(x, y, LOT) ? ground(x, y) + (onRoad(x, y, 0) ? .13 : .11) : inAny(x, y, TAIL) ? ground(x, y) + .13 : null;
+// Jetties of the northern beaches and of Grikos, modelled with them.
+const ELSEWHERE = [[-686, 2150.6], [157, 3065.2], [398.5, 3063], [-79.6, -2216.4], [-83.3, -2194.2]];
 // Concrete piers of the map: closed outlines, or lines given a width.
 function piers(k) {
   for (const p of world.piers) {
-    if (NORTH.some(([x, y]) => Math.hypot(p[0] - x, p[1] - y) < 5)) continue;
+    if (ELSEWHERE.some(([x, y]) => Math.hypot(p[0] - x, p[1] - y) < 5)) continue;
     const pts = []; for (let i = 0; i < p.length; i += 2) pts.push([p[i], p[i + 1]]); const end = pts.at(-1), closed = pts.length > 3 && Math.hypot(pts[0][0] - end[0], pts[0][1] - end[1]) < .5;
     const deck = poly => { decks.push(poly); k.at(0, 0, 0, 0, () => k.add('concrete', slabOf(poly, 3).rotateX(-Math.PI / 2), 0xbccbe6, 0, DECK - 3, 0)); };
     if (closed) deck(pts.slice(0, -1)); else for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l * 1.4, (b[0] - a[0]) / l * 1.4]; deck([[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]]); }
@@ -208,14 +222,13 @@ function shoreRoad(k) {
   for (const [a, b] of pts) {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [-t[1], t[0]], sea = shore(m[0] + 9 * n[0], m[1] + 9 * n[1]) < shore(m[0] - 9 * n[0], m[1] - 9 * n[1]) ? 1 : -1;
     const along = (step, off, f) => { for (let d = step / 2; d < l; d += step) { const x = a[0] + t[0] * d + n[0] * off, y = a[1] + t[1] * d + n[1] * off; if (!onRoad(x, y, .05) && !blocked(x, y, ground(x, y), .3)) f(x, y, Math.round(x * 3 + y)); } };
-    if (m[1] > 205 && m[1] < 350) along(4.2, sea * 3.95, (x, y) => k.at(x, y, ground(x, y), 0, () => { k.add('paint', tube(.2, .21, 1, 20), 0xf4f3ee, 0, .45, 0); k.add('paint', ball(.2, 18, 8).scale(1, .3, 1), 0xf4f3ee, 0, .95, 0); for (const h of [.62, .78]) k.add('gloss', tube(.206, .206, .07, 20), 0xe0a21a, 0, h, 0, near); k.solid(-.2, .2, -.2, .2, undefined, 1); }));
-    if (m[1] > 95 && m[1] < 350) along(27, sea * 4.6, (x, y) => k.at(x, y, Math.max(ground(x, y), top(x, y) ?? -9), 0, () => { k.add('paint', tube(.05, .09, 3.6, 12), IRON, 0, 1.8, 0); k.add('paint', tube(.14, .17, .5, 12), IRON, 0, .25, 0); k.add('glass', tube(.2, .12, .42, 6), 0xf2e2bb, 0, 3.85, 0); k.add('paint', new THREE.ConeGeometry(.28, .22, 6), IRON, 0, 4.17, 0); k.solid(-.1, .1, -.1, .1, undefined, 4); lights.push(k.spot(0, 3.8, 0)); }));
-    if (m[1] > 68 && m[1] < 185) along(6.5, -sea * 5.4, (x, y, h) => { if (hash(h, 131) > .18 && !blocked(x, y, ground(x, y), 1)) buildTufts([[x, y, ground(x, y) + .05, 2.3 + .9 * hash(h, 132), 'carob']]); });
+    // Sea wall: its coping level with the road, posts and lanterns in line on top.
+    const rim = (x, y) => ground(x - n[0] * sea * 4, y - n[1] * sea * 4) + .2;
+    if (m[1] > 212 && m[1] < 350) for (let d = 0; d < l; d += 2) { const w = Math.min(2, l - d), at = e => { const x = a[0] + t[0] * e + n[0] * sea * 4, y = a[1] + t[1] * e + n[1] * sea * 4; return [x, y, rim(x, y)]; }, p = at(d), q = at(d + w), slope = Math.atan2(q[2] - p[2], w); k.at((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, Math.atan2(t[1], t[0]), () => { k.add('concrete', box(w / Math.cos(slope) + .04, 1.9, .5), 0xc9d2e2, 0, -.95, 0, {rz: slope}); }); }
+    if (m[1] > 205 && m[1] < 350) along(4.2, sea * 4, (x, y) => k.at(x, y, rim(x, y), 0, () => { k.add('paint', tube(.2, .21, 1, 28), 0xf4f3ee, 0, .45, 0); k.add('paint', ball(.2, 24, 8).scale(1, .3, 1), 0xf4f3ee, 0, .95, 0); for (const h of [.62, .78]) k.add('gloss', tube(.206, .206, .07, 28), 0xe0a21a, 0, h, 0, near); k.solid(-.2, .2, -.2, .2, undefined, 1); }));
+    if (m[1] > 95 && m[1] < 350) along(27, sea * 4.05, (x, y) => k.at(x, y, m[1] > 205 ? rim(x, y) : Math.max(ground(x, y), top(x, y) ?? -9), 0, () => { k.add('paint', tube(.05, .09, 3.6, 12), IRON, 0, 1.8, 0); k.add('paint', tube(.14, .17, .5, 12), IRON, 0, .25, 0); k.add('glass', tube(.2, .12, .42, 6), 0xf2e2bb, 0, 3.85, 0); k.add('paint', new THREE.ConeGeometry(.28, .22, 6), IRON, 0, 4.17, 0); k.solid(-.1, .1, -.1, .1, undefined, 4); lights.push(k.spot(0, 3.8, 0)); }));
+    if (m[1] > 68 && m[1] < 185) along(6.5, -sea * 5.4, (x, y, h) => { if (hash(h, 131) > .18 && !blocked(x, y, ground(x, y), 1)) buildTufts([[x, y, ground(x, y) + .05, 2.2 + .7 * hash(h, 132), 'ficus']]); });
   }
-}
-// Shell of an upturned skiff, pointed at both ends, its keel on top.
-function upturned(L, B, D) {
-  const g = new THREE.PlaneGeometry(1, 1, 24, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = 2 * p.getX(i), a = Math.PI * (.5 - p.getY(i)), w = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 2.4)), .75); p.setXYZ(i, u * L / 2, D * Math.pow(Math.sin(a), .7) * (.72 + .28 * w) * (Math.abs(u) > .995 ? .25 : 1), -B / 2 * Math.cos(a) * w); } g.computeVertexNormals(); return g;
 }
 // The fishing quay and the front of the terminal: slatted pergola, crates and nets, upturned boats on the scrap of beach, a low white wall, palms.
 function fishing(k) {
@@ -226,10 +239,12 @@ function fishing(k) {
     for (const u of [1.8, 5, 8.2, 11.4]) table(k, u, -2.3, {seat: 0x2b64b8}); lights.push(k.spot(7, 2.4, -2.3));
     for (let i = 0; i < 22; i++) { const u = -10 + 34 * hash(i, 95), d = 2.6 + 1.4 * hash(i, 96), t = 3 * hash(i, 97); if (i % 3 === 2) { k.add('cloth', ball(.55, 10, 7).scale(1, .5, .85), [0xd9a03a, 0xb5532a, 0xcdbf9c, 0x3f8f8a][i % 4], u, .18, d, {ry: t}); continue; } for (let j = 0; j <= i % 3; j++) k.add('gloss', box(.6, .24, .4), [0x3f7fb5, 0xe9e8e2, 0xd97a2c][(i + j) % 3], u, .12 + j * .25, d, {ry: t + .1 * j}); }
   });
-  [[-1600, -72, .6, 0x1c4fc4], [-1596.5, -76, .9, 0xf6f3ea], [-1597, -82, .4, 0xb5352c], [-1592.5, -86, .8, 0x2a8fb8]].forEach(([x, y, a, tint]) => k.at(x, y, Math.max(.3, ground(x, y)), a, () => { k.add('cloth', upturned(4.6, 1.75, .8), tint, 0, 0, 0); k.add('paint', box(4.2, .07, .06), 0x7a4a2a, 0, .8, 0); k.solid(-2.2, 2.2, -.8, .8, undefined, .9); }));
+  [[-1600, -72, .6, 0x1c4fc4], [-1596.5, -76, .9, 0xf6f3ea], [-1597, -82, .4, 0xb5352c], [-1592.5, -86, .8, 0x2a8fb8]].forEach(([x, y, a, tint]) => careen(x, y, Math.max(.3, ground(x, y)), a, tint));
   for (const [x, y, a] of [[-1607, -84, .5], [-1605.4, -87.4, .5], [-1603.8, -90.8, .5]]) k.at(x, y, ground(x, y), a + Math.PI / 2, () => bench(k, 0, 0));
+  // Tavern terrace above the scrap of beach: cream parasols over blue chairs.
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const x = -1607 - 3.9 * i + 1.6 * j, y = -72 - 1.5 * i - 4.2 * j; if (shore(x, y) > 4 && !onRoad(x, y, 1.4) && !blocked(x, y, ground(x, y), 1.4)) k.at(x, y, ground(x, y) + (LOT.some(q => inPoly(x, y, q)) ? .11 : 0), .4, () => { canopy(k, 0, 0, 3); table(k, 1.15, 0, {seat: 0x2b64b8}); }); }
   k.at(-1674, -9.5, LEVEL, -.5, () => { k.add('plaster', box(29, .75, .3), LIME, 14.5, .3, 0); k.solid(0, 29, -.15, .15, undefined, .8); });
-  for (const [x, y, r, kind = 'palm'] of [[-1675, -5, 2.4], [-1676.5, 2, 2.2], [-1668, -9.5, 2.5], [-1660, -14, 2.3], [-1652, -18.5, 2.5], [-1628, -24, 2.3], [-1617, -31, 2.4], [-1610.5, -36, 2.2], [-1602, -27, 2.4], [-1733, -2, 3.6, 'ficus'], [-1724, -2.5, 2.8, 'carob'], [-1716, -5, 2.9, 'carob'], [-1708, -6.5, 2.4, 'carob'], [-1685, -26, 3.6, 'ficus'], [-1757, 50, 2.1], [-1725, 47, 2.1]]) world.planted.push([x, y, r, 0, 0, 0, kind]);
+  for (const [x, y, r, kind = 'palm'] of [[-1675, -5, 2.4], [-1676.5, 2, 2.2], [-1668, -9.5, 2.5], [-1660, -14, 2.3], [-1652, -18.5, 2.5], [-1628, -24, 2.3], [-1617, -31, 2.4], [-1610.5, -36, 2.2], [-1602, -27, 2.4], [-1733, -2, 3.6, 'ficus'], [-1724, -2.5, 2.8, 'carob'], [-1716, -5, 2.9, 'carob'], [-1708, -6.5, 2.4, 'carob'], [-1685, -26, 3.6, 'ficus'], [-1613, -64, 3.4, 'ficus'], [-1757, 50, 2.1], [-1725, 47, 2.1]]) world.planted.push([x, y, r, 0, 0, 0, kind]);
 }
 // The square: planter round its tamarisk, white pergola, cafe tables, racks of postcards.
 // Square cream parasol on its foot, as the cafes have them.
@@ -240,20 +255,20 @@ function rack(k, u, d, seed) {
   else { for (const x of [-.7, .7]) k.bar('paint', [u + x, 0, d], [u + x, 1.65, d], .018, 0xb9bec2, near); k.bar('paint', [u - .7, 1.65, d], [u + .7, 1.65, d], .018, 0xb9bec2, near); for (let q = 0; q < 11; q++) k.add('cloth', box(.03, .75 + .3 * hash(seed, q), .42), [0xf2ede0, 0x3f7fb5, 0xc2563f, 0xe3c579, 0x4f8a86, 0x7c4a68][Math.floor(hash(seed, q, 5) * 6)], u - .6 + q * .12, 1.15, d, {ry: .3 * hash(seed, q, 7), fine: true}); k.solid(u - .7, u + .7, d - .25, d + .25, undefined, 1.6); }
 }
 // Bench of planks on iron feet.
-const bench = (k, u, d, turn = 0) => k.sub(u, 0, d, turn, () => { for (const z of [-.16, 0, .16]) k.add('wood_paint', box(1.7, .04, .12), 0x8a5a34, 0, .45, z, near); for (const y of [.65, .82]) k.add('wood_paint', box(1.7, .12, .04), 0x8a5a34, 0, y, -.26, near); for (const x of [-.7, .7]) k.add('paint', box(.05, .9, .4), IRON, x, .42, -.08, near); k.solid(-.85, .85, -.3, .25, undefined, .5); });
+const bench = (k, u, d, turn = 0) => k.sub(u, 0, d, turn, () => { for (const z of [-.16, 0, .16]) k.add('wood_paint', box(1.7, .04, .12), 0x8a5a34, 0, .45, z, near); for (const y of [.65, .82]) k.add('wood_paint', box(1.7, .12, .04), 0x8a5a34, 0, y, -.26, near); for (const x of [-.7, .7]) { for (const [h, d, H] of [[.22, .16, .44], [.45, -.24, .9]]) k.add('paint', box(.04, H, .04), IRON, x, h, d, near); k.add('paint', box(.04, .04, .42), IRON, x, .42, -.03, near); } k.solid(-.85, .85, -.3, .25, undefined, .5); });
 const SQUARE = [[-1772, 40], [-1790, 46], [-1801, 24], [-1816, 4], [-1822, -12], [-1808, -30], [-1796, -44], [-1788, -72], [-1783, -72], [-1781, -30], [-1776, -20], [-1768, -4], [-1738, -11], [-1690, -21], [-1688, -12], [-1735, 2], [-1734, 14], [-1765, 24]];
 function square(k) {
-  pave(k, SQUARE, 'paving', {tint: FLAG});
+  pave(k, SQUARE, 'paving', {tint: FLAG}); for (const q of FRONT) pave(k, q, 'paving', {tint: FLAG, lift: .11}); for (const q of VERGE) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .1, floor: HAIR}); for (const q of LOT) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .11}); for (const q of SHINGLE) pave(k, q, 'pebbles', {tint: 0xbfc9d4, lift: .06});
   const x = -1786.5, y = -11.5, z = ground(x, y);
   k.at(x, y, z, .3, () => { k.add('fieldstone', tube(2.4, 2.5, .6, 22), 0xffffff, 0, .3, 0); k.add('plaster', new THREE.TorusGeometry(2.4, .2, 6, 26).rotateX(Math.PI / 2), OCHRE, 0, .62, 0); k.add('soil', tube(2.25, 2.25, .1, 22), 0xffffff, 0, .58, 0); k.solid(-2.2, 2.2, -2.2, 2.2, undefined, .7); });
-  buildTufts([[x - 1.5, y - .7, z + .95, 3.1, 'fig'], [x + 1.5, y + .3, z + .95, 3.3, 'fig'], [x, y + 1.6, z + .95, 2.9, 'fig'], [x + .3, y - 1.7, z + .95, 2.8, 'fig']]);
+  buildTufts([[x - 1.5, y - .7, z + .95, 4.2, 'fig'], [x + 1.5, y + .3, z + .95, 4.4, 'fig'], [x, y + 1.6, z + .95, 4, 'fig'], [x + .3, y - 1.7, z + .95, 3.9, 'fig']]);
   k.at(-1779.5, .5, ground(-1779.5, .5), 1.9, () => { for (const u of [0, 5.4]) for (const d of [0, -3.6]) { k.add('paint', box(.16, 2.6, .16), 0xf6f4ee, u, 1.3, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.6); } for (const d of [0, -3.6]) k.add('paint', box(6.4, .2, .12), 0xf6f4ee, 2.7, 2.65, d); for (let u = -.3; u < 6; u += .45) k.add('paint', box(.07, .14, 4.6), 0xf6f4ee, u, 2.82, -1.8); table(k, 1.4, -1.8, {seat: 0xb07a55}); table(k, 3.9, -1.9, {seat: 0xb07a55}); });
   // Garland of bulbs under the pergola, iron lanterns at the corners of the square.
   k.at(-1779.5, .5, ground(-1779.5, .5), 1.9, () => { for (let q = 0; q < 12; q++) k.add('glass', ball(.05, 8, 6), 0xffe6b8, .2 + q * .46, 2.48 - .1 * Math.sin(q / 11 * Math.PI), -1.8, near); lights.push(k.spot(2.7, 2.4, -1.8)); });
   for (const [X, Y] of [[-1791.5, -8], [-1778.4, 16.5], [-1781, -17]]) if (!onRoad(X, Y, .1)) k.at(X, Y, ground(X, Y) + .13, 0, () => { k.add('paint', tube(.05, .09, 3.6, 12), IRON, 0, 1.8, 0); k.add('paint', tube(.14, .17, .5, 12), IRON, 0, .25, 0); k.add('glass', tube(.2, .12, .42, 6), 0xf2e2bb, 0, 3.85, 0); k.add('paint', new THREE.ConeGeometry(.28, .22, 6), IRON, 0, 4.17, 0); k.solid(-.1, .1, -.1, .1, undefined, 4); lights.push(k.spot(0, 3.7, 0)); });
   // Round planter with its two steps, between the square and the quay.
-  k.at(-1776, 29, ground(-1776, 29), 0, () => { for (const [r, h] of [[3.5, .3], [2.95, .75]]) { k.add('ashlar', tube(r, r, h, 40), 0xd9d6d0, 0, h / 2, 0); } k.add('ashlar', new THREE.RingGeometry(2.5, 3.05, 40).rotateX(-Math.PI / 2), 0xd9d6d0, 0, .78, 0); k.add('soil', tube(2.5, 2.5, .1, 30), 0xffffff, 0, .75, 0); k.solid(-2.6, 2.6, -2.6, 2.6, undefined, .8); });
-  for (let q = 0; q < 7; q++) { const a = q * .9, r = q ? 1.6 : 0; buildTufts([[-1776 + r * Math.cos(a), 29 + r * Math.sin(a), ground(-1776, 29) + .92, .7 + .35 * hash(q, 90), q % 3 ? 'mastic' : 'oleander']]); }
+  k.at(-1776, 29, ground(-1776, 29), 0, () => { for (const [r, h] of [[3.5, .3], [2.95, .75]]) { k.add('ashlar', tube(r, r, h, 40), 0xd9d6d0, 0, h / 2, 0); } k.add('ashlar', new THREE.RingGeometry(2.5, 3.05, 40).rotateX(-Math.PI / 2), 0xd9d6d0, 0, .78, 0); k.add('soil', tube(2.5, 2.5, .1, 30), 0x8f8274, 0, .75, 0); k.solid(-2.6, 2.6, -2.6, 2.6, undefined, .8); });
+  for (let q = 0; q < 7; q++) { const a = q * .9, r = q ? 1.6 : 0; buildTufts([[-1776 + r * Math.cos(a), 29 + r * Math.sin(a), ground(-1776, 29) + .92, .5 + .25 * hash(q, 90), 'mastic']]); }
   // Cafes and stalls, each row along a front: origin, heading of the front, what stands there.
   for (const [X, Y, a, items] of [
     // Before the corner house, before the cafe under the tree, along the shops south of the customs house.

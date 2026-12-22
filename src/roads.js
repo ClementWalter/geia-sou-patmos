@@ -8,6 +8,8 @@ const TAR = new Set(['secondary', 'tertiary', 'unclassified', 'residential']), P
 export const LIFT = {verge: .05, sand: .025, earth: .07, tar: .09, stone: .11, setts: .12, kalderimi: .13, slabs: .14};
 // Ways whose outer edges come down to the ground, and the height left there.
 const RIM = .01;
+// Ways that cars drive on: they lie smooth, without a step.
+const CARS = new Set(['service', 'residential', 'unclassified', 'tertiary', 'secondary', 'track']);
 // Paved squares: outline, covering.
 const PLAZAS = [
   {cover: 'setts', p: [-1537, -1510, -1514, -1510, -1514, -1480, -1531, -1480, -1531, -1495, -1537, -1495, -1537, -1510]},
@@ -46,6 +48,8 @@ function near(x, y) {
   }
   return cells.get(Math.floor(x / CELL) + '_' + Math.floor(y / CELL)) || [];
 }
+// Forgets the segments by cell, for a road laid anew.
+export const relaid = () => { cells = undefined; };
 // Is a point on a road, or within `pad` metres of its edge?
 export const onRoad = (x, y, pad = .6) => near(x, y).some(([a, b, w]) => segDist(x, y, a, b) < w + pad);
 // Metres from a point to the edge of the nearest road with this covering, positive on it.
@@ -59,14 +63,18 @@ export function pace(r, step = PACE) {
   pts.forEach((o, k) => { const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; o.nx = -(b.y - a.y) / l; o.ny = (b.x - a.x) / l; if (k) s += Math.hypot(o.x - a.x, o.y - a.y); o.s = s; });
   return pts;
 }
-// Open width from a lane to the foot of the wall on one side, up to 3 m past its edge; null when nothing stands there.
+// Open width from a lane to the foot of the wall on one side, up to 3 m past its edge; null when nothing stands there. Benches and door steps are no wall.
 function toWall(o, half, side) {
-  const z = ground(o.x, o.y) + .3;
-  for (let d = Math.max(.3, half - .8); d < half + 3; d += .25) if (blocked(o.x + o.nx * side * d, o.y + o.ny * side * d, z, .02, 1.2)) return d;
+  const z = ground(o.x, o.y) + .9;
+  for (let d = Math.max(.3, half - .8); d < half + 3; d += .25) if (blocked(o.x + o.nx * side * d, o.y + o.ny * side * d, z, .02, .5)) return d;
   return null;
 }
+// Is the wall at `d` metres on that side a mere garden wall, with open ground behind?
+const thin = (o, d, side) => { const x = o.x + o.nx * side * (d + .8), y = o.y + o.ny * side * (d + .8); return !blocked(x, y, ground(x, y) + .9, .02, .5); };
 // Height that keeps a strip over the folds of the ground between its points.
 const over = (x, y, dx, dy) => { const z = ground(x, y); let up = 0; for (const [u, v] of [[dx, dy], [-dx, -dy]]) up = Math.max(up, ground(x + u / 2, y + v / 2) - (z + ground(x + u, y + v)) / 2); return z + up; };
+// Gravel by the water keeps to the ground: over the drop at a quay it would come up through the deck, 15 cm higher than the land.
+const loose = (x, y, dx, dy) => { const z = over(x, y, dx, dy), g = ground(x, y); return shore(x, y) < 25 && z - g > .08 ? g : z; };
 
 const ring = z => z.ring ||= Array.from({length: z.p.length / 2 - 1}, (_, k) => [z.p[2 * k], z.p[2 * k + 1]]);
 // Metres left to an end of a road that joins no other: its covering thins out there.
@@ -94,6 +102,8 @@ class Strip {
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = !!flat; m.name = 'road'; if (flat) mat.shadowSide = THREE.FrontSide; return m;
   }
 }
+// Where no wall stands by a lane of the town, its paving goes on this far, under that of its neighbours.
+const SPREAD = 1.6;
 const COLS = {tar: 6, sand: 4, earth: 4, stone: 6, kalderimi: 4};
 // One covering between two rims, row by row; `mine` keeps the pieces of the chunk being built.
 function lay(out, r, pts, mine) {
@@ -103,10 +113,12 @@ function lay(out, r, pts, mine) {
   pts.forEach((o, k) => {
     if (!mine(o) && !(pts[k + 1] && mine(pts[k + 1]))) { last = null; return; }
     const end = r.cover === 'tar' || r.cover === 'earth' ? left(o, total) : 99, blown = r.cover === 'tar' ? ramp(45, 20, shore(o.x, o.y)) * (1 - town(o.x, o.y)) + ramp(12, 3, end) : 0;
-    const dx = (pts[k + 1] || o).x - o.x, dy = (pts[k + 1] || o).y - o.y, wall = hard && r.k !== 'pedestrian' && town(o.x, o.y) > .05 ? [toWall(o, half, -1), toWall(o, half, 1)] : [null, null], edge = wall.map(d => d === null ? half + (hard ? .25 : r.cover === 'kalderimi' ? .15 : .5) : d + .15); let first = null;
+    // Beside steps the paving ends where the bank rises over them.
+    const step = r.cover === 'kalderimi' ? stepTop(o.x, o.y) : null, bank = (x, y) => step === null ? 9 : (step + .05 - ground(x, y)) * 1.5;
+    const dx = (pts[k + 1] || o).x - o.x, dy = (pts[k + 1] || o).y - o.y, wall = hard && r.k !== 'pedestrian' && town(o.x, o.y) > .05 ? [toWall(o, half, -1), toWall(o, half, 1)] : [null, null], open = hard && r.k !== 'pedestrian' && town(o.x, o.y) > .5, edge = wall.map((d, i) => d === null ? half + (open ? SPREAD : hard ? .25 : r.cover === 'kalderimi' ? .15 : .5) : open && thin(o, d, i ? 1 : -1) ? Math.max(d + .15, half + SPREAD) : d + .15); let first = null;
     for (let q = 0; q < n; q++) {
       const t = q / (n - 1), d = -edge[0] + (edge[0] + edge[1]) * t, x = o.x + o.nx * d, y = o.y + o.ny * d, held = d < 0 ? wall[0] : wall[1], foot = held === null ? 9 : held - Math.abs(d);
-      const rim = held === null ? Math.min(inside(x, y, r.cover), end * .3 - .6, r.cover === 'tar' ? 9 : -inside(x, y, 'tar'), r.cover === 'earth' && sandy(x, y) ? -1 : 9, PLAZAS.some(z => inPoly(x, y, ring(z))) ? -1 : 9) + .12 : Math.max(.5, held - Math.abs(d) + .5), id = out.point(x, y, over(x, y, dx, dy) + ((r.cover === 'kalderimi' || r.cover === 'sand') && (!q || q === n - 1) ? RIM : lift), [rim, r.cover === 'sand' ? -1 : foot < .2 ? .8 : 0, hard ? .16 : r.cover === 'tar' ? .3 + .9 * Math.min(1, blown) : .6]); first ??= id;
+      const spread = open && held === null, rim = spread ? Math.min(half + SPREAD - Math.abs(d), -inside(x, y, 'tar'), PLAZAS.some(z => inPoly(x, y, ring(z))) ? -1 : 9) : held === null ? Math.min(inside(x, y, r.cover), end * .3 - .6, bank(x, y), r.cover === 'tar' ? 9 : -inside(x, y, 'tar'), r.cover === 'earth' && sandy(x, y) ? -1 : 9, PLAZAS.some(z => inPoly(x, y, ring(z))) ? -1 : 9) + .12 : Math.max(.5, held - Math.abs(d) + .5), id = out.point(x, y, (r.cover === 'earth' ? loose : over)(x, y, dx, dy) + ((r.cover === 'kalderimi' || r.cover === 'sand') && (!q || q === n - 1) ? RIM : spread && (!q || q === n - 1) ? .03 : lift), [rim, r.cover === 'sand' ? -1 : foot < .2 ? .8 : 0, hard ? .16 : r.cover === 'tar' ? .3 + .9 * Math.min(1, blown) : .6]); first ??= id;
     }
     if (last !== null) out.join(first, last, n); last = first;
   });
@@ -126,23 +138,36 @@ function verge(out, r, pts, mine) {
   pts.forEach((o, k) => {
     if (!mine(o) && !(pts[k + 1] && mine(pts[k + 1]))) { last = null; return; }
     const dx = (pts[k + 1] || o).x - o.x, dy = (pts[k + 1] || o).y - o.y; let first = null;
-    for (const d of [-w, -r.width / 2 + .4, r.width / 2 - .4, w]) { const x = o.x + o.nx * d, y = o.y + o.ny * d, id = out.point(x, y, over(x, y, dx, dy) + LIFT.verge, [Math.min(w - Math.abs(d), 2.2 - Math.max(0, inside(x, y, 'tar')) * 1.5, sandy(x, y) ? -1 : 9), 0, 1.6]); first ??= id; }
+    for (const d of [-w, -r.width / 2 + .4, r.width / 2 - .4, w]) {
+      // No dust in the air where the ground drops away.
+      const x = o.x + o.nx * d, y = o.y + o.ny * d, z = loose(x, y, dx, dy), id = out.point(x, y, z + LIFT.verge, [Math.min(w - Math.abs(d), 2.2 - Math.max(0, inside(x, y, 'tar')) * 1.5, sandy(x, y) || z - ground(x, y) > .4 ? -1 : 9), 0, 1.6]); first ??= id;
+    }
     if (last !== null) { out.join(first, last, 2); out.join(first + 2, last + 2, 2); } last = first;
   });
 }
-/* Treads of a stair or of the stepped way: {x, y, nx, ny, half width, half depth, z}. A stair climbs by 17 cm at most,
+/* Treads of a stair or of the stepped way: {x, y, nx, ny, half width, half depth, z, tilt (rise per metre to the left)}. A stair climbs by 17 cm at most,
    the pilgrims' way by long sloping treads; a lane nearly flat has none. */
 export function treads(r) {
-  const long = r.cover === 'kalderimi' && r.k !== 'steps', all = pace(r, .5), length = all.at(-1).s; let climb = 0;
+  const long = r.cover === 'kalderimi' && r.k !== 'steps', all = pace(r, r.cover === 'kalderimi' ? .1 : .5), length = all.at(-1).s; let climb = 0;
   for (let k = 1; k < all.length; k++) climb += Math.abs(ground(all[k].x, all[k].y) - ground(all[k - 1].x, all[k - 1].y));
   if (climb < .25) return [];
-  const n = Math.max(2, long ? Math.round(length / 1.35) : Math.min(Math.round(length / .29), Math.max(Math.round(climb / .17), Math.round(length / .9)))), depth = length / n, out = []; let q = 0;
-  for (let k = 0; k < n; k++) {
-    const s = (k + .5) * depth; while (q < all.length - 2 && all[q + 1].s < s) q++;
+  const n = Math.max(2, Math.min(Math.round(length / .29), Math.max(Math.round(climb / .17), Math.round(length / .9)))), out = [], cuts = [0]; let q = 0;
+  // The long treads end after 1.35 m or a climb of 20 cm; those of a stair are all alike.
+  if (long) { let z = ground(all[0].x, all[0].y); for (const o of all) { const g = ground(o.x, o.y), l = o.s - cuts.at(-1); if (l >= 1.35 || l >= .3 && Math.abs(g - z) >= .2) { cuts.push(o.s); z = g; } } if (length - cuts.at(-1) > .3) cuts.push(length); }
+  else for (let k = 1; k <= n; k++) cuts.push(k * length / n);
+  for (let k = 1; k < cuts.length; k++) {
+    const depth = cuts[k] - cuts[k - 1], s = (cuts[k] + cuts[k - 1]) / 2; while (q < all.length - 2 && all[q + 1].s < s) q++;
     const a = all[q], b = all[q + 1], t = Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, l = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l, w = r.width / 2;
-    // A way that crosses a street gives way to its tar.
-    if (inside(x, y, 'tar') > -w - .1) continue;
-    out.push({x, y, nx, ny, w, d: depth / 2, z: ground(x, y) + Math.min(.3, Math.max(0, Math.max(ground(x + nx * w, y + ny * w), ground(x - nx * w, y - ny * w)) - ground(x, y) - .06)) + LIFT[r.cover] + .04});
+    // A stair gives way to the tar of a street, to an earth road for cars and to the paving of a lane it crosses.
+    if (inside(x, y, 'tar') > -w - .1 || near(x, y).some(([p, q, h, o]) => o !== r && (o.k !== 'steps' && o.cover === 'stone' || o.cover === 'earth' && CARS.has(o.k)) && segDist(x, y, p, q) < h)) continue;
+    // Where the pilgrims' way hardly climbs its paving runs on plain.
+    if (r.cover === 'kalderimi' && Math.abs(ground(x + ny * .7, y - nx * .7) - ground(x - ny * .7, y + nx * .7)) < .14) continue;
+    const d = depth / 2, z = ground(x, y), side = u => ground(x + nx * u, y + ny * u);
+    // The pilgrims' way has level treads, sunk a little on the side of the hill.
+    if (r.cover === 'kalderimi') { out.push({x, y, nx, ny, w, d, z: z + Math.min(.3, Math.max(0, Math.max(side(w), side(-w)) - z - .06)) + LIFT.kalderimi + .04, tilt: 0}); continue; }
+    // In a stair each side lies over the highest ground of its depth: the paving never covers a tread.
+    const high = u => Math.max(...[-d, 0, d].map(v => ground(x + nx * u + ny * v, y + ny * u - nx * v))), L = high(w), R = high(-w);
+    out.push({x, y, nx, ny, w, d, z: Math.max((L + R) / 2, high(0)) + LIFT.stone + .03, tilt: (L - R) / (2 * w)});
   }
   return out;
 }
@@ -155,16 +180,18 @@ function stairCells() {
 // Height of the tread underfoot, or null away from any step.
 export function stepTop(x, y) {
   const S = stairCells(), i = Math.floor(x / 4), j = Math.floor(y / 4); let z = null;
-  for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) for (const t of S.get(u + '_' + v) || []) { const dx = x - t.x, dy = y - t.y; if (Math.abs(dx * t.nx + dy * t.ny) < t.w && Math.abs(dx * t.ny - dy * t.nx) <= t.d + .02 && (z === null || t.z > z)) z = t.z; }
+  for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) for (const t of S.get(u + '_' + v) || []) { const dx = x - t.x, dy = y - t.y, u = dx * t.nx + dy * t.ny, top = t.z + t.tilt * u; if (Math.abs(u) < t.w && Math.abs(dx * t.ny - dy * t.nx) <= t.d + .02 && (z === null || top > z)) z = top; }
   return z;
 }
 // Blocks of the treads: a worn top, a riser towards the lower side and closed flanks.
 function steps(out, r, mine) {
   const white = town(r.p[0], r.p[1]) > .5 ? .62 : 0;
   for (const t of r.treads) {
-    if (!mine(t)) continue; const e = t.d + .02, fx = t.ny, fy = -t.nx, at = (u, v, z) => [t.x + t.nx * u + fx * v, t.y + t.ny * u + fy * v, z], low = t.z - .55, flat = [9, 0, 0], face = [9, white, 0];
+    if (!mine(t)) continue; const e = t.d + .02, fx = t.ny, fy = -t.nx, at = (u, v, z) => [t.x + t.nx * u + fx * v, t.y + t.ny * u + fy * v, z + t.tilt * u], foot = (u, v) => { const p = at(u, v, t.z); return [p[0], p[1], Math.min(p[2] - .55, ground(p[0], p[1]) - .2)]; }, flat = [9, 0, 0], face = [9, white, 0];
     out.quad(at(t.w, -e, t.z), at(-t.w, -e, t.z), at(-t.w, e, t.z), at(t.w, e, t.z), flat);
-    for (const [a, b] of [[[-t.w, e], [t.w, e]], [[t.w, -e], [-t.w, -e]], [[t.w, e], [t.w, -e]], [[-t.w, -e], [-t.w, e]]]) out.quad(at(...b, t.z), at(...a, t.z), at(...a, low), at(...b, low), face);
+    // The riser towards the hill lies behind the next step and is left out.
+    const uphill = ground(t.x + fx * e, t.y + fy * e) - ground(t.x - fx * e, t.y - fy * e);
+    for (const [a, b, up] of [[[-t.w, e], [t.w, e], uphill > .05], [[t.w, -e], [-t.w, -e], uphill < -.05], [[t.w, e], [t.w, -e]], [[-t.w, -e], [-t.w, e]]]) if (!up) out.quad(at(...b, t.z), at(...a, t.z), foot(...a), foot(...b), face);
   }
 }
 // Paving of a square inside its outline.
@@ -237,6 +264,7 @@ export const roadsNear = (i, j) => advance(tileWork(i, j));
 export function buildRoads(c) {
   ready(); const s = world.chunk, x0 = c.cx * s, y0 = c.cy * s, B = {};
   for (const r of touching(x0, y0, s)) {
+    if (r.cover === 'sand') continue;
     const pts = pace(r, 5), b = B[r.cover] ||= Object.assign(new Strip(), {tiles: new Map()}); let last = null;
     pts.forEach((o, k) => {
       const q = pts[k + 1] || o, first = [-1, 1].map(e => { const x = o.x + o.nx * e * r.width / 2, y = o.y + o.ny * e * r.width / 2; return b.point(x, y, over(x, y, q.x - o.x, q.y - o.y) + LIFT[r.cover] + .08, [9, 0, 0]); })[0], p = pts[k - 1];

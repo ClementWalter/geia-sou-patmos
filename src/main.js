@@ -1,9 +1,10 @@
 // Patmos on foot: game loop, walker, scooter, camera, discoveries.
 import * as THREE from 'three';
-import {world, loadWorld, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
+import {world, loadWorld, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, mouldOn, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
 import {createView} from './render.js';
 import {setHour, light} from './sky.js';
 import {buildSea} from './sea.js';
+import {dressShingle} from './shingle.js';
 import {settleHouses, buildHouses, nightWindows} from './village.js';
 import {lights} from './parts.js';
 import {buildPlaces, placeTop} from './places/index.js';
@@ -151,7 +152,7 @@ $('#pads').addEventListener('click', ev => { const a = ev.target.dataset?.act; i
 const lamps = Array.from({length: 4}, () => new THREE.PointLight(0xffb566, 0, 14, 1.6));
 function lightLamps() { const near = light.night > .05 ? lights.map(p => [Math.hypot(p[0] - me.x, p[1] - me.y), p]).filter(q => q[0] < 45).sort((a, b) => a[0] - b[0]) : []; lamps.forEach((l, i) => { l.intensity = near[i] ? 14 * light.night * ramp(45, 32, near[i][0]) : 0; if (near[i]) l.position.copy(V(...near[i][1])); }); }
 let last = 0, tick = 0; const facing = new THREE.Vector3();
-function stream() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; layStones(c, p).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); dressRoads(town, chunks, me.x, me.y); dressTrees(scene, chunks, me.x, me.y); dressRocks(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); }
+function stream() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; layStones(c, p).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); dressRoads(town, chunks, me.x, me.y); dressTrees(scene, chunks, me.x, me.y); dressRocks(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); dressShingle(scene); }
 export function frame(dt) {
   clock.value += dt; let pace = 0; const open = $('#map').hidden;
   if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }
@@ -160,8 +161,8 @@ export function frame(dt) {
   if (me.scooter) { scooter.position.copy(A.position); const f = [-Math.sin(me.face), Math.cos(me.face)], tilt = Math.atan2(floor(me.x + f[0] * .7, me.y + f[1] * .7) - floor(me.x - f[0] * .7, me.y - f[1] * .7), 1.4); for (const o of [scooter, A]) { o.rotation.order = 'YXZ'; o.rotation.set(tilt, me.face, -(me.lean || 0)); } A.translateZ(.33); A.translateY(.27); scooter.wheels.forEach(w => { w.rotation.x -= me.speed * dt / .25; }); scooter.lamp.intensity = 60 * light.night; }
   if (game.view) { const {at, to, fov} = game.view; camera.position.copy(V(...at)); camera.lookAt(V(...to)); camera.fov = fov; camera.updateProjectionMatrix(); eye.value.copy(camera.position); }
   else if (me.playing) aim(dt); else { const a = clock.value * .025 + 2.2; camera.position.copy(V(-1330 + 520 * Math.cos(a), -1560 + 520 * Math.sin(a), 330)); camera.lookAt(V(-1330, -1600, 185)); eye.value.copy(camera.position); }
-  setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
-  if (++tick % 12 === 0) { stream(); lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: me.scooter ? .07 : 0, rev: 48 + 9 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
+  setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z, camera); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
+  mouldOn(3); if (++tick % 12 === 0) { stream(); lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: me.scooter ? .07 : 0, rev: 48 + 9 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
   if (me.playing) compass(); picture.draw(scene, camera);
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (game.paused) return; frame(dt); if (dt < .05) picture.pace(dt); }

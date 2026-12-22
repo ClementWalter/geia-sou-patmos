@@ -135,6 +135,15 @@ function speed() {
     [sheet(5, 6, (i, j) => [lerp(-1.7, .2, i), 2.0 + .1 * Math.cos((j - .5) * Math.PI), (j - .5) * 1.8]), 0x2b4f78, 'cloth'], ...[-1, 1].flatMap(s => [line([[-.8, .72, s * 1.0], [-1.65, 2.0, s * .88]], .014, STEEL), line([[-.8, .72, s * 1.0], [.15, 2.0, s * .88]], .014, STEEL), line([[1.0, .82, s * .82], [1.7, 1.12, s * .62], [2.75, 1.22, s * .1]], .014, STEEL)]), ...outboard(-3.1, .85)];
 }
 
+// A skiff keel up on the sand, resting on stem and stern; its planks take the colour of the copy.
+function upturned() {
+  const H = lines({L: 4.6, B: 1.75, draft: .3, mid: .5, bow: .66, aft: .62, rake: .32, tail: .24}), ends = s => [-.27, 0, .3, .64].map((y, i) => [s * (i < 1 ? 1.72 : 2.02 + .1 * i), y, 0]);
+  return [...skin(H, H.keel, H.sheer, 12, WHITE, 'planks'), ...skin(H, u => .06 + H.keel(u) * .2, H.sheer, 3, 0x8f8a7c, 'hull', -.04), ...rail(H, .02, .07, .05, WOOD, 'wood'),
+    line(Array.from({length: 9}, (_, k) => { const u = .1 + .1 * k; return [H.point(u, 0)[0], H.keel(u) - .02, 0]; }), .035, WOOD, 'wood'), line(ends(1), .04, WOOD, 'wood'), line(ends(-1), .04, WOOD, 'wood'),
+    ...[-1, 1].map(s => line([.22, .36, .5, .64, .78].map(u => { const [x, y, z] = H.point(u, H.at(u, -.1), .015); return [x, y, s * z]; }), .02, WOOD, 'wood'))]
+    .filter(Boolean).map(([g, ...rest]) => [g.rotateX(Math.PI).translate(0, .6, 0), ...rest]);
+}
+export const skiff = upturned;
 // name: [model, half length, half width].
 export const FLEET = {
   blue: [() => open({paint: 0x1f4bb0, band: 0xe8bb2c}), 2.9, 1], white: [() => open({paint: 0xefece2, band: 0x2f76a8, strake: 0x2f76a8, inside: 0xaec6cf, load: 1}), 2.9, 1], aqua: [() => open({paint: 0x2f8fb0, band: 0xf0ede2, inside: 0xe0dccb, load: 2}), 2.9, 1], yellow: [() => open({paint: 0xe2b136, band: 0x1f4bb0, load: 1}), 2.9, 1],

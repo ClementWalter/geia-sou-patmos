@@ -1,0 +1,76 @@
+// Shingle underfoot: real stones laid in square cells round the eye on the pebble beaches, wet and dark at the water line.
+import * as THREE from 'three';
+import {V, ground, shore, beach, town, onRoad, hash, ramp, eye, NOISE} from './world.js';
+
+// Side of a cell and reach of the stones, metres; stones in a full cell; cells laid by one call, so that no frame waits.
+export const CELL = 3, REACH = 21, FULL = matchMedia('(pointer: coarse)').matches ? 900 : 2300; const BUDGET = 6;
+// Beaches of loose stones: centre, radius, half length of the stones (m) from the least to the largest, colours, the common ones repeated.
+export const COVES = [
+  {name: 'lambi', x: 960, y: 4900, r: 330, size: [.016, .042], tones: [0x9c8a76, 0x9c8a76, 0x9c8a76, 0x85786b, 0x85786b, 0xb09c84, 0xb09c84, 0xb09c84, 0x6d6763, 0x8b705d, 0x8b705d, 0xc4b6a2, 0x986755, 0x7f847e, 0xad8b62]},
+  {name: 'petra', x: -115, y: -3045, r: 190, size: [.016, .038], tones: [0xb39884, 0xb39884, 0xc4a994, 0xc4a994, 0xd2bba8, 0xd2bba8, 0xa88b79, 0x9c968e, 0x8d8984, 0xc29a62, 0xa67a62]},
+  {name: 'kalikatsou', x: -40, y: -2935, r: 60, like: 'petra'}, {name: 'petra south', x: -215, y: -3290, r: 100, like: 'petra'},
+];
+export function cove(x, y) { const c = COVES.find(c => Math.hypot(c.x - x, c.y - y) < c.r); return c?.like ? COVES.find(o => o.name === c.like) : c; }
+// Share of the stones of a cell shown at a distance (m): all underfoot, the largest alone further out.
+export const share = d => d >= REACH ? 0 : (1 - ramp(1, REACH, d)) ** 2.6;
+
+// Colour of a wet stone as a share of the dry one: darker and warmer.
+const WET = [.56, .45, .3];
+export const wetness = (z, d) => (1 - ramp(.16, .4, z)) * (1 - ramp(1.5, 2.6, d));
+// Stones of the cell (i, j), the largest first: [x, y, z, half length, turn, colour, shade, wetness].
+export function stones(i, j, full = FULL) {
+  const x0 = i * CELL, y0 = j * CELL, mx = x0 + CELL / 2, my = y0 + CELL / 2, c = cove(mx, my); if (!c || Math.abs(shore(mx, my)) > 40) return [];
+  const wide = beach(mx, my)[0]; if (wide < 2 || town(mx, my) > .5) return [];
+  const road = onRoad(mx, my, CELL), out = [];
+  for (let k = 0; k < full; k++) {
+    const x = x0 + CELL * hash(i, j, 7 * k), y = y0 + CELL * hash(i, j, 7 * k + 1), d = shore(x, y), t = k / full;
+    if (d < -4 || hash(i, j, 7 * k + 2) < ramp(wide * .7, wide * 1.05, d) || road && onRoad(x, y, .2)) continue;
+    const z = ground(x, y); out.push([x, y, z, c.size[0] + (c.size[1] - c.size[0]) * (1 - t) ** 3, 2 * Math.PI * hash(i, j, 7 * k + 3), c.tones[Math.floor(hash(i, j, 7 * k + 4) * c.tones.length)], .78 + .44 * hash(i, j, 7 * k + 5), wetness(z, d)]);
+  }
+  return out;
+}
+
+// The part of a worn stone that shows: a flattened dome of unit half length, its rim below the ground. `lines`: height angles of its rings.
+function dome(sides, lines) {
+  const pos = [0, 1, 0], idx = [];
+  lines.forEach((a, r) => { for (let k = 0; k < sides; k++) { const t = 2 * Math.PI * (k + .5 * (r % 2)) / sides, w = Math.cos(a) * (1 + .07 * Math.sin(3 * t + 1) + .05 * Math.sin(2 * t)); pos.push(w * Math.cos(t), Math.sin(a), w * Math.sin(t)); } });
+  for (let k = 0; k < sides; k++) { const q = (k + 1) % sides; idx.push(0, 1 + q, 1 + k); for (let r = 1; r < lines.length; r++) { const a = 1 + (r - 1) * sides, b = 1 + r * sides, s = r % 2 ? 0 : 1; if (s) idx.push(a + k, a + q, b + q, a + k, b + q, b + k); else idx.push(a + k, a + q, b + k, a + q, b + q, b + k); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
+// Stone: its own colour, clouded and speckled, shaded where it meets its neighbours, glossy by the water.
+function stoneMatter() {
+  const m = new THREE.MeshStandardMaterial({roughness: .82, metalness: 0});
+  m.onBeforeCompile = s => {
+    s.vertexShader = 'varying vec4 vStone;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvStone = vec4((modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz, position.y);');
+    s.fragmentShader = 'varying vec4 vStone; float gWet;\n' + NOISE + s.fragmentShader.replace('#include <map_fragment>', `
+  { vec2 a = vStone.xz + vStone.y * vec2(0.7, -0.4); gWet = 1.0 - smoothstep(0.16, 0.4, vStone.y); diffuseColor.rgb *= (0.8 + 0.28 * nn(a * 45.0) + 0.14 * hh(floor(a * 700.0))) * mix(mix(0.5, 1.0, smoothstep(6.0, 20.0, length(vViewPosition))), 1.0, smoothstep(-0.3, 0.45, vStone.w)); }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.4, gWet);');
+  };
+  m.customProgramCacheKey = () => 'shingle'; return m;
+}
+
+const cells = new Map(), spare = []; let group, near, mid, far, material;
+const O = new THREE.Object3D(), tone = new THREE.Color();
+function lay(i, j) {
+  const list = stones(i, j); if (!list.length) return {mesh: null, n: 0};
+  const m = spare.pop() || new THREE.InstancedMesh(near, material, FULL), at = V((i + .5) * CELL, (j + .5) * CELL, list[0][2]);
+  m.position.copy(at); m.receiveShadow = true; m.name = 'shingle';
+  list.forEach(([x, y, z, r, turn, color, shade, wet], k) => {
+    const h = hash(k, i, j), flat = .45 + .3 * h; O.position.copy(V(x, y, z + r * flat * .25)).sub(at); O.rotation.set(.5 * (hash(k, j, i) - .5), turn, .5 * (h - .5)); O.scale.set(r, r * flat, r * (.65 + .25 * hash(i, k, j))); O.updateMatrix(); m.setMatrixAt(k, O.matrix);
+    tone.set(color).multiplyScalar(shade); m.setColorAt(k, tone.setRGB(...['r', 'g', 'b'].map((c, n) => tone[c] * (1 - wet + wet * WET[n]))));
+  });
+  m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; m.count = list.length; m.computeBoundingSphere(); group.add(m); return {mesh: m, n: list.length};
+}
+// Lays the cells the eye comes near to, takes up those it leaves, and thins the others with distance.
+export function dressShingle(scene) {
+  if (!group) { group = new THREE.Group(); near = dome(8, [.75, 0, -.6]); mid = dome(6, [.6, -.35]); far = dome(6, [-.1]); material = stoneMatter(); scene.add(group); }
+  const {x: ex, y: ez, z} = eye.value, ey = -z, dist = (i, j) => Math.hypot((i + .5) * CELL - ex, (j + .5) * CELL - ey), high = ez - Math.max(0, ground(ex, ey)), I = Math.floor(ex / CELL), J = Math.floor(ey / CELL), R = Math.ceil(REACH / CELL), wanted = [];
+  if (high < REACH && cove(ex, ey)) for (let i = I - R; i <= I + R; i++) for (let j = J - R; j <= J + R; j++) { const d = dist(i, j); if (d < REACH && !cells.has(i + '_' + j)) wanted.push([d, i, j]); }
+  for (const [, i, j] of wanted.sort((a, b) => a[0] - b[0]).slice(0, cells.size ? BUDGET : 40)) cells.set(i + '_' + j, {i, j, ...lay(i, j)});
+  for (const [key, c] of cells) {
+    const d = Math.hypot(dist(c.i, c.j), Math.max(0, high - 2));
+    if (d > REACH + CELL) { if (c.mesh) { group.remove(c.mesh); spare.push(c.mesh); } cells.delete(key); continue; }
+    if (c.mesh) { c.mesh.count = Math.round(c.n * share(d)); c.mesh.visible = c.mesh.count > 0; c.mesh.geometry = d < 3.5 ? near : d < 7 ? mid : far; }
+  }
+}

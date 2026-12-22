@@ -12,6 +12,8 @@ const place = (m, i, x, y, z, a, sx, sy, sz) => { Q.setFromAxisAngle(UP, a); m.s
 const loading = loadModels();
 // Where no plant may stand: roads, lanes, quays, decks, houses, the grounds of a place.
 export const barred = (x, y, z, pad = .5) => onRoad(x, y, pad) || placeTop(x, y) !== null || cleared(x, y) || blocked(x, y, z, pad);
+// Whether the crown of a tree would hang over a road or a path, at the height of the walker's eyes.
+export const overhangs = (x, y, r) => r > 1.2 && onRoad(x, y, .8 * r);
 
 // Is a house within some hundred metres? Trees stand there; farther out the dark dots of the photo are scrub.
 let farms;
@@ -32,14 +34,16 @@ export function kindOf(x, y, z) {
 // Summits and slopes without a tree: [x, y, radius, height above which they are bare].
 const BARE = [[-2000, -2565, 160], [-1370, -4930, 170], [210, -1930, 230, 12], [240, -2170, 170, 20], [1270, 4680, 260, 14]];
 // Shades of a species: a dusty or a fresh year, darker or lighter from one plant to the next.
-const TONE = {olive: [1.95, 2, 1.7], carob: [1.95, 2, 1.45], mastic: [3.4, 2.8, 1.9], tamarisk: [1.9, 2, 1.6], tamariskTall: [1.9, 2, 1.6], tamariskRound: [1.7, 1.8, 1.25], pine: [1.35, 1.42, 1.15], pineYoung: [1.4, 1.45, 1.15], cypress: [1.4, 1.5, 1.2], ficus: [1.7, 1.75, 1.3], eucalyptus: [1.75, 1.75, 1.4], fig: [.6, .63, .52], spurge: [2.2, 2.2, 1.55], twigs: [2.1, 2, 1.9], thyme: [2, 1.8, 1.4], grass: [1.75, 1.6, 1.05], oats: [1.7, 1.55, 1.1]};
+const TONE = {olive: [1.95, 2, 1.7], carob: [1.95, 2, 1.45], mastic: [1.1, 1.22, .98], tamarisk: [1.9, 2, 1.6], tamariskTall: [1.9, 2, 1.6], tamariskRound: [1.7, 1.8, 1.25], pine: [.84, .95, 1.4], pineYoung: [.88, .99, 1.44], cypress: [1.02, 1.12, .95], ficus: [1.7, 1.75, 1.3], eucalyptus: [1.75, 1.75, 1.4], fig: [.6, .63, .52], spurge: [1.95, 2, 1.5], twigs: [2.1, 2, 1.9], thyme: [2, 1.8, 1.4], grass: [1.18, 1.15, .98], oats: [1.2, 1.16, 1]};
 const shade = (kind, h, q) => { const [r, g, b] = TONE[kind] || [1, 1, 1], l = .8 + .4 * h; return new THREE.Color(r * l * (.92 + .2 * q), g * l, b * l * (1.05 - .2 * q)); };
 /* A plant of a species whose crown is `r` metres in radius. */
 export function plant(kind, x, y, z, r, seed = 0) {
   // A cypress stays slim: a broad one would tower over the houses.
   if (kind === 'cypress') r = Math.min(r, .75 + .4 * hash(Math.round(x * 7), Math.round(y * 7), 9));
   const i = Math.round(x * 7), j = Math.round(y * 7), h = hash(i, j, seed + 1), q = hash(i, j, seed + 2), list = models[kind], model = list[Math.floor(h * 7919) % list.length], wide = r / model.radius;
-  return {x, y, z: z - .06, r, kind, model, turn: 6.2832 * hash(i, j, seed + 3), wide, tall: wide * (kind === 'cypress' ? .6 + .65 * hash(i, j, seed + 4) : .85 + .3 * hash(i, j, seed + 4)), tint: shade(kind, h, q)};
+  const tall = wide * (kind === 'cypress' ? .6 + .65 * hash(i, j, seed + 4) : .85 + .3 * hash(i, j, seed + 4));
+  // The ragged foot of an olive trunk stays under the ground.
+  return {x, y, z: z - .06 - (kind === 'olive' ? .13 * tall : 0), r, kind, model, turn: 6.2832 * hash(i, j, seed + 3), wide, tall, tint: shade(kind, h, q)};
 }
 // Usual breadth of a crown (m) where the photo gives only a dark spot.
 const SPAN = {pine: [1.9, 3.4], cypress: [.7, 1.1], palm: [1.9, 2.5], eucalyptus: [2.6, 4.2], olive: [1.8, 3], carob: [2.1, 3.5], fig: [1.2, 2.1], tamarisk: [1.6, 3.4], oleander: [.8, 1.4], mastic: [.45, 1.05], spurge: [.5, .95], thyme: [.45, .85]};
@@ -72,18 +76,19 @@ export async function plantChunk(c, group) {
   for (const [x, y, r, kind, high] of [...PLANTED, ...(world.planted || []).map(p => [p[0], p[1], p[2], p[6]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; out.push(t); hold(x, y, r * .9); }
   for (const [pts, kinds, gap, lo, hi] of WOODS) {
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; out.push(plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, lo + (hi - lo) * hash(i, j, 63))); hold(x, y, Math.min(2.4, gap * .6)); }
+    for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const r = lo + (hi - lo) * hash(i, j, 63); if (overhangs(x, y, r)) continue; out.push(plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r)); hold(x, y, Math.min(2.4, gap * .6)); }
   }
   for (const [u, v, r] of list) {
     const x = X0 + u, y = Y0 + v, k = key(x, y, 3.4); if (taken.has(k) || OPEN.some(o => inPoly(x, y, o))) continue; taken.add(k); const z = ground(x, y); if (z < .8 || shore(x, y) < 6 || MILLS.some(([a, b]) => Math.hypot(x - a, y - b) < 22) || barred(x, y, z, .9) || Math.hypot(x, y + 2890) < 26) continue;
-    const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind]; out.push(plant(kind, x, y, z, Math.max(lo, Math.min(hi, r * (.75 + .45 * h)))));
+    const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind], wide = Math.max(lo, Math.min(hi, r * (.75 + .45 * h))); if (!overhangs(x, y, wide)) out.push(plant(kind, x, y, z, wide));
   }
   for (const [x, y, z, r, k] of blooms) if (mine(x, y)) { const t = z - ground(x, y) < 1.5 ? plant('bougainvillea', x, y, z - r * .6, r * 1.05, Math.round(k * 99)) : climb(x, y, z, r); if (t) out.push(t); }
   for (const [x, y, z, r, kind = 'thyme'] of tufts) if (mine(x, y)) out.push(Object.assign(plant(kind, x, y, z - .1, r), {ledge: true}));
   if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.lumps = flats(out); group.add(c.lumps); moved = at = null;
 }
 // Models stand within these distances of the eye (m): full near, lighter up to where the flat views begin.
-const FULL = 22, most = {near: 90, far: 520}, MANY = 2400; let crowds, moved = null;
+// In a dense wood the flat views begin nearer, so that about WOOD trees stand as models.
+const WOOD = 340, SPARSE = FROM.value, FULL = 22, most = {near: 90, far: 520}, MANY = 2400; let crowds, moved = null;
 export const nearTrees = [];
 const stands = (scene, k) => { const list = models[k]; return list.map(m => ({near: crowd(m.near, most.near, true), far: crowd(m.far, COVER.includes(k) ? MANY : most.far, true)})).map(o => { scene.add(o.near, o.far); return o; }); };
 const share = (kinds, list, full, edge = Infinity) => {
@@ -97,8 +102,8 @@ export function dressTrees(scene, chunks, x, y) {
   if (!crowds) { crowds = {}; for (const k in models) crowds[k] = stands(scene, k); }
   const ex = eye.value.x, ey = -eye.value.z;
   if (moved && Math.hypot(ex - moved[0], ey - moved[1]) < 5) return; moved = [ex, ey]; nearTrees.length = 0; const s = world.chunk / 2;
-  for (const c of chunks.values()) if (c.trees && Math.hypot(Math.max(0, Math.abs(ex - c.x) - s), Math.max(0, Math.abs(ey - c.y) - s)) < FROM.value) for (const t of c.trees) { t.d = Math.hypot(t.x - ex, t.y - ey, t.z - eye.value.y); if (t.d < FROM.value + 6) nearTrees.push(t); }
-  nearTrees.sort((a, b) => a.d - b.d); share(Object.keys(models).filter(k => !COVER.includes(k) && models[k]), nearTrees.filter(t => !COVER.includes(t.kind)), FULL);
+  for (const c of chunks.values()) if (c.trees && Math.hypot(Math.max(0, Math.abs(ex - c.x) - s), Math.max(0, Math.abs(ey - c.y) - s)) < SPARSE) for (const t of c.trees) { t.d = Math.hypot(t.x - ex, t.y - ey, t.z - eye.value.y); if (t.d < SPARSE + 6) nearTrees.push(t); }
+  nearTrees.sort((a, b) => a.d - b.d); FROM.value = Math.max(50, Math.min(SPARSE, nearTrees[WOOD]?.d ?? SPARSE)); while (nearTrees.length && nearTrees.at(-1).d >= FROM.value + 6) nearTrees.pop(); share(Object.keys(models).filter(k => !COVER.includes(k) && models[k]), nearTrees.filter(t => !COVER.includes(t.kind)), FULL);
 }
 
 // --- Phrygana ----------------------------------------------------------------

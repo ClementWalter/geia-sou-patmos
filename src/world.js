@@ -51,6 +51,9 @@ export function inPoly(x, y, pts) {
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = pts[i], [d, e] = pts[j]; if ((b > y) !== (e > y) && x < (d - a) * (y - b) / (e - b) + a) c = !c; }
   return c;
 }
+// The same for a list of outlines that never change: each is met by its bounding box first, kept on it as `box`.
+const boxOf = q => q.box ||= [Math.min(...q.map(a => a[0])), Math.max(...q.map(a => a[0])), Math.min(...q.map(a => a[1])), Math.max(...q.map(a => a[1]))];
+export const inAny = (x, y, list) => list.some(q => { const b = boxOf(q); return x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inPoly(x, y, q); });
 export function segDist(x, y, a, b) {
   const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / l));
   return Math.hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - y);
@@ -100,12 +103,12 @@ const rockAt = (x, y) => world.rocks.find(([a, b, r]) => Math.hypot(a - x, b - y
 export const shoreRock = (x, y) => rockAt(x, y)[3], ledged = (x, y) => !!rockAt(x, y)[4];
 export const steep = (x, y) => Math.hypot(ground(x + 7, y) - ground(x - 7, y), ground(x, y + 7) - ground(x, y - 7)) / 14;
 // Strand at a point: [width in metres, pebbles 0 to 1, colour]; none under a steep shore.
-const PLAIN = 0xa58c70, OCHRE = 0xb98f5c;
+const PLAIN = 0xa58c70, OCHRE = 0x6e5d4b;
 export function beach(x, y) {
   for (const [outline, p, c] of world.sands) if (inPoly(x, y, outline)) return [30 + 1.5 * Math.max(0, shore(x, y)), p, c];
-  if (shore(x, y) > 250 || ledged(x, y)) return [0, 0, PLAIN]; const flat = 1 - ramp(.15, .32, steep(x, y));
+  if (shore(x, y) > 250 || ledged(x, y)) return [0, 0, PLAIN]; const slope = steep(x, y), flat = 1 - ramp(.15, .32, slope);
   for (const [a, b, r, w, p, c] of world.beaches) if (Math.hypot(a - x, b - y) < r) return [w * flat, p, c];
-  return [7 * (1 - ramp(.08, .2, steep(x, y))), .6, PLAIN];
+  return [7 * (1 - ramp(.08, .2, slope)), .6, PLAIN];
 }
 // Old terraces: where hills carry them (above zero), and their level; a dry-stone wall stands at each whole level.
 export const terraced = (x, y) => Math.min(Math.sin(x * .0091 + 1.3 * Math.sin(y * .0047)) + Math.sin(y * .0083 + 1.1 * Math.sin(x * .0053) + 2), .55 + Math.sin(x * .043 + 1.6 * Math.sin(y * .029)) + Math.sin(y * .037 + 1.4 * Math.sin(x * .023)));
@@ -115,7 +118,7 @@ export function craggy(x, y) {
   const s = steep(x, y); if (s < .1) return 0;
   const out = ground(x, y) - (ground(x + 9, y) + ground(x - 9, y) + ground(x, y + 9) + ground(x, y - 9)) / 4, patch = .5 + .5 * Math.sin(x * .013 + 2 * Math.sin(y * .008)) * Math.sin(y * .011 + 1.7 * Math.sin(x * .009));
   let wild = 0; for (const [a, b, r] of world.rugged) wild = Math.max(wild, ramp(r, r * .6, Math.hypot(a - x, b - y)));
-  return ramp(.1, .3, s) * Math.max(wild * (.3 + .4 * patch), ramp(.15, .9, out), .75 * ramp(.55, .85, patch));
+  return ramp(.1, .3, s) * Math.max(wild * (.3 + .4 * patch), ramp(.15, .9, out), .45 * ramp(.6, .9, patch) * (1 - ramp(0, .3, terraced(x, y))));
 }
 // Matter of the ground, by its rank in the array textures.
 const SOIL = 0, GRASS = 1, CLIFF = 2, COAST = 3, SAND = 4, PEBBLES = 5, PAVE = 6; let stuff;
@@ -151,19 +154,21 @@ function groundMaterial(map, box) {
   float n0 = nn(q1 * 0.045), n1 = nn(q1 * 0.31), n2 = mix(0.5, nn(q2 * 1.3), SEEN(0.8)), lum = dot(photo, vec3(0.3, 0.59, 0.11)), open = 1.0 - vTown.x, hill = open * smoothstep(8.0, 22.0, vTown.y);
   const vec3 X = vec3(1.0, 0.0, 0.0), Z = vec3(0.0, 0.0, -1.0);
   // Hills of the dry season: brown scrub, pinkish earth, pale gold grass, kept near the photo.
-  vec3 dry = mix(vec3(0.05, 0.04, 0.02), vec3(0.155, 0.11, 0.07), smoothstep(0.025, 0.13, lum)); dry = mix(dry, vec3(0.33, 0.255, 0.175), smoothstep(0.12, 0.36, lum)) * mix(vec3(1.04, 0.97, 0.95), vec3(1.05, 1.0, 0.82), nn(q * 0.007) * 0.6 + n0 * 0.4);
+  vec3 dry = mix(vec3(0.05, 0.04, 0.02), vec3(0.17, 0.112, 0.06), smoothstep(0.025, 0.13, lum)); dry = mix(dry, vec3(0.34, 0.245, 0.145), smoothstep(0.12, 0.36, lum)) * mix(vec3(1.04, 0.97, 0.95), vec3(1.05, 1.0, 0.82), nn(q * 0.007) * 0.6 + n0 * 0.4);
   vec3 land = mix(photo * vec3(0.8, 0.72, 0.6), dry, (0.8 - 0.3 * smoothstep(0.35, 0.6, lum)) * open);
+  vec3 shade = vec3(0.34, 0.3, 0.27);
+${world.scrub.map(([x, y, r, ...c]) => `  shade = mix(vec3(${c.map(v => v.toFixed(2))}), shade, smoothstep(${(r * .6).toFixed(1)}, ${r.toFixed(1)}, distance(q, vec2(${x.toFixed(1)}, ${y.toFixed(1)}))));`).join('\n')}
   // Earth and stones, or dead grass, in patches some metres wide.
   float grassy = smoothstep(0.42, 0.62, 0.55 * n0 + 0.35 * n1 + 0.5 * smoothstep(0.1, 0.3, lum) - 0.35 * smoothstep(0.35, 0.6, slope)); Matter mt;
   if (grassy < 0.99) mt = laid(SOIL, q, g1, g2, X, Z, N, 1.2); if (grassy > 0.01) { Matter t = laid(GRASS, q1, mat2(0.8, 0.6, -0.6, 0.8) * g1, mat2(0.8, 0.6, -0.6, 0.8) * g2, X, Z, N, 1.0); if (grassy > 0.99) mt = t; else mt = blend(mt, t, grassy); }
-  vec3 c = land * mt.c * (0.86 + 0.28 * n1) * mix(vec3(1.0), vec3(0.72, 0.7, 0.62), hill * smoothstep(0.1, 0.3, slope) * smoothstep(20.0, 120.0, d));
+  vec3 c = land * mt.c * (0.86 + 0.28 * n1) * mix(vec3(1.0), shade, hill * mix(0.45, 1.0, smoothstep(15.0, 140.0, d)));
   // Cushions of scrub seen from afar, thicker where the photo is dark.
   float thick = clamp(0.52 + 0.6 * smoothstep(0.2, 0.05, lum) + 0.7 * (n0 - 0.5), 0.08, 0.95) * (1.0 - 0.55 * smoothstep(0.55, 1.0, slope));
   for (int k = 0; k < 2; k++) { float s = k == 0 ? 2.3 : 5.2, a = SEEN(s * 0.5) * (k == 0 ? smoothstep(26.0, 58.0, d) : 0.8 * smoothstep(40.0, 90.0, d)); if (a * hill < 0.01) continue;
-    vec3 b = discs(k == 0 ? q1 : q2, s, thick), t = b.z < 0.35 ? vec3(0.1, 0.075, 0.018) : b.z < 0.5 ? vec3(0.085, 0.045, 0.018) : b.z < 0.6 ? vec3(0.08, 0.068, 0.05) : vec3(0.04, 0.046, 0.014); c = mix(c, t * (0.5 + 0.8 * b.y) * (0.7 + 0.6 * n2), a * hill * b.x); }
+    vec3 b = discs(k == 0 ? q1 : q2, s, thick), t = b.z < 0.35 ? vec3(0.055, 0.046, 0.014) : b.z < 0.5 ? vec3(0.045, 0.028, 0.013) : b.z < 0.6 ? vec3(0.05, 0.044, 0.034) : vec3(0.02, 0.025, 0.009); c = mix(c, t * (0.5 + 0.8 * b.y) * (0.7 + 0.6 * n2), a * hill * b.x); }
   // Broken stone lying between the cushions, seen from afar.
   for (int k = 0; k < 2; k++) { float s = k == 0 ? 1.7 : 4.1, a = SEEN(s * 0.5) * smoothstep(20.0, 50.0, d) * hill * smoothstep(0.14, 0.28, slope); if (a < 0.01) continue;
-    vec3 b = discs((k == 0 ? q2 : q1) + 31.0, s, 0.7 * vCrag); c = mix(c, mix(vec3(0.32, 0.24, 0.18), vec3(0.25, 0.22, 0.2), b.z) * (0.45 + 0.9 * smoothstep(0.0, 0.5, b.y)) * (0.75 + 0.5 * n2), 0.9 * a * smoothstep(0.1, 0.5, b.x)); }
+    vec3 b = discs((k == 0 ? q2 : q1) + 31.0, s, 0.7 * vCrag); c = mix(c, mix(vec3(0.17, 0.135, 0.105), vec3(0.13, 0.115, 0.1), b.z) * (0.45 + 0.9 * smoothstep(0.0, 0.5, b.y)) * (0.75 + 0.5 * n2), 0.9 * a * smoothstep(0.1, 0.5, b.x)); }
   // Dry-stone walls along the contours.
   float zone = min(sin(q.x * 0.0091 + 1.3 * sin(q.y * 0.0047)) + sin(q.y * 0.0083 + 1.1 * sin(q.x * 0.0053) + 2.0), 0.55 + sin(q.x * 0.043 + 1.6 * sin(q.y * 0.029)) + sin(q.y * 0.037 + 1.4 * sin(q.x * 0.023))), lv = vP.y / ${RISE.toFixed(1)} + 0.18 * sin(q.x * 0.05) + 0.16 * sin(q.y * 0.061), off = (fract(lv + 0.5) - 0.5) * ${RISE.toFixed(1)} / max(slope, 0.12);
   float held = smoothstep(0.0, 0.25, zone) * smoothstep(0.1, 0.16, slope) * hill * (1.0 - smoothstep(900.0, 2600.0, d)), wide = max(0.42, px * 0.55);
@@ -175,23 +180,24 @@ function groundMaterial(map, box) {
     // The same rock at two sizes: joints a hand wide close by, faces as tall as a house from afar.
     float far = smoothstep(25.0, 160.0, d), big = 7.0; Matter r = Matter(vec3(1.0), N, vec3(0.9, 0.85, 0.0));
     if (far < 0.99) r = rock(sea > 0.5 ? COAST : CLIFF, vP, P1, P2, N, 1.5); { Matter t = rock(CLIFF, vP / big, P1 / big, P2 / big, N, 1.8); r = Matter(r.c * mix(vec3(1.0), t.c, 0.5 + 0.5 * far), normalize(r.n + 1.5 * t.n), vec3(r.m.r * t.m.r, r.m.g, 0.0)); }
-    vec3 stone = mix(mix(vec3(0.2, 0.165, 0.135), land, 0.25), mix(vStrand, vStrand * vec3(0.72, 0.52, 0.45), smoothstep(0.55, 0.75, n0 * 0.6 + n1 * 0.4)), sea * 0.75); stone = mix(stone, vec3(0.3, 0.26, 0.215), 0.7 * sea * (1.0 - smoothstep(0.8, 3.0, vP.y)) * smoothstep(0.15, 0.3, vStrand.r));
+    vec3 stone = mix(mix(vec3(0.115, 0.097, 0.08), land * shade, 0.3), mix(vStrand, vStrand * vec3(0.72, 0.52, 0.45), smoothstep(0.55, 0.75, n0 * 0.6 + n1 * 0.4)), sea * 0.75); stone = mix(stone, vec3(0.3, 0.26, 0.215), 0.7 * sea * (1.0 - smoothstep(0.8, 3.0, vP.y)) * smoothstep(0.15, 0.3, vStrand.r));
     float t = smoothstep(0.25, 0.75, rocky + 0.5 * (dot(r.c, vec3(0.333)) - 1.0) * (1.0 - rocky)); mt = blend(mt, r, t); r.c = pow(r.c, vec3(1.9));
     // Beds dipping through the face, some rusty, and gullies running down it.
     float bed = nn(vec2(vP.y * 0.9 + 0.22 * q.x + 0.12 * q.y + 2.5 * n0, 0.06 * q.y)), gully = nn(vec2(0.2 * (q.x + q.y) + n1, 0.03 * vP.y)) * 0.6 + 0.4 * nn(vec2(0.55 * (q.x - q.y), 0.08 * vP.y));
     stone *= mix(1.0, (0.68 + 0.5 * smoothstep(0.3, 0.6, bed)) * (0.6 + 0.5 * smoothstep(0.3, 0.55, gully)), smoothstep(0.35, 0.7, slope)); stone = mix(stone, stone * vec3(1.05, 0.72, 0.5), 0.6 * sea * smoothstep(0.55, 0.75, n0 * 0.7 + bed * 0.3)); c = mix(c, stone * mix(vec3(dot(r.c, vec3(0.333))), r.c, 0.4), t);
   }
-  // Strand: trodden sand or pebbles in the colour of that beach, a band of wet brown shingle at the water, a line of dry seaweed.
-  float strand = (vTown.w > 1.0 ? 1.0 - smoothstep(vTown.w * 0.75, vTown.w * 1.1, vTown.y + 3.0 * (n1 - 0.5)) : 0.0) * smoothstep(0.1, 0.2, lum + (vTown.w > 9.0 ? 1.0 : 0.4) * (1.0 - smoothstep(4.0, 14.0, vTown.y))) * open * (1.0 - rocky); strand *= 1.0 - smoothstep(0.2, 0.34, slope);
+  // Strand: trodden sand or pebbles in the colour of that beach, a band of wet brown shingle at the water.
+  // Dark spots of the photo part the sand inland, but for the sands drawn by outline, 30 m wide or more.
+  float strand = (vTown.w > 1.0 ? 1.0 - smoothstep(vTown.w * 0.75, vTown.w * 1.1, vTown.y + 3.0 * (n1 - 0.5)) : 0.0) * smoothstep(0.1, 0.2, lum + (vTown.w > 9.0 ? 1.0 : 0.4) * (1.0 - smoothstep(4.0, 14.0, vTown.y)) + step(29.0, vTown.w)) * open * (1.0 - rocky); strand *= 1.0 - smoothstep(0.2, 0.34, slope);
   if (strand > 0.01) {
-    float stones = smoothstep(0.35, 0.65, vTown.z + 0.5 * (n1 - 0.5)); Matter s; if (stones < 0.99) s = laid(SAND, q, g1, g2, X, Z, N, 1.0); if (stones > 0.01) { Matter t = laid(PEBBLES, q, g1, g2, X, Z, N, 1.4); if (stones > 0.99) s = t; else s = blend(s, t, stones); }
-    float line = vTown.y - 4.6 - 1.6 * n0 - 1.2 * n1, weed = (1.0 - smoothstep(0.1, 0.5, abs(line))) * smoothstep(0.46, 0.62, nn(q2 * 0.9) * 0.6 + n2 * 0.4), brown = 1.0 - smoothstep(0.8, 2.6, vTown.y + 1.2 * n1);
-    vec3 bed = vStrand * mix(vec3(1.0), vec3(0.86, 0.68, 0.5), 0.7 * brown); c = mix(c, mix(bed * s.c * (0.88 + 0.24 * n1), vec3(0.085, 0.055, 0.03), 0.7 * weed), strand); mt = blend(mt, s, strand);
+    float stones = smoothstep(0.35, 0.65, vTown.z + 0.5 * (n1 - 0.5)); Matter s; if (stones < 0.99) s = laid(SAND, q, g1, g2, X, Z, N, 1.0); if (stones > 0.01) { Matter t = laid(PEBBLES, q, g1, g2, X, Z, N, 2.4); t.c = pow(t.c, vec3(1.35)) * mix(0.72, 1.0, t.m.r); if (stones > 0.99) s = t; else s = blend(s, t, stones); }
+    float brown = 1.0 - smoothstep(0.8, 2.6, vTown.y + 1.2 * n1);
+    vec3 bed = vStrand * mix(vec3(1.0), vec3(0.86, 0.68, 0.5), 0.7 * brown); c = mix(c, bed * s.c * (0.88 + 0.24 * n1), strand); mt = blend(mt, s, strand);
   }
   // Worn paving between the houses of a village.
   float paved = vTown.x * (1.0 - smoothstep(60.0, 260.0, d)) * smoothstep(0.35, 0.55, vTown.x * 0.7 + 0.3 * n1); if (paved > 0.01) { Matter t = laid(PAVE, q, g1, g2, X, Z, N, 1.0); c = mix(c, uMean[int(PAVE)] * t.c, paved); mt = blend(mt, t, paved); }
   // Wet at the edge of the water: darker and glossy.
-  float wet = 1.0 - smoothstep(0.16, 0.42, vP.y); c *= mix(1.0, 0.55, wet); gGloss = mix(mt.m.g, 0.28, wet); gShade = mt.m.r; gN = mt.n;
+  float wet = (1.0 - smoothstep(0.16, 0.4, vP.y)) * (1.0 - smoothstep(1.5, 2.6, vTown.y)); c *= mix(vec3(1.0), vec3(0.56, 0.45, 0.3), wet); gGloss = mix(mt.m.g, 0.45, wet); gShade = mt.m.r; gN = mt.n;
   diffuseColor.rgb = clamp(c, 0.0, 0.85);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gGloss, 0.2, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade;');
   };
@@ -216,12 +222,13 @@ export function tilePlan(W, tile, i, j, s) {
   const plan = new Uint16Array(out); plans.set(key, plan); return plan;
 }
 // Give a chunk its vertices, one node in `s`; near chunks (s = 1) are then cut into tiles by `refine`.
-function mould(c, s) {
+function* moulding(c, s) {
   const [x0, , y0] = world.bounds, n = world.chunk / world.step / s, W = n + 1, tile = s === 1 ? TILE : n, lines = n / tile + 1, count = W * W + 2 * lines * W, X = c.cx * world.chunk, Y = c.cy * world.chunk, i0 = (X - x0) / world.step, j0 = (Y - y0) / world.step, unit = world.step * s;
   const pos = new Float32Array(3 * count), nor = new Float32Array(3 * count), tw = new Float32Array(4 * count), st = new Uint8Array(4 * count), far = 1 + Math.ceil(20 / unit), built = [];
   for (let j = 0; j * far <= n + far; j++) for (let i = 0; i * far <= n + far; i++) built.push(town(X + i * far * unit, Y + j * far * unit));
+  yield;
   const wide = Math.floor((n + far) / far) + 1, homes = (i, j) => { const u = i / far, v = j / far, a = Math.floor(u), b = Math.floor(v), k = b * wide + a, f = u - a, g = v - b; return (built[k] * (1 - f) + built[k + 1] * f) * (1 - g) + ((built[k + wide] ?? 0) * (1 - f) + (built[k + wide + 1] ?? 0) * f) * g; };
-  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+  for (let j = 0; j < W; j++, yield) for (let i = 0; i < W; i++) {
     const k = j * W + i, I = i0 + i * s, J = j0 + j * s, dx = (node(I - s, J) - node(I + s, J)) / (2 * unit), dy = (node(I, J - s) - node(I, J + s)) / (2 * unit), l = Math.hypot(dx, dy, 1), x = X + i * unit, y = Y + j * unit, off = world.shore[Math.min(world.ny - 1, J) * world.nx + Math.min(world.nx - 1, I)], [w, pebbles, sand] = beach(x, y), tone = w > 1 ? sand : shoreRock(x, y);
     pos.set([x, node(I, J), -y], 3 * k); nor.set([dx / l, 1 / l, -dy / l], 3 * k); tw.set([homes(i, j), off, pebbles, w], 4 * k); st.set([tone >> 16, tone >> 8 & 255, tone & 255, off > 4 ? 255 * craggy(x, y) : 0], 4 * k);
   }
@@ -230,10 +237,17 @@ function mould(c, s) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('town', new THREE.BufferAttribute(tw, 4)); g.setAttribute('strand', new THREE.BufferAttribute(st, 4, true)); g.computeBoundingSphere();
   if (s > 1) g.setIndex(new THREE.BufferAttribute(tilePlan(W, tile, 0, 0, 1), 1));
   // Tiles lying wholly on the deep bed are left to the sea.
-  c.dry = []; if (s === 1) for (let b = 0; b < n / tile; b++) for (let a = 0; a < n / tile; a++) { let top = -99; for (let v = 0; v <= tile; v++) for (let u = 0; u <= tile; u++) top = Math.max(top, pos[3 * ((b * tile + v) * W + a * tile + u) + 1]); if (top > -2.5) c.dry.push([a, b]); }
+  yield; c.dry = []; if (s === 1) for (let b = 0; b < n / tile; b++) for (let a = 0; a < n / tile; a++) { let top = -99; for (let v = 0; v <= tile; v++) for (let u = 0; u <= tile; u++) top = Math.max(top, pos[3 * ((b * tile + v) * W + a * tile + u) + 1]); if (top > -2.5) c.dry.push([a, b]); }
   c.cut = ''; c.m.geometry.dispose(); c.m.geometry = g; if (s === 1) refineChunk(c, ...seen);
 }
 const seen = [0, 0];
+const mould = (c, s) => { for (const _ of moulding(c, s)); };
+// Near chunks being moulded a few rows per frame, nearest first; their coarse shape stays in view meanwhile.
+const works = new Map();
+export function mouldOn(ms) {
+  const t = performance.now();
+  for (const [c, work] of works) { while (!work.next().done) if (performance.now() - t > ms) return; works.delete(c); }
+}
 function refineChunk(c, x, y) {
   const side = TILE * world.step, W = world.chunk / world.step + 1, pick = c.dry.map(([a, b]) => { const u = c.cx * world.chunk + (a + .5) * side, v = c.cy * world.chunk + (b + .5) * side, d = Math.hypot(Math.max(0, Math.abs(x - u) - side / 2), Math.max(0, Math.abs(y - v) - side / 2)); return SPACINGS.find(([, r]) => d < r)[0]; });
   const cut = pick.join(''); if (c.cut === cut) return; c.cut = cut;
@@ -241,7 +255,7 @@ function refineChunk(c, x, y) {
   c.m.geometry.setIndex(new THREE.BufferAttribute(all, 1)); c.m.visible = all.length > 0;
 }
 // The tiles of the near chunks follow the walker: every node close by, fewer farther off.
-function refine(x, y) { seen[0] = x; seen[1] = y; for (const c of chunks.values()) if (c.near) refineChunk(c, x, y); }
+function refine(x, y) { seen[0] = x; seen[1] = y; for (const c of chunks.values()) if (c.near && !works.has(c)) refineChunk(c, x, y); }
 export function buildTerrain(scene) {
   overview = loader.load('world/island.jpg'); overview.colorSpace = THREE.SRGBColorSpace; overview.anisotropy = 8;
   const [x0, x1, y0, y1] = world.bounds; wholeBox = new THREE.Vector4(x0, y0, x1 - x0, y1 - y0);
@@ -252,6 +266,13 @@ export function buildTerrain(scene) {
 }
 // Distance from a point to the square of a chunk.
 const chunkDist = (c, x, y) => { const s = world.chunk / 2; return Math.hypot(Math.max(0, Math.abs(x - c.x) - s), Math.max(0, Math.abs(y - c.y) - s)); };
+// Photo of a chunk, decoded beside the main thread so that its upload is short.
+async function photo(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const t = new THREE.Texture(await createImageBitmap(await r.blob(), {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...SMALL && {resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high'}}));
+  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+const drain = t => { t.dispose(); t.image.close(); };
 // Chunks coming near get their photo and `fill` adds their trees and roads; those left behind give them back.
 export function streamChunks(x, y, fill, drop) {
   refine(x, y); let turn = true;
@@ -259,17 +280,16 @@ export function streamChunks(x, y, fill, drop) {
   for (const [d, c] of [...chunks.values()].map(c => [chunkDist(c, x, y), c]).sort((a, b) => a[0] - b[0])) {
     if (d < NEAR && !c.near) {
       if (d > 150) { if (!turn) continue; turn = false; }
-      c.near = true; mould(c, 1);
-      loader.load(`world/chunks/${c.cx}_${c.cy}.jpg`, t => {
-        if (!c.near) return t.dispose();
-        if (SMALL) { const k = document.createElement('canvas'); k.width = k.height = 1024; k.getContext('2d').drawImage(t.image, 0, 0, 1024, 1024); t.image = k; }
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; c.photo = t;
-        const u = c.m.material.userData.u; u.uMap.value = t; u.uBox.value = new THREE.Vector4(c.cx * world.chunk, c.cy * world.chunk, world.chunk, world.chunk);
-      });
+      c.near = true; if (d > 150) works.set(c, moulding(c, 1)); else mould(c, 1);
+      photo(`world/chunks/${c.cx}_${c.cy}.jpg`).then(t => {
+        if (!c.near || c.photo) return drain(t);
+        c.photo = t; const u = c.m.material.userData.u; u.uMap.value = t; u.uBox.value = new THREE.Vector4(c.cx * world.chunk, c.cy * world.chunk, world.chunk, world.chunk);
+      }).catch(e => console.warn(e));
       fill(c);
+    } else if (d <= 150 && works.has(c)) { for (const _ of works.get(c)); works.delete(c); refineChunk(c, x, y);
     } else if (d > NEAR + 500 && c.near) {
-      c.near = false; mould(c, COARSE); const u = c.m.material.userData.u; u.uMap.value = overview; u.uBox.value = wholeBox;
-      if (c.photo) { c.photo.dispose(); c.photo = null; }
+      c.near = false; works.delete(c); mould(c, COARSE); const u = c.m.material.userData.u; u.uMap.value = overview; u.uBox.value = wholeBox;
+      if (c.photo) { drain(c.photo); c.photo = null; }
       drop(c);
     }
   }

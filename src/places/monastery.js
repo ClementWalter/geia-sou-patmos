@@ -4,10 +4,10 @@ import {world, ground, addSolid, hash, ramp, onRoad} from '../world.js';
 import {Kit, facade, nearby, grow, ccw, rect, round, along} from '../kit.js';
 
 export const ABBEY = [-1368, -1594];
-const DRESSED = [1, 1.12, 1.42];
+const DRESSED = [1, 1.12, 1.42], BELFRY = [.56, .68, .94], EDGE = [.6, .6, .58];
 const LIME = [.8, .79, .76], ROOF = [.72, .7, .66], IRON = [.03, .03, .03], DARK = [.24, .15, .1];
 // Honey stone, warmer where lichen grows on the sides that face the sun, greyer to the north.
-const stoneAt = (n, seed, tone = 1) => { const s = Math.max(0, -n[1] * .85 - n[0] * .3), N = ramp(-.1, .8, n[1]), v = (.86 + .12 * hash(seed, 71)) * tone * (1 - .16 * Math.min(1, s)); return [v * (1 + .06 * s) * (1 + .22 * N), v * (.95 - .02 * s) * (1 + .5 * N), v * (.88 - .13 * s) * (1 + .75 * N)]; };
+const stoneAt = (n, seed, tone = 1) => { const s = Math.max(0, -n[1] * .85 - n[0] * .3), N = ramp(-.1, .8, n[1]), v = (.86 + .12 * hash(seed, 71)) * tone * (1 - .16 * Math.min(1, s)); return [v * (1 + .06 * s) * (1 - .04 * N), v * (.95 - .02 * s) * (1 + .13 * N), v * (.88 - .13 * s) * (1 + .3 * N)]; };
 
 // Rubble and dressed blocks brought to one family of tones.
 const TONE = {rubble: [1.12, 1.28, 1.75], sandstone: [1.24, 1.6, 2.3]}, toned = (name, c) => TONE[name] ? c.map((v, k) => v * TONE[name][k]) : c;
@@ -23,32 +23,37 @@ function merlons(kit, P, z, {step = 1.5, wide = .98, high = 1.1, deep = .45, lim
 }
 // Leaning foot between two level lines, laid as a net whose corners carry the lichen: ochre patches where the sun falls.
 const smooth = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = ramp(0, 1, x - i), g = ramp(0, 1, y - j), m = (a, b, t) => a + (b - a) * t; return m(m(hash(i, j, 91), hash(i + 1, j, 91), f), m(hash(i, j + 1, 91), hash(i + 1, j + 1, 91), f), g); };
+// Height of the ground at the walls, where damp darkens the stone.
+const HEEL = 222;
 // Colour of the masonry at a point: brown, grey and buff stones side by side; `ochre` is the share of lichen.
 const mason = (base, ochre = 0) => p => {
-  const u = p[0] - p[1] * .63, z = p[2], fine = smooth(u / .8, z / .55), brown = ramp(.5, .72, fine), grey = ramp(.5, .75, smooth(u / 1.2 + 20, z / .8 + 7)), m = ramp(.42, .7, .7 * smooth(u / 3.1, z / 2.3) + .3 * fine) * ochre, v = .84 + .3 * smooth(u / 6 + 5, z / 5);
-  return base.map((c, k) => c * v * (1 - brown * [.2, .29, .36][k]) * (1 + grey * [-.05, .02, .14][k]) * (1 + m * [.26, .02, -.4][k]));
+  const k0 = .42 + .25 * Math.min(1, ochre * 2);
+  const u = p[0] - p[1] * .63, z = p[2], fine = smooth(u / .8, z / .55), brown = ramp(.5, .72, fine), grey = ramp(.5, .75, smooth(u / 1.2 + 20, z / .8 + 7)), m = ramp(.28, .62, .7 * smooth(u / 3.1, z / 2.3) + .3 * fine) * ochre, v = (.66 + .56 * smooth(u / 4.5 + 5, z / 5.5)) * (.66 + .34 * ramp(HEEL, HEEL + 11, z + 3 * smooth(u / 3 + 9, 2)));
+  return base.map((c, k) => c * v * (1 - k0 * brown * [.2, .29, .36][k]) * (1 + k0 * grey * [-.05, .02, .14][k]) * (1 + m * [.26, .02, -.4][k]));
 };
 const sunny = n => ramp(.1, .8, -n[1]);
+// Grey-brown weathering, deepest on the faces in full sun.
+const weathered = (base, n) => base.map((v, k) => v * (1 - sunny(n) * [.4, .31, .1][k]));
 function slope(kit, A, B, C, D, n, base) {
-  const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / .9)), H = Math.max(2, Math.round(Math.hypot(...D.map((v, k) => v - A[k])) / .8)), tint = mason(base, sunny(n));
+  const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / .9)), H = Math.max(2, Math.round(Math.hypot(...D.map((v, k) => v - A[k])) / .8)), tint = mason(weathered(base, n), .55 * sunny(n));
   const at = (i, j) => mix(mix(A, B, i / W), mix(D, C, i / W), j / H);
   for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) { const Q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; kit.poly('sandstone', Q, Q.map(tint)); }
 }
 // Round wall between two outlines, smooth, with its stones mixed.
 function drum(kit, name, P, z0, Q, z1, base) {
   const N = P.length, H = Math.max(2, Math.round((z1 - Math.min(...z0)) / .9)), s = kit.sheet(name), at = s.p.length / 3;
-  for (let i = 0; i <= N; i++) { const k = i % N, a = along(P[(k + N - 1) % N], P[(k + 1) % N]).n, tint = mason(base, .6 * sunny(a)), out = (P[k][0] - Q[k][0]) * a[0] + (P[k][1] - Q[k][1]) * a[1], rise = z1 - z0[k], l = Math.hypot(rise, out), n = [a[0] * rise / l, a[1] * rise / l, out / l];
+  for (let i = 0; i <= N; i++) { const k = i % N, a = along(P[(k + N - 1) % N], P[(k + 1) % N]).n, tint = mason(weathered(base, a), .35 * sunny(a)), out = (P[k][0] - Q[k][0]) * a[0] + (P[k][1] - Q[k][1]) * a[1], rise = z1 - z0[k], l = Math.hypot(rise, out), n = [a[0] * rise / l, a[1] * rise / l, out / l];
     for (let j = 0; j <= H; j++) { const f = j / H, p = [P[k][0] + (Q[k][0] - P[k][0]) * f, P[k][1] + (Q[k][1] - P[k][1]) * f, z0[k] + rise * f]; kit.vertex(s, ...p, n, tint(p)); } }
   for (let i = 0; i < N; i++) for (let j = 0; j < H; j++) { const k = at + i * (H + 1) + j, q = k + H + 1; s.i.push(k, q, q + 1, k, q + 1, k + 1); }
 }
 /* Buttress leaning on a wall at c, whose outward side is n: `w` wide, standing `deep` before the wall at its foot, dying into it at `top`. Returns its foot. */
 function buttress(kit, c, n, w, deep, top, base) {
-  const d = [-n[1], n[0]], at = (t, o) => [c[0] + d[0] * t + n[0] * o, c[1] + d[1] * t + n[1] * o], z = Math.min(...[-w, w].map(t => ground(...at(t / 2, deep)))) - 1.2, W = w / 2, V = W * .8, high = top - 1.1;
+  const d = [-n[1], n[0]], at = (t, o) => [c[0] + d[0] * t + n[0] * o, c[1] + d[1] * t + n[1] * o], z = Math.min(...[-w, w].map(t => ground(...at(t / 2, deep)))) - 1.2, W = w / 2, V = W - .9, high = top - 1.1;
   const wall = t => [...at(t, -1), z], foot = t => [...at(t, deep), z], head = t => [...at(t, 1.5), high], back = t => [...at(t, -1), top + .5], e = v => v.map(k => -k);
   slope(kit, foot(-W), foot(W), head(V), head(-V), n, base); slope(kit, head(-V), head(V), back(V), back(-V), n, base);
   // Dressed stones, long and short, up both edges.
   for (const g of [-1, 1]) for (let k = 0, N = Math.round((high - z) / .55); k < N; k++) {
-    const q = (f, i) => { const t = W + (V - W) * f, o = deep + (1.5 - deep) * f + .05; return [...at(g * (t - i), o), z + (high - z) * f]; }, f0 = k / N, f1 = (k + .94) / N, i = k % 2 ? .45 : .85, P = [q(f0, 0), q(f1, 0), q(f1, i), q(f0, i)], tone = DRESSED.map(v => v * (.86 + .22 * hash(k, Math.round(c[0] * 3), g + 5)));
+    const q = (f, i) => { const t = W + (V - W) * f, o = deep + (1.5 - deep) * f + .05; return [...at(g * (t - i), o), z + (high - z) * f]; }, f0 = k / N, f1 = (k + .94) / N, i = k % 2 ? .45 : .85, P = [q(f0, 0), q(f1, 0), q(f1, i), q(f0, i)], tone = EDGE.map(v => v * (.86 + .22 * hash(k, Math.round(c[0] * 3), g + 5)));
     kit.poly('ashlar', g > 0 ? P : P.reverse(), tone);
   }
   slope(kit, wall(-W), foot(-W), head(-V), back(-V), e(d), base); slope(kit, foot(W), wall(W), back(V), head(V), d, base); return [at(-W, -1), at(-W, deep), at(W, deep), at(W, -1)];
@@ -69,7 +74,7 @@ function bastion(kit, near, P, top, {lean = 0, knee = 0, course = false, soft = 
       slope(kit, [...F[i], foot[i]], [...F[j], foot[j]], mid(j), mid(i), n, tone0); slope(kit, mid(i), mid(j), [...q, K[j]], [...p, K[i]], n, tone0);
     }
     const holes = win(i, l).filter(o => top - o.down - .3 > Math.max(K[i], K[j]) && o.t > o.w / 2 + .35 && o.t < l - o.w / 2 - .35).map(o => ({kind: 'window', frame: .15, stoneCol: DRESSED, col: DARK, deep: .35, ...o, z: top - o.down}));
-    facade(kit, near, p, q, [K[i], K[j]], top, holes, {wall: stone, col: mason(toned(stone, c), .3 * sunny(along(p, q).n)), stone: 'ashlar', stoneCol: DRESSED});
+    facade(kit, near, p, q, [K[i], K[j]], top, holes, {wall: stone, col: mason(weathered(toned(stone, c), along(p, q).n), .1 * sunny(along(p, q).n)), stone: 'ashlar', stoneCol: DRESSED});
   });
   if (course) { const G = grow(P, .16), c = DRESSED; const z = Math.max(...K); kit.skin('ashlar', G, z - .14, G, z + .14, c, soft); kit.skin('ashlar', G, z + .14, P, z + .26, c, soft); kit.skin('ashlar', P, z - .3, G, z - .14, c, soft); }
   // Inner face of the parapet and the roof behind it.
@@ -85,7 +90,7 @@ function pierced(kit, x, y, turn, w, z0, h, holes, deep, col) {
 }
 const BELL = new THREE.LatheGeometry([[0, .5], [.12, .49], [.2, .42], [.25, .25], [.3, .08], [.42, -.06], [.4, -.08], [.34, -.02]].map(q => new THREE.Vector2(...q)).reverse(), 18);
 export function belfry(kit, near, x, y, z, turn, k = 1, col = DRESSED) {
-  const at = (t, o = 0) => [x + t * Math.cos(turn) - o * Math.sin(turn), y + t * Math.sin(turn) + o * Math.cos(turn)], deep = 1.05 * k;
+  const at = (t, o = 0) => [x + t * Math.cos(turn) - o * Math.sin(turn), y + t * Math.sin(turn) + o * Math.cos(turn)], deep = .72 * k;
   const tier = (w, z0, h, holes) => {
     pierced(kit, x, y, turn, w * k, z0, h * k, holes.map(q => q.map(v => v * k)), deep, col);
     // Imposts under the arches, a cornice, horned merlons.
@@ -94,7 +99,7 @@ export function belfry(kit, near, x, y, z, turn, k = 1, col = DRESSED) {
     const N = Math.round(w / .95), s = w * k / N; for (let i = 0; i < N; i++) for (const g of [-1, 1]) { const m = (i + .5) * s - w * k / 2, a = at(m + g * s * .38, -.17 * k), b = at(m, -.17 * k), c = at(m, .17 * k), e = at(m + g * s * .38, .17 * k), u = z0 + h * k + .08 * k, P = g > 0 ? [b, a, e, c] : [a, b, c, e], H = g > 0 ? [.18, .52, .52, .18] : [.52, .18, .18, .52]; kit.skin('ashlar', P, u, P, H.map(v => u + v * k), col); kit.poly('ashlar', P.map((p, q) => [...p, u + H[q] * k]), col); }
     for (const [t, r, , b] of holes) { const p = at(t * k); kit.geo('metal', BELL, [.32, .42, .34], ...p, z0 + (b - .55 * r) * k, {s: r * 1.45 * k}); (near ?? kit).box('wood', ...p, z0 + (b + .15 * r) * k, 2 * r * k, .13 * k, .13 * k, turn, DARK); near?.box('metal', ...p, z0 + (b - 1.05 * r) * k, .06 * k, .06 * k, .5 * r * k, turn, IRON); }
   };
-  tier(5.4, z, 5, [[-1.72, .6, .9, 3.4], [0, .78, .9, 3.25], [1.72, .6, .9, 3.4]]); tier(3.5, z + 5.1 * k, 3.3, [[-.8, .54, .25, 1.85], [.8, .54, .25, 1.85]]);
+  tier(5.4, z, 5, [[-1.74, .64, .7, 3.35], [0, .78, .7, 3.25], [1.74, .64, .7, 3.35]]); tier(3.5, z + 5.1 * k, 3.3, [[-.82, .6, .25, 1.85], [.82, .6, .25, 1.85]]);
 }
 
 const outer = () => { const P = []; for (let k = 0; k < world.abbey.length; k += 2) P.push([world.abbey[k], world.abbey[k + 1]]); return ccw(P); };
@@ -102,7 +107,7 @@ const outer = () => { const P = []; for (let k = 0; k < world.abbey.length; k +=
 export const claims = () => false;
 export const clear = [];
 export function build(scene) {
-  const kit = new Kit(), near = new Kit(), Q = outer(), base = Q.reduce((s, p) => s + ground(...p), 0) / Q.length, WALL = base + 17.2, KEEP = WALL + 5.5, feet = []; clear.push(grow(Q, 6));
+  const kit = new Kit({great: true}), near = new Kit(), Q = outer(), base = Q.reduce((s, p) => s + ground(...p), 0) / Q.length, WALL = base + 17.2, KEEP = WALL + 8, feet = []; clear.push(grow(Q, 6));
   // Small windows scattered over the sides, two rows under the battlements.
   const some = (seed, share = .22, rows = [3.1, 6.6], pitch = 3.2) => (i, l) => rows.flatMap((down, r) => { const N = Math.floor(l / pitch), out = []; for (let k = 0; k < N; k++) if (hash(seed + i, k, r + 5) < share) { const slit = hash(seed + i, k, r + 9) < .3; out.push({t: (k + .5) * l / N, w: slit ? .32 : .66, h: slit ? .8 : .88, down, kind: slit ? 'slit' : 'window', lit: hash(seed, i, k) < .3}); } return out; });
   bastion(kit, near, Q, WALL, {win: some(100), limed: .12, roof: 'paving'});
@@ -115,9 +120,9 @@ export function build(scene) {
     [[[-1379, -1586], [-1361, -1586], [-1361, -1569.5], [-1379, -1574]], WALL - base + 2.2, {win: some(1200, .3), limed: .4}],
     // The great sloping bastion of the south, between the round tower and the square one.
     [ccw(south), WALL - base + .6, {lean: 6.5, foot: [[-1381, -1609.2], [-1372.1, -1611.6], [-1357.4, -1615.4], [-1355.5, -1606], [-1378, -1600]], knee: base + 12, stone: 'sandstone', win: some(300, .32, [2.6]), tone: 1.05}],
-    [round(-1382.2, -1606.3, 4.1), WALL - base + 2.4, {lean: 1.9, knee: base + 9.5, soft: true, tone: 1.02}],
-    [rect(-1391.2, -1604.5, 7.4, 6.4, .25), WALL - base + 1.8, {lean: 1.7, knee: base + 11, course: true, win: some(400, .34, [2.8, 5.2], 2.8), tone: .97}],
-    [round(-1399.3, -1600.2, 3.9), WALL - base + 1.6, {lean: 1.6, knee: base + 8, soft: true, tone: .96}],
+    [round(-1382.2, -1605.4, 3.9), WALL - base + 2.4, {lean: 3, knee: base + 12, soft: true, tone: 1.02}],
+    [rect(-1391.2, -1604.5, 8.4, 6.4, -.26), WALL - base + 1.8, {lean: 3, knee: base + 11, course: true, win: some(400, .34, [2.8, 5.2], 2.8), tone: .97}],
+    [round(-1398.4, -1599.7, 3.9), WALL - base + 1.6, {lean: 2.4, knee: base + 11, soft: true, tone: .96}],
     [ccw([[-1358.1, -1608], [-1358.1, -1616.4], [-1353.4, -1617.1], [-1350.8, -1615.5], [-1346.5, -1611.3], [-1349, -1608]]), WALL - base + 1.1, {lean: .5, knee: base + 9, win: some(500, .32, [3, 7])}],
     [rect(-1342.2, -1600.4, 8, 7.6, .52), WALL - base + 1.2, {lean: 2.6, knee: base + 9.5, win: some(600, .32, [3, 6]), limed: .8, tone: .95}],
     [rect(-1339.6, -1580, 6.8, 9.5, -.45), WALL - base + 1.4, {lean: 2, knee: base + 7.5, win: some(700), limed: .3}],
@@ -126,9 +131,9 @@ export function build(scene) {
     [rect(-1377, -1574, 7.6, 7, .25), WALL - base + 2.8, {lean: 1.6, knee: base + 8, win: some(1000, .34, [3, 6.6]), tone: .93}],
     [rect(-1393.6, -1580.8, 7.6, 6, .2), KEEP - base + .5, {limed: .8, lean: 1.4, knee: base + 8, win: some(1100, .34, [3, 6.6, 10]), tone: .95}]]) { bastion(kit, near, O, base + h, o); const F = o.foot ?? grow(O, o.lean ?? 0); feet.push(F); addSolid(O, base + h); addSolid(grow(F, -Math.min(.35, (o.lean ?? 0) * .3)), Math.max(...F.map(p => ground(...p))) + 2.2); }
   addSolid(Q, KEEP);
-  // Buttresses of the southern front, well before the slope between them.
-  for (const [x, y, w, top] of [[-1376.6, -1609.1, 4.4, 13.4], [-1369, -1611.1, 5.6, 14.6], [-1361.2, -1613.2, 4.4, 13.4]]) { const F = buttress(kit, [x, y], [-.26, -.966], w, 4.9, base + top, toned('sandstone', stoneAt([-.26, -.966], x))); feet.push(F); addSolid(grow(F, -.3), ground(x, y) + 3); }
-  court(kit, near, WALL - 1.1); kit.box('plaster_old', -1352.5, -1592, WALL - 1.3, 6.6, 2.7, 8.3, .15, LIME); belfry(kit, near, -1352.5, -1592, WALL + 6.9, .15, 1.05);
+  // The broad batter of the southern front, well before the upright wall.
+  for (const [x, y, w, top] of [[-1368.6, -1611.3, 14, 14.4]]) { const F = buttress(kit, [x, y], [-.26, -.966], w, 4.9, base + top, toned('sandstone', stoneAt([-.26, -.966], x))); feet.push(F); addSolid(grow(F, -.3), ground(x, y) + 3); }
+  court(kit, near, WALL - 1.1); kit.box('rubble', -1352.5, -1592, WALL - 1.3, 8.6, 3.4, 7.9, .15, toned('rubble', [.8, .8, .8])); belfry(kit, near, -1352.5, -1592, WALL + 6.6, .15, 1.35, BELFRY);
   gate(kit, near); garden(kit);
   const far = kit.meshes(), detail = nearby(near, ...ABBEY, base + 8, 220); scene.add(far, detail); return {far, detail, base, wall: WALL, keep: KEEP, feet, triangles: kit.triangles + near.triangles};
 }

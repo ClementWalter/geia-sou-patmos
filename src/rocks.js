@@ -13,12 +13,14 @@ export function block(seed, detail, worn = .06) {
   }
   g.computeVertexNormals(); return g;
 }
-// Rocks of a chunk: {x, y, z, r, h, coast}, h a number of its own; none on roads, in houses, on strands or where a place keeps clear.
-export function rocksOf(c) {
+// Rocks of a chunk, scattered once: the large ones, being solid, would push themselves off their own places the next time.
+export const rocksOf = c => c.bed ||= scatter(c);
+// Each as {x, y, z, r, h, coast}, h a number of its own; none on roads, in houses, on strands or where a place keeps clear.
+function scatter(c) {
   const X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, STEP = 5, n = Math.floor(world.chunk / STEP), out = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const h = hash(X0 / STEP + i, Y0 / STEP + j, 31), x = X0 + (i + hash(i, j, X0 + 32)) * STEP, y = Y0 + (j + hash(i, j, Y0 + 33)) * STEP, s = shore(x, y); if (s < -3) continue;
-    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y); if (coast ? h > (slab ? .8 : .34) || beach(x, y)[0] > 3 : h > .015 + .75 * crag) continue; const g = steep(x, y); if (g > (slab ? 1.6 : .55)) continue;
+    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y); if (coast && !slab && [[25, 0], [-25, 0], [0, 25], [0, -25]].some(([a, b]) => town(x + a, y + b) > .05)) continue; if (coast ? h > (slab ? .8 : .34) || beach(x, y)[0] > 3 : h > .015 + .75 * crag) continue; const g = steep(x, y); if (g > (slab ? 1.6 : .55)) continue;
     const z = ground(x, y), q = hash(i, j, X0 + 34), r = slab ? 1.6 + 2.6 * q * q : coast ? .3 + 1.5 * q * q * q : .28 + (.7 + 1.7 * crag) * q * q * q; if (town(x, y) > .1 || onRoad(x, y, r + 1) || blocked(x, y, z, r + 1) || cleared(x, y)) continue;
     // Bedded in the slope, so that no underside shows.
     out.push({x, y, z: z - .6 * r * g, r, h: hash(i, j, 77), coast, slab});
@@ -34,7 +36,7 @@ function place(m, i, t) {
   // Ledges all dip the same way.
   if (t.slab) { O.rotation.set(.42, .5 + .3 * (t.h - .5), .16); O.scale.set(t.r * (1.5 + hash(i, 5)), t.r * (.45 + .4 * hash(i, 6)), t.r * .9); }
   O.updateMatrix(); m.setMatrixAt(i, O.matrix);
-  m.setColorAt(i, (t.coast ? C.set(shoreRock(t.x, t.y)).lerp(WHITE, t.slab ? .12 : .5).multiplyScalar(t.slab ? 1.7 : 2.3) : C.set(HILL[Math.floor(t.h * 3.99)])).multiplyScalar(.85 + .3 * hash(i, 7)));
+  m.setColorAt(i, (t.coast ? C.set(shoreRock(t.x, t.y)).lerp(WHITE, t.slab ? .12 : .5).multiplyScalar(t.slab ? 1.7 : 2.3) : C.set(HILL[Math.floor(t.h * 3.99)])).multiplyScalar((t.coast ? .85 : .66) + .3 * hash(i, 7)));
 }
 export const stone = () => matter('boulder', {world: true, relief: 1.4});
 // The rocks of a chunk with their matrices and colours; the large ones stop the walker.

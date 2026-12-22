@@ -1,6 +1,7 @@
 // Trees set one by one after the aerial photo: [x, y, radius of the crown, species]; and woods where one species reigns.
 import {hash, inPoly} from './world.js';
 import {MILLS, bare} from './places/mills.js';
+import {clear as CAVE} from './places/cave.js';
 
 const row = (n, x0, y0, x1, y1, r, kind = 'tamarisk') => Array.from({length: n}, (_, k) => { const t = n > 1 ? k / (n - 1) : 0; return [x0 + (x1 - x0) * t + 1.6 * (hash(k, x0) - .5), y0 + (y1 - y0) * t + 1.6 * (hash(k, y0) - .5), r * (.8 + .4 * hash(k, x0, 2)), kind]; });
 // Dry grass over an outline, one tuft in each `gap` metres; few and low where `trodden(x, y)` nears 1.
@@ -11,6 +12,14 @@ const meadow = (pts, gap, trodden, tall = 1) => {
     out.push([x, y, tall * (.3 + .28 * hash(i, j, 74)) * (1 - .55 * b), h < .6 || b > .5 ? 'grass' : h < .93 ? 'oats' : h < .97 ? 'twigs' : 'spurge']);
   } return out;
 };
+// Low bushes over an outline, one in each `gap` metres.
+const bushes = (pts, gap, kinds, lo, hi) => {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), out = [];
+  for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 81)) * gap, y = (j + hash(i, j, 82)) * gap; if (inPoly(x, y, pts)) out.push([x, y, lo + (hi - lo) * hash(i, j, 83), kinds[Math.floor(hash(i, j, 84) * kinds.length)]]); }
+  return out;
+};
+// Whether a crown at (x, y) hangs over the bare rock before the door of the Cave.
+const onRock = ([x, y, r]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => inPoly(x + u * (r + .4), y + v * (r + .4), CAVE[0]));
 const MILL_HILL = [[-1150, -1462], [-1128, -1428], [-1092, -1424], [-1064, -1432], [-1064, -1462], [-1080, -1500], [-1112, -1506], [-1138, -1492]];
 // The slope east of Chora, before the terraces: high dry grass between low round bushes.
 const SLOPE = [[-1000, -1290], [-1045, -1250], [-1190, -1300], [-1150, -1385], [-1090, -1425], [-1045, -1435]];
@@ -18,28 +27,36 @@ export const PLANTED = [
   ...meadow(SLOPE, 1.5, () => 0, 1.7),
   // The hill of the mills.
   ...meadow(MILL_HILL, .85, bare),
+  // Tall dark cypresses of the grove below the fortress, on both sides of the view to its walls.
+  ...[[[-1484, -1688], [-1452, -1684], [-1446, -1722], [-1484, -1724]], [[-1398, -1698], [-1362, -1694], [-1364, -1722], [-1400, -1726]]].flatMap(pts => bushes(pts, 4.4, ['cypress'], .8, 1.05)).map(p => [...p, 9 + 3.5 * hash(Math.round(p[0] * 9), 85)]),
+  // Dark crowns at the edge of the road of Chora, on both sides of the view over Skala.
+  [-1480.4, -1424.9, 2.6, 'mastic', 2.0], [-1476.7, -1425.5, 1.9, 'mastic', 1.5], [-1483.9, -1423.2, 2.6, 'pine', 4.6], [-1467.6, -1424.1, 2.4, 'mastic', 3], [-1464.7, -1423.3, 3, 'pine', 6.5], [-1461.7, -1419.0, 3.2, 'pine', 8],
   // Petra and Kalikatsou.
   ...[[-26, -2928, 2.8, 'tamariskRound', 4], [-10, -2915, 1.7, 'tamariskRound', 2.4], [-53, -2921, 2.8], [-70, -2935, 3.4], [-82, -2939, 3], [-92, -2939, 3.6], [-101, -2939, 2.6], [-109, -2939, 3.6], [-122, -2935, 3], [-131, -2931, 2.6], [-42, -2962, 3.2]],
   // Figs and dark trees between the garden walls at the south foot of the fortress, lower than its walls.
   ...row(6, -1401, -1622.4, -1371, -1627.6, 1.7, 'fig'), ...row(6, -1398, -1627.6, -1366, -1630.4, 1.7, 'carob'), ...row(7, -1421, -1631.5, -1358, -1635.4, 1.9, 'fig'), ...row(7, -1394, -1617.6, -1369, -1623.4, .9, 'mastic'),
-  // The slope beside the door of the Cave.
-  [-1662, -1000, 1.1, 'bougainvillea'], [-1664, -1003, 1.3, 'bougainvillea'], [-1666, -1006, 1.1, 'bougainvillea'], [-1668, -992, .8, 'cypress'], [-1672, -998, .75, 'cypress'], [-1656, -993, 1.3, 'mastic'],
+  // The slope beside the door of the Cave, thick with low bushes.
+  ...bushes([[-1692, -1010], [-1650, -1012], [-1648, -968], [-1690, -964]], 2.3, ['mastic', 'mastic', 'spurge', 'mastic', 'oleander', 'thyme'], .6, 1.05).filter(p => !onRock(p)),
+  [-1662, -1000, 1.1, 'bougainvillea'], [-1664, -1003, 1.3, 'bougainvillea'], [-1666, -1006, 1.1, 'bougainvillea'], [-1668, -992, .8, 'cypress'], [-1672, -998, .75, 'cypress'],
   // Psili Ammos.
   ...[[-1473, -4873, 5.2], [-1458, -4868, 5.2], [-1450, -4876, 5.4], [-1443, -4885, 5], [-1465, -4879, 4.6], [-1452, -4885, 4.4], [-1429, -4876, 4.2], [-1470, -4885, 3], [-1460, -4900, 2.4], [-1482, -4935, 3.6], [-1476, -4953, 4.4], [-1490, -4977, 4.2], [-1489, -4997, 4.2], [-1493, -5011, 3], [-1503, -5027, 4.6], [-1515, -5043, 3.8], [-1448, -5040, 2.6]].map(([x, y, r]) => y > -4890 ? [x, y, r * 1.08, 'tamariskRound'] : [x, y, r * 1.3]),
   // Meloi.
-  ...[[-721.8, 1005.8, 7], [-732.1, 993.3, 6], [-743.8, 978.9, 7.5], [-753.6, 966.9, 6], [-765.4, 947.6, 7], [-774, 933.4, 5.5], [-784.1, 915.7, 5], [-802.7, 869.6, 5], [-809.8, 848.1, 4.5]].map(p => [...p, 'tamariskTall']), [-815, 806, 3.4, 'palm'], ...row(14, -800, 928, -822, 800, 2), ...row(4, -823, 806, -823, 816, 1.3, 'oleander'),
+  ...[[-721.8, 1005.8, 7], [-732.1, 993.3, 6], [-743.8, 978.9, 7.5], [-753.6, 966.9, 6], [-765.4, 947.6, 7], [-774, 933.4, 5.5], [-784.1, 915.7, 5], [-802.7, 869.6, 5], [-809.8, 848.1, 4.5]].map(p => [...p, 'tamariskTall']), ...[[-715.5, 1025.5], [-710, 1031.4], [-704.6, 1036.8], [-698.5, 1042.4], [-692.4, 1046.9], [-687.1, 1050.5], [-680, 1055.9], [-671, 1059.5], [-662.3, 1061.1], [-651.2, 1057], [-645.1, 1053.9], [-639.6, 1050.7]].map(([x, y], k) => [x, y, 3.5 + .5 * hash(k, 79), 'tamariskRound', 3.2 + .8 * hash(k, 80)]), [-815, 806, 3.4, 'palm'], ...row(14, -800, 928, -822, 800, 2), ...row(4, -823, 806, -823, 816, 1.3, 'oleander'),
   // Agriolivado.
   ...[[-769.1, 1991.1], [-769.5, 2004.5], [-767.7, 2018.7], [-766.8, 2033.6], [-764.7, 2048.3], [-763.3, 2063.3], [-760.6, 2078.4], [-755.9, 2093.1], [-749.5, 2108.2], [-740.4, 2121.3], [-731.1, 2133.1], [-721.9, 2144.7], [-712.9, 2156.4], [-703, 2168.4], [-692.2, 2179.2], [-681.5, 2189.9], [-669.6, 2199.8], [-659.3, 2209.7], [-649.6, 2219.4], [-634.6, 2230.3]].map(([x, y], k) => [x, y, 4.4 + 1.1 * hash(k, 77), 'tamariskTall']),
   ...[[-776.4, 2007.6], [-774.1, 2025.2], [-772.5, 2043.5], [-769.3, 2070.2], [-761.5, 2098.3], [-751.8, 2117.7], [-740.5, 2132.9], [-729.3, 2147], [-693, 2188.4], [-678.6, 2202], [-666.3, 2212.6], [-654.4, 2224.5]].map(([x, y], k) => [x, y, 3.6 + hash(k, 78), 'tamarisk']), ...row(19, -795, 2120, -790, 2225, 3.4), ...[[-718, 2205, 7], [-722, 2172, 5], [-790, 2045, 7], [-788, 2030, 7], [-792, 2015, 7], [-782, 2005, 7], [-815, 1890, 1.2, 'cypress'], [-822, 1895, 1.3, 'cypress'], [-828, 1885, 1.1, 'cypress']],
-  // Kampos: tamarisks of the beach, the dark pine north of the church.
-  [-703, 3271, 6, 'pine', 11], ...[[58, 3028, 6], [66, 3032, 6], [100, 3052, 5], [113, 3063, 5], [122, 3066, 5], [130, 3070, 5], [142, 3083, 5], [158, 3092, 5], [168, 3098, 5], [178, 3104, 5], [188, 3110, 5], [198, 3118, 5], [220, 3135, 6], [240, 3150, 5], [274, 3158, 6], [318, 3158, 5], [50, 3046, 7], [172, 3130, 7]],
+  // Kampos: tamarisks of the beach, the dark pine north of the church, olives by its middle door.
+  [-703, 3271, 6, 'pine', 11], [-705.5, 3259.3, .6, 'olive', 1.8], [-706.4, 3255.8, .6, 'olive', 1.8], ...[[58, 3028, 6], [66, 3032, 6], [100, 3052, 5], [113, 3063, 5], [122, 3066, 5], [130, 3070, 5], [142, 3083, 5], [158, 3092, 5], [168, 3098, 5], [178, 3104, 5], [188, 3110, 5], [198, 3118, 5], [220, 3135, 6], [240, 3150, 5], [274, 3158, 6], [318, 3158, 5], [50, 3046, 7], [172, 3130, 7]],
   // Lambi.
   ...[[870, 4935], [880, 4925], [897, 4905], [905, 4897], [928, 4876], [965, 4862], [975, 4857], [985, 4850], [1000, 4842]].map(p => [...p, 2.5]), ...[[1004, 4810, 5], [790, 5055, 7], [800, 5068, 7], [812, 5045, 7], [818, 5020, 7], [820, 5005, 7]],
   // Vagia.
   ...[[825, 3038, 8], [832, 3041, 6], [794, 3040, 5], [682, 3042, 6], [704, 3050, 5]], ...row(20, 712, 3036, 770, 3044, 1.6), ...row(16, 815, 3050, 860, 3034, 1.6),
 ];
 // Ground where only the trees set one by one stand: the view from the door of the Cave over the harbour, the hill of the mills.
-export const OPEN = [MILL_HILL, [[-800, 1965], [-772, 1955], [-715, 1908], [-745, 1898], [-795, 1898]], [[-1666, -1014], [-1650, -1014], [-1653, -962], [-1692, -962]]];
+export const OPEN = [MILL_HILL,
+  // Views kept clear: the bay of Agriolivado from its road, the walls of the monastery from the south, Skala from the road of Chora, the monastery from the road below Patmias.
+  [[-765, 1825], [-755, 1825], [-722, 1905], [-775, 1905]], [[-1458, -1758], [-1448, -1765], [-1390, -1690], [-1432, -1670]], [[-1476, -1435], [-1466, -1435], [-1456, -1370], [-1500, -1370], [-1490, -1425]], [[-1701, -1187.5], [-1706, -1191.5], [-1671, -1247], [-1653, -1232]],
+  [[-800, 1965], [-772, 1955], [-715, 1908], [-745, 1898], [-795, 1898]], [[-1690, -1006], [-1666, -1014], [-1650, -1014], [-1653, -962], [-1694, -962]]];
 // [outline, species in equal shares, metres between trees, least and greatest radius of a crown].
 export const WOODS = [
   [SLOPE, ['mastic', 'carob', 'mastic', 'olive', 'mastic', 'spurge'], 6.5, .9, 1.8],
@@ -51,7 +68,7 @@ export const WOODS = [
   // Meloi, the slope behind the beach.
   [[[-690, 1190], [-650, 1130], [-600, 1110], [-540, 1110], [-520, 1040], [-560, 1020], [-620, 1070], [-680, 1150]], ['pine', 'pine', 'pineYoung'], 6.5, 1.7, 3.4],
   // The grove of Chora below the fortress, on the side of Profitis Ilias: cypresses rise here and there out of round crowns.
-  [[[-1460, -1681], [-1413, -1687], [-1408, -1728], [-1446, -1722], [-1482, -1720], [-1478, -1704]], ['pine', 'cypress', 'carob', 'fig', 'pine', 'olive'], 5, 1.4, 3],
+  [[[-1460, -1681], [-1413, -1687], [-1408, -1728], [-1446, -1722], [-1482, -1720], [-1478, -1704]], ['pine', 'cypress', 'carob', 'pine', 'cypress', 'fig', 'pine', 'olive'], 4.6, 1.4, 3],
   // The dark mass between and below the southern houses.
   [[[-1400, -1712], [-1270, -1682], [-1258, -1730], [-1300, -1775], [-1400, -1772]], ['carob', 'pine', 'fig', 'carob', 'olive'], 4.4, 1.9, 3.3],
   [[[-1484, -1722], [-1400, -1730], [-1400, -1772], [-1484, -1768]], ['carob', 'pine', 'carob', 'fig', 'olive'], 4.8, 1.9, 3.2],
@@ -63,5 +80,5 @@ export const WOODS = [
   [[[-1500, -1430], [-1440, -1449], [-1340, -1486], [-1290, -1504], [-1350, -1496], [-1400, -1483], [-1472, -1465]], ['pine', 'carob', 'fig', 'carob'], 4.8, 2, 3.3],
   [[[-1480, -1398], [-1250, -1400], [-1250, -1492], [-1330, -1480], [-1440, -1438]], ['carob', 'olive', 'carob', 'fig', 'pine'], 5.4, 1.9, 3.3],
   // Pines around the Cave and Patmias.
-  [[[-1765, -940], [-1570, -950], [-1555, -1150], [-1745, -1155]], ['pine', 'pine', 'pineYoung', 'pine', 'carob'], 5.6, 1.8, 3.3],
+  [[[-1785, -850], [-1610, -860], [-1555, -1150], [-1745, -1155]], ['pine', 'pine', 'pineYoung', 'pine', 'pine', 'carob'], 4.7, 2.2, 3.8],
 ];

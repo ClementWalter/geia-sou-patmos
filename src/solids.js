@@ -10,7 +10,7 @@ export const bar = (a, b, r, color, n = 5) => { const u = new THREE.Vector3(...a
 export const net = (x, y, z, r, c) => [ball(r, 9, 6).scale(1, .45, .8), c, x, y, z];
 
 // Finishes: roughness, metalness, share of the instance colour, wear (-1 a car window, 0 clean to 1 weathered; 2 caulked planks along x, 3 painted strakes of a wooden hull).
-export const FINISH = {fur: [.95, 0, 1, .9], matte: [.8, 0, 0, .3], enamel: [.26, 0, 0, .06], shell: [.1, .14, 1, 0], hull: [.42, 0, 0, .7], strakes: [.46, 0, 0, 3], chrome: [.16, 1, 0, 0], steel: [.42, .9, 0, .2], rubber: [.88, 0, 0, .3], glass: [.05, 0, 0, 0], pane: [.06, 0, 0, -1], leather: [.55, 0, 0, .25], cloth: [.95, 0, 0, .4], wood: [.62, 0, 0, .8], deck: [.72, 0, 0, 2], gelcoat: [.22, 0, 0, .08]};
+export const FINISH = {fur: [.95, 0, 1, .9], matte: [.8, 0, 0, .3], enamel: [.26, 0, 0, .06], shell: [.1, .14, 1, 0], hull: [.42, 0, 0, .7], strakes: [.46, 0, 0, 3], planks: [.62, 0, 1, 3], chrome: [.16, 1, 0, 0], steel: [.42, .9, 0, .2], rubber: [.88, 0, 0, .3], glass: [.05, 0, 0, 0], pane: [.06, 0, 0, -1], leather: [.55, 0, 0, .25], cloth: [.95, 0, 0, .4], wood: [.62, 0, 0, .8], deck: [.72, 0, 0, 2], gelcoat: [.22, 0, 0, .08]};
 // Turns the faces of a solid outwards and those of a near flat sheet downwards, so that shadows are cast by the faces away from the sun.
 function orient(g) {
   const p = g.attributes.position, idx = g.index ? g.index.array : Uint32Array.from({length: p.count}, (_, k) => k), [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()), n = new THREE.Vector3(), sum = new THREE.Vector3(); let area = 0, volume = 0; g.computeBoundingBox(); const mid = g.boundingBox.getCenter(new THREE.Vector3());
@@ -70,12 +70,18 @@ export const pipe = (pts, r, n = 8, seg = pts.length * 5) => new THREE.TubeGeome
 export const turned = (pairs, n = 28) => new THREE.LatheGeometry(pairs.map(p => new THREE.Vector2(...p)), n).rotateZ(-Math.PI / 2);
 
 /* Many copies of one model, drawn in full near by and ever lighter with distance. levels: [[geometry, reach in metres], ...]; only the first casts shadows, nothing is drawn beyond the last. */
+const SIGHT = new THREE.Frustum(), M4 = new THREE.Matrix4(), BALL = new THREE.Sphere(); let watched = false;
+// Crowds leave out what `camera` cannot see; with no camera they show all in reach.
+export function watch(camera) { watched = !!camera; if (watched) SIGHT.setFromProjectionMatrix(M4.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix)); }
+// Nearer than this, a model out of sight may still throw its shadow into view.
+const SHADOW = 45;
 export class Crowd {
   constructor(scene, name, levels, count, painted = false) {
+    levels[0][0].computeBoundingSphere(); this.ball = levels[0][0].boundingSphere;
     this.levels = levels.map(([g, reach], k) => { const mesh = new THREE.InstancedMesh(g, coat, count); mesh.name = `${name}-${k}`; mesh.frustumCulled = false; mesh.receiveShadow = !k; mesh.castShadow = !k; if (painted) mesh.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(mesh); return {mesh, reach}; });
   }
   begin() { for (const {mesh} of this.levels) mesh.count = 0; }
-  add(d, matrix, color) { const m = this.levels.find(l => d < l.reach)?.mesh; if (!m) return; m.setMatrixAt(m.count, matrix); if (color) m.setColorAt(m.count, color); m.count++; }
+  add(d, matrix, color) { if (watched && d > SHADOW && !SIGHT.intersectsSphere(BALL.copy(this.ball).applyMatrix4(matrix))) return; const m = this.levels.find(l => d < l.reach)?.mesh; if (!m) return; m.setMatrixAt(m.count, matrix); if (color) m.setColorAt(m.count, color); m.count++; }
   end() { for (const {mesh: m} of this.levels) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
 }
 

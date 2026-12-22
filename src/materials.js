@@ -65,6 +65,19 @@ Matter matterWorld(sampler2D tc, sampler2D tn, sampler2D tm, vec3 p, vec3 n, flo
 }
 // Slow changes of tone over metres, so that a large surface is never one flat colour.
 float patina(vec3 p, float amount) { vec2 a = p.xz * 0.23 + p.y * vec2(0.17, -0.29); return 1.0 + amount * (mnoise(a) * 0.6 + mnoise(a * 3.7 + 11.0) * 0.4 - 0.5); }
+// Value noise with its slope: (height, d/dx, d/dy).
+vec3 mslope(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f); float a = mhash(i), b = mhash(i + vec2(1, 0)), c = mhash(i + vec2(0, 1)), k = a - b - c + mhash(i + 1.0); return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, d * vec2(b - a + k * u.y, c - a + k * u.x)); }
+// One size of relief, f to the metre, gone before it is finer than the pixels (w metres wide).
+vec3 coat(vec2 q, vec2 f, float w) { return (mslope(q * f) - vec3(0.5, 0.0, 0.0)) * vec3(1.0, f) * (1.0 - smoothstep(0.25, 0.7, w * f.y)); }
+/* A wall limed coat upon coat over rubble: lumps, then trowel marks and grit that read from 2 to 10 m.
+   Slope along the wall and upwards, and shade: the hollows keep some grey even out of the sun. */
+vec3 lumps(vec3 p, vec3 n) {
+  vec3 g = fwidth(p); float upright = 1.0 - smoothstep(0.3, 0.6, abs(n.y)), w = max(length(g.xz), g.y); if (upright < 0.001) return vec3(0.0);
+  vec2 q = vec2(dot(p, normalize(vec3(-n.z, 0.0, n.x) + 1e-5)), p.y);
+  vec3 big = 0.045 * coat(q + 4.0, vec2(0.9), w) + 0.056 * coat(q, vec2(2.6, 3.4), w) + 0.023 * coat(q + 9.0, vec2(6.1, 7.3), w);
+  vec3 trowel = coat(q + 2.0, vec2(11.0, 19.0), w), grit = coat(q + 7.0, vec2(43.0, 47.0), w);
+  return upright * vec3(big.yz + 0.0075 * trowel.yz + 0.0028 * grit.yz, 1.6 * big.x + 0.07 * trowel.x + 0.06 * grit.x);
+}
 // Rain marks down a pale wall: narrow, fading, warm grey.
 vec3 streaks(vec3 p, vec3 n) { float a = dot(p, vec3(-n.z, 0.0, n.x)), s = mnoise(vec2(a * 5.0, p.y * 0.35)) * mnoise(vec2(a * 1.1 + 5.0, p.y * 0.5)); return mix(vec3(1.0), vec3(0.93, 0.915, 0.89), smoothstep(0.3, 0.75, s) * (1.0 - smoothstep(0.4, 0.8, abs(n.y)))); }
 `;
@@ -82,9 +95,9 @@ export const PLACE = '#include <project_vertex>\n{ vec4 mp = vec4(transformed, 1
 // Matters nearly flat to the eye: share of their photographed relief shown unless asked otherwise.
 const CALM = {concrete: .22};
 const PALE = new Set(['plaster', 'plaster_old', 'limewash']);
-// Trodden and built edges of a road: attribute `worn` = metres left to the rim, lime 0..1 (below 0: a line trodden in sand, paler, dissolving in grains), width of the ragged rim; past the rim nothing is drawn.
+// Trodden and built edges of a road: attribute `worn` = metres left to the rim, lime 0..1 (below 0: a line trodden in sand, paler, dissolving in grains and gone 60 m away), width of the ragged rim; past the rim nothing is drawn.
 const WORN = `
-  { float wn = mnoise(vPlace.xz * 0.9) * 0.5 + mnoise(vPlace.xz * 3.7) * 0.3 + mnoise(vPlace.xz * 13.0) * 0.2, rim = vWorn.x + vWorn.z * (wn - 0.62); if (rim < 0.0) discard; bool trodden = vWorn.y < -0.01; if (trodden && mhash(floor(vPlace.xz * 45.0)) > smoothstep(0.0, 0.5, rim)) discard;
+  { float wn = mnoise(vPlace.xz * 0.9) * 0.5 + mnoise(vPlace.xz * 3.7) * 0.3 + mnoise(vPlace.xz * 13.0) * 0.2, rim = vWorn.x + vWorn.z * (wn - 0.62); if (rim < 0.0) discard; bool trodden = vWorn.y < -0.01; if (trodden && mhash(floor(vPlace.xz * 45.0)) > smoothstep(0.0, 0.5, rim) * (1.0 - smoothstep(25.0, 60.0, length(vViewPosition)))) discard;
   float dust = (1.0 - smoothstep(0.0, 0.12 + vWorn.z, rim)) * step(0.02, vWorn.z); dust = trodden ? 0.0 : smoothstep(0.0, 0.35, dust + (wn - 0.5) * 1.5 - 0.4); if (trodden) diffuseColor.rgb = min(diffuseColor.rgb * vec3(1.2, 1.24, 1.24), vec3(0.75)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.31, 0.23, 0.15) * (0.75 + 0.5 * wn), dust * 0.75);
   float lime = smoothstep(0.45, 0.62, vWorn.y * (0.75 + 0.5 * wn)); lime = max(lime, smoothstep(0.1, 0.4, vWorn.y) * (1.0 - smoothstep(0.35, 0.6, mt.m.r)) * 0.8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.73, 0.7), lime); }`;
 function byPlace(m, size, loose, pale, worn, pull = 0) {
@@ -92,7 +105,7 @@ function byPlace(m, size, loose, pale, worn, pull = 0) {
     s.uniforms.uSize = {value: size};
     s.vertexShader = `varying vec3 vPlace;${worn ? 'attribute vec3 worn; varying vec3 vWorn;' : ''}\n` + s.vertexShader.replace('#include <project_vertex>', PLACE + (worn ? '\nvWorn = worn;' : '') + (pull ? `\nmvPosition.xyz *= ${(1 - pull).toFixed(4)}; gl_Position = projectionMatrix * mvPosition;` : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace; uniform float uSize;${worn ? 'varying vec3 vWorn;' : ''}\n` + MATTER)
-      .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.09' : '0.3'})${pale ? ' * streaks(vPlace, worldN)' : ''};${worn ? WORN : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
+      .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.09' : '0.3'})${pale ? ' * streaks(vPlace, worldN)' : ''};${pale ? ` { vec3 lu = lumps(vPlace, worldN); mt.n = normalize(mt.n - lu.x * normalize(vec3(-worldN.z, 0.0, worldN.x) + 1e-5) - vec3(0.0, lu.y, 0.0)); diffuseColor.rgb *= 1.0 + lu.z; }` : ''}${worn ? WORN : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mt.m.g;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * mt.m.b;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(normal, (viewMatrix * vec4(mt.n, 0.0)).xyz, normalScale.x));')
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace(/texture2D\( aoMap, vAoMapUv \)\.r/, 'mt.m.r'));

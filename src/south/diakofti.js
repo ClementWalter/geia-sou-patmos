@@ -1,7 +1,7 @@
 // Diakofti: the boatyard on the isthmus, its metal sheds and the boats ashore on their stands.
 import * as THREE from 'three';
 import {V, ground, world, addSolid, hash, inPoly} from '../world.js';
-import {Heap, rect, wall, house, gloss, inset, resample, soften} from './shape.js';
+import {Heap, rect, wall, house, gloss, inset, resample, soften, byDistance} from './shape.js';
 
 const WEST = rect(-330, -3793.4, 36, 27, .718), INLAND = rect(-309.3, -3771.5, 24, 18, .718), MID = rect(-282.4, -3779.6, 23, 17.4, .72), EAST = rect(-257, -3783, 9, 19, .1), SOUTH = [[-235.8, -3880], [-227.3, -3902.7], [-209.8, -3896.4], [-218, -3874]], LOW = [[-299, -3897.5], [-290.4, -3908.7], [-271.9, -3900], [-275.6, -3887.9]], OFFICE = rect(-363.3, -3810.6, 6.6, 14, .06);
 const SHEDS = [WEST, INLAND, MID, EAST, SOUTH, LOW];
@@ -123,7 +123,10 @@ export function build(scene) {
     const one = new Heap('boat'); for (const m of model.parts.keys()) one.geo('gloss', model.geometry(m), null, m === 'glass' ? 0x141b20 : 0xffffff);
     const mesh = new THREE.InstancedMesh(one.geometry('gloss'), gloss, mine.length);
     mine.forEach((b, i) => { const z = ground(b.x, b.y) + (KEEL[k] + .3) * b.k; mesh.setMatrixAt(i, M.compose(V(b.x, b.y, z), Q.setFromAxisAngle(up, b.a), new THREE.Vector3(b.k, b.k, b.k))); const [L, B] = SIZE[k]; addSolid(rect(b.x, b.y, L * b.k * .92, B * b.k * .8, b.a), z + 1.4); });
-    mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.name = 'diakofti boats'; scene.add(mesh);
+    mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.name = 'diakofti boats';
+    // From afar a hull is a box in its paint, a yacht keeps its mast.
+    const g = mesh.geometry, [L, B] = SIZE[k], far = new Heap('far boat'); g.computeBoundingBox(); const {min, max} = g.boundingBox; far.block('gloss', rect(0, 0, .86 * L, .8 * B), Math.max(min.y, -.7), 1.1, 0xe9ebea); if (max.y > 6) far.block('gloss', rect(.05 * L, 0, .16, .16), 1.1, max.y, 0xd5d8da);
+    const light = new THREE.InstancedMesh(far.geometry('gloss'), gloss, mine.length); light.instanceMatrix.copy(mesh.instanceMatrix); light.computeBoundingSphere(); light.name = 'diakofti far boats'; byDistance(scene, 'diakofti yard', [-285, -3835, 3], [[mesh, 0], [light, 380]], 2400);
   });
   h.build(scene);
 }

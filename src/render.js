@@ -86,7 +86,8 @@ export const DEPTH = `uniform sampler2D tDepth; uniform vec2 uSpan; uniform vec2
 // Air between the eye and a thing `m` metres away along `d`: it takes blue away first and gives back the light of the sky beside it.
 export const HAZE = `
   uniform float uMist;
-  vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + uMist * exp(-h / 900.0), gone = exp(-k * m); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone); }
+  // Past some seven kilometres the haze thickens: far islands fade into the foot of the sky.
+  vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = 3.2e-5 * smoothstep(7.0e3, 3.0e4, m) + vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + uMist * exp(-h / 900.0), gone = exp(-k * m); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone); }
 `;
 // Red: openness to the sky; green: depth; blue: sun let through by what stands close by.
 const occlusion = (n, defines) => full(`varying vec2 vUv; uniform vec2 uPx; uniform vec3 uDir; uniform mat3 uTurn; ` + DEPTH + `
@@ -117,7 +118,7 @@ const lay = defines => full(`varying vec2 vUv; uniform sampler2D tScene, tAo, uH
     #ifdef AO
     if (z < 1500.0) { vec2 g = vUv / uHalf - 0.5, f = fract(g); g = (floor(g) + 0.5) * uHalf; vec2 o = vec2(0.0); float w = 0.0; for (int i = 0; i < 4; i++) { vec2 k = vec2(i & 1, i >> 1); vec3 q = texture2D(tAo, g + k * uHalf).rgb; vec2 m = mix(1.0 - f, f, k); float t = m.x * m.y * max(1e-3, 1.0 - abs(q.y - z) / (0.05 * z + 0.05)); o += q.xz * t; w += t; } o /= w; open = mix(o.x, 1.0, smoothstep(700.0, 1500.0, z)); sun = o.y; }
     #endif
-    if (z < uRange.y * 0.6) { vec3 ray = uTurn * at(vUv, 1.0); float len = length(ray); vec3 P = uEye + ray * z;
+    if (z < uRange.y * 0.97) { vec3 ray = uTurn * at(vUv, 1.0); float len = length(ray); vec3 P = uEye + ray * z;
       // Hills keep the sun off all that stands under the line of light they cut.
       vec2 g = (vec2(P.x, -P.z) - uGround.xy) / uGround.zw; if (g == clamp(g, 0.0, 1.0)) { float soft = 1.5 + 0.004 * z; sun *= smoothstep(-soft, soft, P.y - texture2D(uHills, g).r - 1.0); }
       c *= mix(sun, open, s.a); c = haze(c, uEye, ray / len, z * len); }
@@ -128,10 +129,10 @@ const develop = () => full(`varying vec2 vUv; uniform sampler2D tMap, tBloom; un
   vec3 film(vec3 c) { c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c; c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081); return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0); }
   void main() {
     vec3 c = mix(texture2D(tMap, vUv).rgb, texture2D(tBloom, vUv).rgb, 0.022);
-    c *= uExposure; c = film(max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.16), 0.0)); c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(0.41666)) - 0.055, step(0.0031308, c));
+    c *= uExposure; c = min(film(max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.16), 0.0)) * 1.1, 1.0); c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(0.41666)) - 0.055, step(0.0031308, c));
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
-  }`, {tMap: {value: null}, tBloom: {value: null}, uExposure: {value: 1.35}});
+  }`, {tMap: {value: null}, tBloom: {value: null}, uExposure: {value: 1.0}});
 // Edges left jagged are smoothed along their own direction.
 const edges = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
   void main() { vec4 m = texture2D(tMap, vUv); float a = texture2D(tMap, vUv + vec2(-0.5, -0.5) * uPx).a, b = texture2D(tMap, vUv + vec2(0.5, -0.5) * uPx).a, c = texture2D(tMap, vUv + vec2(-0.5, 0.5) * uPx).a, d = texture2D(tMap, vUv + vec2(0.5, 0.5) * uPx).a, lo = min(m.a, min(min(a, b), min(c, d))), hi = max(m.a, max(max(a, b), max(c, d)));

@@ -17,7 +17,7 @@ export const WALLS = [[[-1066, -1436], [-1065.2, -1459.6], [-1079, -1462]], [[-1
 export const claims = b => MILLS.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 8);
 // The hilltop is bare gravel, trodden round the mills.
 export const clear = [[[-1121, -1487], [-1098, -1496], [-1083, -1492], [-1080, -1463], [-1067, -1459], [-1068, -1440], [-1084, -1440], [-1101, -1452], [-1118, -1470]], ...MILLS.map(([x, y]) => round(x, y, 7.5, 16)), round(...STUMP, 3.2, 12)];
-const RED = rgb(0x8f4a32), DOORS = rgb(0xb86a30), CANVAS = [.84, .77, .66], ROPE = [.34, .27, .2], BOARD = [.95, 1.35, 1.9];
+const TIMBER = rgb(0x5f4636), DOORS = rgb(0xb86a30), CANVAS = [.84, .77, .66], ROPE = [.34, .27, .2], BOARD = [.95, 1.35, 1.9];
 
 // Round wall of rubble standing at z, uneven, with openings {b: bearing, z, w, h} cut through; uv in metres round the tower.
 export function tower(sheet, x, y, z, r0, r1, h, holes = [], seed = 0) {
@@ -47,12 +47,16 @@ export function masonry() {
       // Cover (x) and tone (y) of the stones at q, in cells; \`rag\` frays their outline.
       vec2 stones(vec2 q, float rag) {
         vec2 best = vec2(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-          vec2 c = floor(q) + vec2(i, j); vec3 h = dice(c), k = dice(c + 57.0); if (k.x > 0.62) continue; float r = 0.17 + 0.3 * h.z * h.z, t = (k.y - 0.5) * 1.2; vec2 d = q - c - 0.25 - 0.5 * h.xy; d = mat2(cos(t), -sin(t), sin(t), cos(t)) * d; d.y *= 1.1 + 0.6 * k.z;
+          vec2 c = floor(q) + vec2(i, j); vec3 h = dice(c), k = dice(c + 57.0); if (k.x > 0.55) continue; float r = 0.17 + 0.3 * h.z * h.z, t = (k.y - 0.5) * 1.2; vec2 d = q - c - 0.25 - 0.5 * h.xy; d = mat2(cos(t), -sin(t), sin(t), cos(t)) * d; d.y *= 1.1 + 0.6 * k.z;
           float l = pow(pow(abs(d.x), 2.6) + pow(abs(d.y), 2.6), 1.0 / 2.6) + rag, w = fwidth(q.x) + 0.035, s = 1.0 - smoothstep(r - w, r + w, l); if (s > best.x) best = vec2(s, k.z); }
-        return best; }`)
+        return best; }
+      // Pale stones in uneven courses: tone (x) and the paler joint between them (y).
+      vec2 courses(vec2 p) {
+        p += 0.05 * vec2(sin(p.y * 9.0 + 2.0 * sin(p.x * 3.1)), sin(p.x * 7.0 + 1.5 * sin(p.y * 4.3))); float row = floor(p.y / 0.27), v = fract(p.y / 0.27), w = 0.36 + 0.16 * dice(vec2(row, 3.0)).x, x = p.x / w + dice(vec2(row, 9.0)).y, u = fract(x), cell = floor(x);
+        float e = min(min(u, 1.0 - u) * w, min(v, 1.0 - v) * 0.27), soft = fwidth(p.x) + 0.012; return vec2(dice(vec2(cell, row)).z, 1.0 - smoothstep(0.018, 0.03 + soft, e)); }`)
       .replace('#include <map_fragment>', `vec3 grain = texture2D(map, vMapUv).rgb, mean = textureLod(map, vMapUv, 12.0).rgb; float light = dot(grain, vec3(0.333)) / dot(mean, vec3(0.333)); vec2 metres = vMapUv * 4.4;
         vec2 st = stones(metres / vec2(0.44, 0.36), 0.05 * (light - 1.0) + 0.03 * sin(metres.x * 23.0 + 3.0 * sin(metres.y * 17.0)));
-        vec3 mortar = mean * mix(vec3(1.0), grain / mean, 0.34) * 1.12, stone = mean * mix(vec3(0.5, 0.46, 0.44), vec3(0.86, 0.72, 0.58), st.y * st.y) * (0.55 + 0.45 * light);
+        vec2 bed = courses(metres); vec3 mortar = mean * mix(vec3(1.0), grain / mean, 0.45) * mix(mix(vec3(0.84, 0.82, 0.8), vec3(1.16, 1.1, 1.0), bed.x), vec3(1.26, 1.25, 1.24), 0.8 * bed.y), stone = mean * mix(vec3(0.5, 0.46, 0.44), vec3(0.86, 0.72, 0.58), st.y * st.y) * (0.55 + 0.45 * light);
         diffuseColor.rgb *= mix(mortar, stone, 0.88 * st.x);`)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * mix(0.3, 0.75, st.x);'));
   };
@@ -74,16 +78,16 @@ function beam(kit, a, b, w, t, f, col) {
 export const tips = (c, turn, reach = REACH) => Array.from({length: SPARS}, (_, s) => { const a = turn + s * TAU / SPARS, u = Math.cos(a) * reach, v = Math.sin(a) * reach; return [c[0] + Math.cos(WIND) * u, c[1] - Math.sin(WIND) * u, c[2] + v]; });
 function wheel(kit, thin, hub, turn, k, back) {
   const f = [Math.sin(WIND), Math.cos(WIND), 0], off = (p, o) => [p[0] + f[0] * o, p[1] + f[1] * o, p[2]], end = off(hub, 4.7 * k), T = tips(hub, turn, REACH * k);
-  bar(kit, 'wood_paint', off(hub, -back), off(hub, .9), .2, .17, RED, 10); bar(kit, 'wood_paint', off(hub, .8), end, .13, .07, RED, 8);
+  bar(kit, 'wood_paint', off(hub, -back), off(hub, .9), .2, .17, TIMBER, 10); bar(kit, 'wood_paint', off(hub, .8), end, .13, .07, TIMBER, 8);
   for (let s = 0; s < SPARS; s++) {
     // Six beams run through the shaft one before the other; a spar is lashed along each arm.
     const o = (s % 6 - 2.5) * .2 + .3, t = T[s], at = (q, e = 0) => [hub[0] + (t[0] - hub[0]) * q + f[0] * (o + e), hub[1] + (t[1] - hub[1]) * q + f[1] * (o + e), hub[2] + (t[2] - hub[2]) * q], tip = at(1, .12), next = T[(s + 1) % SPARS], oo = ((s + 1) % SPARS % 6 - 2.5) * .2 + .42;
-    beam(kit, at(0), at(.34), .16, .14, f, RED); bar(kit, 'plaster', at(.2, .13), tip, .06, .038, CANVAS, 7);
+    beam(kit, at(0), at(.34), .16, .14, f, TIMBER); bar(kit, 'plaster', at(.2, .13), tip, .06, .038, CANVAS, 7);
     // Lashings, and the furled sail wound on the spar.
     for (const q of [.24, .33]) bar(kit, 'wood_paint', at(q - .006, .06), at(q + .006, .06), .16, .16, ROPE, 7);
     for (let q = .42; q < .97; q += .09) bar(kit, 'plaster', at(q, .12), at(q + .045, .12), .058, .052, CANVAS.map(v => v * (.86 + .14 * hash(s, q * 100, 5))), 6);
     bar(thin, 'wood_paint', tip, off(next, oo), .013, .013, ROPE, 3); bar(thin, 'wood_paint', tip, end, .013, .013, ROPE, 3);
-    if (s % 4 === 1) bar(kit, 'wood_paint', at(.3, .05), off(hub, 3.4 * k), .05, .035, RED, 6);
+    if (s % 4 === 1) bar(kit, 'wood_paint', at(.3, .05), off(hub, 3.4 * k), .05, .035, TIMBER, 6);
   }
 }
 
@@ -102,7 +106,7 @@ function mill(kit, thin, sheet, i) {
   tower(sheet, x, y, z - deep, r + .03, r1, h + deep, [door, win, back], 90 + i * 7);
   for (const o of [door, win, back]) {
     // Reveal, leaf and frame, square to the bearing of the opening.
-    const n = [Math.sin(o.b), Math.cos(o.b)], d = [-n[1], n[0]], R = at(o.z - deep), P = (t, u, q) => [x + n[0] * q + d[0] * t, y + n[1] * q + d[1] * t, z - deep + o.z + u], w = o.w / 2, g = o.h, out = Math.sqrt(R * R - w * w) - .0, inn = R - .38, isDoor = o === door, C = isDoor ? DOORS : RED;
+    const n = [Math.sin(o.b), Math.cos(o.b)], d = [-n[1], n[0]], R = at(o.z - deep), P = (t, u, q) => [x + n[0] * q + d[0] * t, y + n[1] * q + d[1] * t, z - deep + o.z + u], w = o.w / 2, g = o.h, out = Math.sqrt(R * R - w * w) - .0, inn = R - .38, isDoor = o === door, C = isDoor ? DOORS : TIMBER;
     for (const [a, b] of [[[-w, 0], [w, 0]], [[w, 0], [w, g]], [[w, g], [-w, g]], [[-w, g], [-w, 0]]]) kit.poly('sandstone', [P(...a, out + .02), P(...a, inn), P(...b, inn), P(...b, out + .02)], [.62, .5, .38]);
     const slab = (t0, t1, u0, u1, q0, q1, c, name = 'wood_paint') => { const c0 = P((t0 + t1) / 2, u0, (q0 + q1) / 2); kit.box(name, ...c0, t1 - t0, q1 - q0, u1 - u0, Math.atan2(d[1], d[0]), c); };
     slab(-w - .16, w + .16, g, g + .15, out - .25, out + .045, [1.1, .9, .7], 'wood'); if (!isDoor) slab(-w - .08, w + .08, -.07, 0, out - .2, out + .08, [.9, .75, .6], 'sandstone');
@@ -118,13 +122,19 @@ function mill(kit, thin, sheet, i) {
   return z;
 }
 
-// Kerb of rough blocks in two courses along an arc of bearings, posts and slack ropes on it.
-function kerb(kit, thin, [x, y], r, b0, b1, seed) {
-  const n = Math.round((b1 - b0) * r / .46), P = b => [x + r * Math.sin(b), y + r * Math.cos(b)], tones = [[1.3, 1.22, 1.1], [1.05, 1, .98], [1.2, 1.08, .95], [.8, .76, .74]]; let last = null;
+// Dry-stone base round a mill, open before its door: [bearing where it starts, where it ends] and its radius.
+export const BASES = SIZES.map(({r}) => ({r: r + 1.95, from: DOOR + .3, to: DOOR + TAU - .3}));
+const HIGH = .62;
+// Three courses of rough blocks along the base; posts and slack ropes stand on it over the bearings `rail`.
+function kerb(kit, thin, [x, y], {r, from, to}, rail, seed) {
+  const n = Math.round((to - from) * r / .46), P = (b, o = 0) => [x + (r + o) * Math.sin(b), y + (r + o) * Math.cos(b)], tones = [[1.3, 1.22, 1.1], [1.05, 1, .98], [1.2, 1.08, .95], [.8, .76, .74]]; let last = null;
   for (let k = 0; k < n; k++) {
-    const b = b0 + (k + .5) * (b1 - b0) / n, [u, v] = P(b), z = ground(u, v), t = hash(k, seed, 7); for (const c of [0, 1]) { const e = b + c * .24 / r, [m, q] = P(e); kit.box('boulder', m, q, z - .25 + c * .3, .47, .4 - .04 * c + .05 * t, .29 + .03 * hash(k, seed + c, 8), -e, tones[Math.floor(hash(k, seed + 5 * c, 9) * 4)]); }
-    if (k % 5 !== 2) continue; const top = [u, v, z + 1.15]; bar(kit, 'wood', [u, v, z], top, .045, .04, [.9, .7, .6], 7);
-    if (last) for (const o of [0, -.45]) { let p = [last[0], last[1], last[2] - .06 + o]; for (let s = 1; s <= 5; s++) { const q = s / 5, e = [last[0] + (u - last[0]) * q, last[1] + (v - last[1]) * q, last[2] + (top[2] - last[2]) * q - .06 + o - .6 * q * (1 - q)]; bar(thin, 'wood_paint', p, e, .018, .018, [.5, .42, .32], 4); p = e; } const s = along(last, top); addSolid([[last[0] + s.n[0] * .06, last[1] + s.n[1] * .06], [last[0] - s.n[0] * .06, last[1] - s.n[1] * .06], [u - s.n[0] * .06, v - s.n[1] * .06], [u + s.n[0] * .06, v + s.n[1] * .06]], top[2]); }
+    const b = from + (k + .5) * (to - from) / n, [u, v] = P(b), z = ground(u, v), t = hash(k, seed, 7);
+    for (const c of [0, 1, 2]) { const e = b + (c % 2) * .24 / r, [m, q] = P(e), w = .4 - .04 * c + .05 * hash(k, seed + c, 6); kit.box('boulder', m, q, z - .3 + c * .3, .45 + .04 * t, w, c === 2 ? HIGH - .3 + .05 * (hash(k, seed, 8) - .5) : .3, -e, tones[Math.floor(hash(k, seed + 5 * c, 9) * 4)]); }
+    if (k % 6 === 0) { const f = Math.min(to, b + 6 * (to - from) / n); addSolid([P(b, -.22), P(f, -.22), P(f, .22), P(b, .22)], z + HIGH); }
+    if (k % 5 !== 2) continue; if (!rail.some(([p, q]) => b > p && b < q)) { last = null; continue; }
+    const top = [u, v, z + 1.35]; bar(kit, 'wood', [u, v, z], top, .045, .04, [.9, .7, .6], 7);
+    if (last) for (const o of [0, -.4]) { let p = [last[0], last[1], last[2] - .06 + o]; for (let s = 1; s <= 5; s++) { const q = s / 5, e = [last[0] + (u - last[0]) * q, last[1] + (v - last[1]) * q, last[2] + (top[2] - last[2]) * q - .06 + o - .6 * q * (1 - q)]; bar(thin, 'wood_paint', p, e, .018, .018, [.5, .42, .32], 4); p = e; } }
     last = top;
   }
 }
@@ -170,7 +180,7 @@ function litter(kit) {
 
 export function build(scene) {
   const kit = new Kit(), thin = new Kit(), sheet = {p: [], n: [], c: [], uv: [], i: []}; MILLS.forEach((_, i) => mill(kit, thin, sheet, i));
-  kerb(kit, thin, MILLS[2], 5.4, 2.2, 3.85, 1); kerb(kit, thin, MILLS[2], 5.4, 4.35, 5.1, 2); kerb(kit, thin, MILLS[1], 4.8, 2.9, 3.8, 3); kerb(kit, thin, MILLS[1], 4.8, 4.35, 5.1, 4); kerb(kit, thin, MILLS[0], 4.7, 4.35, 5.6, 5);
+  MILLS.forEach((m, i) => kerb(kit, thin, m, BASES[i], [[4.35, 5.1], [2.2 + TAU, 3.85 + TAU]], 1 + i));
   WALLS.forEach((l, i) => fence(kit, l, 20 + i));
   // The stump: a ring of wall round a dark floor.
   { const [x, y] = STUMP, z = ground(x, y) - .8; tower(sheet, x, y, z, 2.6, 2.5, 3, [{b: DOOR, z: .8, w: .9, h: 1.7}], 60); kit.skin('fieldstone', round(x, y, 1.85, 24).reverse(), z, round(x, y, 1.85, 24).reverse(), z + 3); const I = round(x, y, 1.85, 24), O = round(x, y, 2.52, 24); I.forEach((p, k) => { const j = (k + 1) % 24; kit.poly('fieldstone', [[...O[k], z + 3], [...O[j], z + 3], [...I[j], z + 3], [...p, z + 3]]); }); addSolid(round(x, y, 2.6, 12), z + 3); }

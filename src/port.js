@@ -17,9 +17,12 @@ const coast = (y, x) => { while (shore(x, y) > 0 && x < -1650) x += .5; return x
 const MARINA_ROAD = [[-1760, 385], [-1784, 456], [-1797, 496], [-1799, 508], [-1798, 548], [-1794, 577], [-1794, 586], [-1797, 632], [-1795, 655]];
 const ferryQuay = () => world.piers.find(p => p.length > 36 && Math.hypot(p[0] + 1740, p[1] - 87) < 5);
 // Level of the low town (m): the relief counts its roofs as ground, its streets rise gently from the quays.
-export const lowTown = (x, y) => BED + .01 * Math.max(0, 10 - y) + .1 * (Math.max(0, -1815 - x) + Math.max(0, -90 - y) + Math.max(0, x + 1615));
+const streets = (x, y) => BED + .01 * Math.max(0, 10 - y) + .1 * (Math.max(0, -1815 - x) + Math.max(0, -90 - y) + Math.max(0, x + 1615));
+// North of the square the shore road is flat to the feet of its houses, then the ground climbs inland.
+const strand = (x, y) => { const d = shore(x, y); return BED + .14 * Math.max(0, d - 28) + .2 * Math.max(0, y - 190) * Math.min(1, Math.max(0, (d - 20) / 8)) + .035 * Math.max(0, y - 226); };
+export const lowTown = (x, y) => { const t = Math.min(1, Math.max(0, (y - 40) / 20)), s = streets(x, y); return t ? Math.min(s, lerp(s, strand(x, y), t)) : s; };
 function levelTown() {
-  const {nx, step, bounds, h, shore: s} = world; for (let y = -140; y <= 60; y += step) for (let x = -1880; x <= -1590; x += step) { const k = Math.round((y - bounds[2]) / step) * nx + Math.round((x - bounds[0]) / step); if (s[k] > 3) h[k] = Math.max(Math.min(8, s[k]), Math.min(h[k], Math.round(10 * lowTown(x, y)))); }
+  const {nx, step, bounds, h, shore: s} = world; for (let y = -140; y <= 265; y += step) for (let x = -1880; x <= -1590; x += step) { const k = Math.round((y - bounds[2]) / step) * nx + Math.round((x - bounds[0]) / step); if (s[k] > 3) h[k] = Math.max(Math.min(8, s[k]), Math.min(h[k], Math.round(10 * lowTown(x, y)))); }
 }
 export function levelQuays() {
   levelTown();
@@ -50,12 +53,14 @@ export function levelQuays() {
     if (d > 5 || d > 0 && s > 8) h[k] = BED * 10; else if (s > 8 && d > -14) h[k] = Math.max(h[k], BED * 10); else if (d > -5) h[k] = Math.min(h[k], -15);
     // The street of the marina runs level at the foot of the hill.
     if (s > 8 && m > -30) h[k] = Math.min(h[k], 10 * (BED + Math.max(0, -m - 8) * .5));
+    // The shore road and the back of the west quay rest on solid ground up to the waterfront.
+    { const x = bounds[0] + k % nx * step, y = bounds[2] + Math.floor(k / nx) * step, back = y >= 58 && y <= 250 ? along(W, y) - x : -1; if (back > 6 && back < 30) h[k] = Math.max(h[k], BED * 10); }
     if (s < 9) q[k] = ramp(-18, -6, d);
   }
 }
 
 // Rows of parked cars on the quay, from and to, after the aerial view.
-export const ROWS = [[-1743, 56, -1718.5, 42], [-1749, 51, -1720, 31], [-1744, 43.5, -1720, 27], [-1737, 34, -1722, 23], [-1714, 24, -1705, 34], [-1763, 23.6, -1723, 13]], PLACE = 2.6;
+export const ROWS = [[-1743, 56, -1718.5, 42], [-1749, 51, -1720, 31], [-1744, 43.5, -1720, 27], [-1737, 34, -1722, 23], [-1714, 24, -1705, 34], [-1763, 23.6, -1723, 13], [-1652, -33, -1628, -46]], PLACE = 2.6;
 
 // --- Furniture ---------------------------------------------------------------
 const spin = (parts, a, x, y, z) => { const c = Math.cos(a), s = Math.sin(a); return parts.map(([g, color, u = 0, v = 0, w = 0, rx = 0, ry = 0, rz = 0]) => [rx || rz ? g.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz, 'YXZ'))) : g, color, x + u * c + w * s, z + v, -y - u * s + w * c, 0, ry + a, 0]); };
@@ -76,10 +81,11 @@ export function buildPort({scene, painted, bake, glow, lights, slab, flags, tar,
   const solid = (x, y, r, h, z = top(x, y)) => addSolid([[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]], Math.max(z, ground(x, y)) + h);
   // Kerb and weed-darkened foot of the walls.
   const P = {p: [], c: [], i: []}, face = (a, b, z0, z1, c0, c1) => { const at = P.p.length / 3; P.p.push(a[0], z0, -a[1], b[0], z0, -b[1], b[0], z1, -b[1], a[0], z1, -a[1]); for (const c of [c0, c0, c1, c1]) P.c.push(...c); P.i.push(at, at + 1, at + 2, at, at + 2, at + 3); };
-  for (const q of [...quays.map(q => q.poly), ...(platform ? [platform] : [])]) { const s = Math.sign(THREE.ShapeUtils.area(q.map(p => new THREE.Vector2(...p)))); q.forEach((a, i) => { const b = q[(i + 1) % q.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [s * (b[1] - a[1]) / l, -s * (b[0] - a[0]) / l], o = (p, d) => [p[0] + n[0] * d, p[1] + n[1] * d]; face(o(a, .03), o(b, .03), -2, WATER + .35, [.03, .04, .03], [.16, .17, .12]); const u = o(a, -.45), v = o(b, -.45), z = DECK + .012, at = P.p.length / 3; P.p.push(a[0], z, -a[1], b[0], z, -b[1], v[0], z, -v[1], u[0], z, -u[1]); for (let k = 0; k < 4; k++) P.c.push(.72, .68, .6); P.i.push(at, at + 1, at + 2, at, at + 2, at + 3); }); }
-  // Streets crossing the quays.
+  for (const q of [...quays.map(q => q.poly), ...(platform ? [platform] : [])]) { const s = Math.sign(THREE.ShapeUtils.area(q.map(p => new THREE.Vector2(...p)))); q.forEach((a, i) => { const b = q[(i + 1) % q.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [s * (b[1] - a[1]) / l, -s * (b[0] - a[0]) / l], o = (p, d) => [p[0] + n[0] * d, p[1] + n[1] * d]; face(o(a, .03), o(b, .03), -2, WATER + .35, [.03, .04, .03], [.16, .17, .12]); const m = Math.max(1, Math.round(l / 1.5)), on = (t, d) => { const c = [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]; return d ? o(c, d) : c; }, z = DECK + .012; for (let e = 0; e < m; e++) { const mid = on((e + .5) / m, .3); if (onRoad(...mid, .4) || quays.some(w => w.poly !== q && !w.thin && inPoly(...mid, w.poly))) continue; const [A, B, V, U] = [on(e / m, 0), on((e + 1) / m, 0), on((e + 1) / m, -.45), on(e / m, -.45)], at = P.p.length / 3; for (const c of [A, B, V, U]) P.p.push(c[0], z, -c[1]); for (let k = 0; k < 4; k++) P.c.push(.72, .68, .6); P.i.push(at, at + 1, at + 2, at, at + 2, at + 3); } }); }
+  // Streets crossing the quays, and without a break along the front and by the terminal.
+  const tarry = (x, y) => x < -1780 && y > 40 && y < 236 && x > -1875 && shore(x, y) < 24 || x > -1700 && x < -1600 && y > -62 && y < 0;
   const R = {p: [], uv: [], i: []}; for (const r of world.roads) if (r.w > 4) for (let k = 2; k < r.p.length; k += 2) { const [x0, y0, x1, y1] = r.p.slice(k - 2, k + 2), L = Math.hypot(x1 - x0, y1 - y0) || 1, n = [-(y1 - y0) / L * r.w / 2, (x1 - x0) / L * r.w / 2], m = Math.ceil(L / 3); if (x0 < -1900 || x0 > -1440 || y0 < -110 || y0 > 760) continue;
-    for (let q = 0; q < m; q++) { const a = [lerp(x0, x1, q / m), lerp(y0, y1, q / m)], b = [lerp(x0, x1, (q + 1.15) / m), lerp(y0, y1, (q + 1.15) / m)]; if (top(...a) < 0 && top(...b) < 0) continue; const at = R.p.length / 3; for (const [e, s] of [[a, -1], [b, -1], [b, 1], [a, 1]]) { const x = e[0] + s * n[0], y = e[1] + s * n[1]; R.p.push(x, Math.max(ground(x, y) + .13, DECK + .05), -y); R.uv.push(x / 3, y / 3); } R.i.push(at, at + 1, at + 2, at, at + 2, at + 3); } }
+    for (let q = 0; q < m; q++) { const a = [lerp(x0, x1, q / m), lerp(y0, y1, q / m)], b = [lerp(x0, x1, (q + 1.15) / m), lerp(y0, y1, (q + 1.15) / m)]; if (top(...a) < 0 && top(...b) < 0 && !tarry(...a)) continue; const at = R.p.length / 3; for (const [e, s] of [[a, -1], [b, -1], [b, 1], [a, 1]]) { const x = e[0] + s * n[0], y = e[1] + s * n[1]; R.p.push(x, Math.max(ground(x, y) + .13, DECK + .03), -y); R.uv.push(x / 3, y / 3); } R.i.push(at, at + 1, at + 2, at, at + 2, at + 3); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(P.c, 3)); g.setIndex(P.i); g.computeVertexNormals(); const kerb = new THREE.Mesh(g, painted); kerb.receiveShadow = true; kerb.name = 'kerb'; scene.add(kerb);
   const tarred = new THREE.BufferGeometry(); tarred.setAttribute('position', new THREE.Float32BufferAttribute(R.p, 3)); tarred.setAttribute('uv', new THREE.Float32BufferAttribute(R.uv, 2)); tarred.setAttribute('normal', new THREE.Float32BufferAttribute(R.p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); tarred.setIndex(R.i); const street = new THREE.Mesh(tarred, tar); street.receiveShadow = true; street.name = 'street'; scene.add(street);
 
@@ -107,8 +113,6 @@ export function buildPort({scene, painted, bake, glow, lights, slab, flags, tar,
   // Esplanade of the marina: a planted strip between street and quay, parked cars, benches.
   for (let y = 418; y < 648; y += 5.6) { const x = along(MARINA_ROAD, y) + 6.5; if (x > along(by.marina.front, y) - 7 || blocked(x, y, DECK, 1.2)) continue; world.planted.push([x, y, 1.5 + .7 * hash(Math.round(y), 51), 52, 58, 32]); if (hash(Math.round(y), 52) < .6) world.planted.push([x + 1.8, y + 2.7, .8 + .4 * hash(Math.round(y), 53), 48, 58, 28]); }
   for (let y = 420; y < 650; y += 3.4) { const x = along(MARINA_ROAD, y) + 11, f = along(by.marina.front, y); if (x > f - 9 || hash(Math.round(y * 5), 54) < .35 || blocked(x, y, DECK, 1.6)) continue; park(hash(Math.round(y), 55) < .12 ? 'taxi' : 'car', x, y, DECK, .06, PAINT[Math.floor(hash(Math.round(y * 3), 56) * PAINT.length)]); }
-  // The tamarisks of the west shore.
-  for (let y = 244; y < 330; y += 8) { const x = coast(y, -1880) - 7; if (!onRoad(x, y, .8) && !blocked(x, y, ground(x, y), 1)) world.planted.push([x, y, 1.9 + .6 * hash(Math.round(y), 57), 50, 58, 31]); }
 
   // The square: customs house, taxis, parked cars, mopeds.
   const co = Math.cos(house.a), si = Math.sin(house.a);

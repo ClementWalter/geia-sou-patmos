@@ -7,7 +7,7 @@ import {ground, addSolid, inPoly, ramp, hash} from '../world.js';
 
 // `a` runs along the entrance wall to the north-north-west, `b` into the building.
 const L = frame([-1646.9, -1007.9], [-.37, .929], [.929, .37]), TURN = Math.atan2(.929, -.37), SILL = 80.85, HEAD = 85.7;
-const BROWN = [.32, .17, .09], GREY = [1.15, 1.25, 1.5], small = {w: .6, h: .9, pitch: 2.5, frame: .1, col: BROWN};
+const BROWN = [.32, .17, .09], GREY = [1.15, 1.25, 1.5], small = {w: .8, h: 1.3, pitch: 2.7, frame: .1, col: BROWN};
 export const VOLUMES = [
   {a: [-4, 1.5], b: [.4, 7], roof: 84.6, win: small},
   {a: [1.5, 11], b: [0, 7], roof: HEAD - .4, open: {W: [{at: 5.3, z: SILL, w: 1.15, h: 1.95, kind: 'open', frame: .2, stoneCol: GREY}, {at: 9.45, z: 83.95, w: .62, h: .85, kind: 'window', frame: 0, col: BROWN}]}},
@@ -17,7 +17,7 @@ export const VOLUMES = [
   {a: [22, 32], b: [-1, 5.5], roof: 77, win: small},
   // Two tiers behind the entrance, then the three floors that look down on the harbour.
   {a: [-4.5, 8], b: [7, 14], roof: 84.6, win: small}, {a: [8, 19], b: [7, 14], roof: 82.4, win: small},
-  {a: [4, 21.5], b: [14, 22.5], roof: 80, open: {E: [77, 72.8, 68.6].flatMap(z => [5.8, 9.2, 12.5, 18.7].map(at => ({at, z, w: .75, h: 1.45, kind: 'window', frame: 0, col: BROWN})))}, win: {...small, pitch: 3.6, storey: 4.2}},
+  {a: [4, 21.5], b: [14, 22.5], roof: 80, open: {E: [77, 72.8, 68.6].flatMap(z => [5.8, 9.2, 12.5, 18.7].map(at => ({at, z, w: .95, h: 1.75, kind: 'window', frame: 0, col: BROWN})))}, win: {...small, pitch: 3.6, storey: 4.2}},
   {a: [-4, 4], b: [14, 20.5], roof: 79, win: small}, {a: [-5, 4], b: [20.5, 26.5], roof: 75.2, win: small}, {a: [-9.5, -5], b: [20, 26.5], roof: 74.6, win: small}, {a: [21.5, 31], b: [11, 18.5], roof: 73.4, win: small, parapet: .7},
   {a: [-21, -12.5], b: [-3, 5], roof: 86.2, win: small},
 ];
@@ -40,8 +40,8 @@ export function top(x, y) {
   const u = x + 1646.9, v = y + 1007.9, a = -.37 * u + .929 * v, b = .929 * u + .37 * v; if (a < -7 || a > 18 || b < -9.5 || b > .3) return null;
   const g = ground(x, y), edge = ramp(-7, -3, a) * ramp(18, 14.5, a) * ramp(-9.5, -6.5, b), clear = ramp(-.3, -1.6, b);
   // Broad humps with rounded shoulders, a ledge, weathered pits, and two joints running across the rock.
-  const w = a + .7 * Math.sin(b * .9) + .3 * Math.sin(b * 2.3), hump = .95 * ramp(6.8, 8.8, w) * ramp(15.5, 12.5, w) * ramp(-9, -6.6, b) * ramp(-.6, -2.6, b), ledge = .32 * ramp(-4.1, -4.5, b + .5 * Math.sin(a * .8)) * ramp(7.5, 6, a), pit = Math.abs(Math.sin(a * 1.7 + 1.1 * Math.sin(b * 1.9))) * Math.abs(Math.sin(b * 2.1 + .8 * Math.sin(a * 2.3)));
-  const cracks = joints(a, b), z = SILL - .1 + hump - ledge - 1.4 * ramp(13, 17, a) + clear * (.16 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) - cracks);
+  const w = a + .7 * Math.sin(b * .9) + .3 * Math.sin(b * 2.3), hump = .95 * (.55 * ramp(2.6, 8, w) + .45 * ramp(6.6, 9, w)) * ramp(15.5, 12.5, w) * ramp(-9, -6.6, b) * ramp(-.6, -2.6, b), ledge = .32 * ramp(-4.1, -4.5, b + .5 * Math.sin(a * .8)) * ramp(7.5, 6, a), pit = Math.abs(Math.sin(a * 1.7 + 1.1 * Math.sin(b * 1.9))) * Math.abs(Math.sin(b * 2.1 + .8 * Math.sin(a * 2.3)));
+  const cracks = joints(a, b), z = SILL - .1 + hump - ledge - 1.4 * ramp(13, 17, a) + clear * (.16 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) + .07 * (Math.abs(Math.sin(a * 2.9 + 1.9 * Math.sin(b * 2.3))) - .6) + .035 * (Math.abs(Math.sin(b * 7.3 + 2.1 * Math.sin(a * 4.7))) - .6) - cracks);
   return g + edge * Math.max(.04, z - g) - .25 * (1 - ramp(0, .12, edge));
 }
 function rock(kit) {
@@ -99,7 +99,7 @@ export function build(scene) {
   { const [x, y] = L(6.5, -.22), z = SILL + 2.75; near.box('metal', ...L(6.5, -.1), z + .3, .03, .22, .03, TURN, [.05, .05, .05]); near.drum('metal', x, y, z + .22, .13, .02, .1, [.05, .05, .05], 6); near.drum('glass', x, y, z, .06, .1, .22, [1, 1, 1], 6); near.drum('metal', x, y, z - .03, .03, .07, .03, [.05, .05, .05], 6); }
   cross(kit, ...L(5.3, .2), HEAD + .12, TURN, .78);
   // Dome of Saint Anne on its low drum; a smaller vault further down.
-  { const [x, y] = L(16, 3.2); kit.prism('limewash', round(x, y, 1.75, 8), 83, 85.3); kit.prism('limewash', round(x, y, 1.9, 8), 85.3, 85.47); kit.dome('limewash', x, y, 85.45, 1.72, [1, 1, 1], .52, 28); cross(kit, x, y, 86.38, TURN, .5); }
+  { const [x, y] = L(16, 3.2); kit.prism('limewash', round(x, y, 1.75, 28), 83, 85.32); kit.prism('limewash', round(x, y, 1.9, 28), 85.3, 85.47, [1, 1, 1], {bottom: true}); kit.dome('limewash', x, y, 85.45, 1.72, [1, 1, 1], .52, 28); cross(kit, x, y, 86.38, TURN, .5); }
   for (const [a, b, z, r] of [[0, 17.5, 79, 1.7], [0, 23.5, 75.2, 1.9]]) { const [x, y] = L(a, b); kit.prism('limewash', round(x, y, r + .08, 8), z - .2, z + 1.1); kit.dome('limewash', x, y, z + 1.1, r, [1, 1, 1], .6, 24); }
   for (const [a, b, z] of [[3, 5.6, 85.3], [-1, 9, 84.6], [7, 16, 80], [20, 16, 80]]) { const [x, y] = L(a, b); kit.prism('limewash', rect(x, y, .6, .6, TURN), z, z + 1.3); kit.prism('concrete', rect(x, y, .75, .75, TURN), z + 1.3, z + 1.38, [.8, .78, .74], {bottom: true}); }
   kit.meshes(group); group.add(nearby(near, [...L(8, 8), 82], 110)); scene.add(group); return group;

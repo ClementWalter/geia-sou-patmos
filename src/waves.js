@@ -53,10 +53,13 @@ export function openness(shore, x, y, reach = 1800) {
 }
 
 // Beaches whose photographs show more or less swell than their openness tells: x, y, radius, share.
-const SEEN = [[180, 3060, 330, .45], [-690, 1050, 330, .1], [-720, 2110, 380, .12]];
+const SEEN = [[180, 3060, 330, .45], [-690, 1050, 330, .1], [-720, 2110, 380, .12], [-1470, -4965, 300, .5]];
 // Swell at a point: as seen at the middle of a known beach, by openness away from it.
 export function swell(shore, x, y) {
   let s = openness(shore, x, y);
   for (const [a, b, r, v] of SEEN) { const t = Math.min(1, 2 * Math.max(0, 1 - Math.hypot(x - a, y - b) / r)); s += (v - s) * t; }
   return s;
 }
+// Sands that go on far under shallow water, turquoise in the photographs: x, y, radius.
+const BROAD = [[-1470, -4965, 260]];
+export const broad = (x, y) => BROAD.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);

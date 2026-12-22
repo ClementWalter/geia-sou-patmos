@@ -37,11 +37,11 @@ const free = (x, y, r = 1) => !onRoad(x, y, r) && !blocked(x, y, ground(x, y), r
 
 // Sun beds in pairs under parasols, a row at each distance from the water.
 function beds(kit, line, rows, step, shade, bed) {
-  rows.forEach((d, r) => walk(line, step, d).forEach(([x, y], k) => { if (!free(x, y, .9)) return; const f = seaward(x, y), a = f + Math.PI / 2, z = ground(x, y); kit.put(shade(k + 40 * r), x, y, z, a); addSolid(rect(x, y, a, -.1, .1, -.1, .1), z + 2.1); for (const s of [-1, 1]) { const [[X, Y]] = rect(x, y, a, s * .8, s * .8, .25, .25); kit.put(bed, X, Y, ground(X, Y), a + .06 * (hash(k, r, s) - .5)); } }));
+  rows.forEach((d, r) => walk(line, step, d).forEach(([x, y], k) => { if (!free(x, y, .9)) return; const f = seaward(x, y), a = f + Math.PI / 2, z = ground(x, y); kit.put(shade(k + 40 * r), x, y, z, a); addSolid(rect(x, y, a, -.1, .1, -.1, .1), z + 2.1); for (const s of [-1, 1]) { const [[X, Y]] = rect(x, y, a, s * .8, s * .8, .25, .25); kit.small.put(bed, X, Y, ground(X, Y), a + .06 * (hash(k, r, s) - .5)); } }));
 }
 // Laid tables on the beach itself.
 function tables(kit, line, rows, step, paint, legs, seed) {
-  rows.forEach((d, r) => walk(line, step, d).forEach(([x, y], k) => { if (!free(x, y, 1.1)) return; const a = seaward(x, y) + Math.PI / 2 + .2 * (hash(k, r, seed) - .5), long = hash(k, r, seed + 1) < .45, z = ground(x, y); kit.put(table(paint, legs, WHITE, seed + 10 * k + r, long), x, y, z, a); const u = long ? .75 : .42; addSolid(rect(x, y, a, -u, u, -.42, .42), z + .75); }));
+  rows.forEach((d, r) => walk(line, step, d).forEach(([x, y], k) => { if (!free(x, y, 1.1)) return; const a = seaward(x, y) + Math.PI / 2 + .2 * (hash(k, r, seed) - .5), long = hash(k, r, seed + 1) < .45, z = ground(x, y); kit.small.put(table(paint, legs, WHITE, seed + 10 * k + r, long), x, y, z, a); const u = long ? .75 : .42; addSolid(rect(x, y, a, -u, u, -.42, .42), z + .75); }));
 }
 
 function meloi(kit) {
@@ -86,12 +86,12 @@ function vagia(kit) {
   rocks(kit, [[712, 3008], [692, 2996], [668, 2975], [655, 2940]], 1.3, 1.7, 13); rocks(kit, [[862, 3018], [884, 2996], [902, 2970], [906, 2935]], 1.1, 1.8, 14);
 }
 
-const LAMBI = [0x8b8680, 0x6f6b68, 0xa59d93, 0x7d5a4c, 0xb9aea1, 0x94806f, 0x5d5a5a], GREY = [0xb8ada0, 0xd2c9bb, 0x968c82, 0xc7b49c, 0x8a7566], PALE = [0xd8d0c2, 0xc2b7a8, 0xa39a90, 0xe4ddd0, 0xb59a80];
+const GREY = [0xb8ada0, 0xd2c9bb, 0x968c82, 0xc7b49c, 0x8a7566], PALE = [0xd8d0c2, 0xc2b7a8, 0xa39a90, 0xe4ddd0, 0xb59a80];
 export function build(scene) {
   for (const [name, f, x, y] of [['meloi', meloi, -760, 930], ['agriolivado', agriolivado, -730, 2110], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010], ['church', kit => annunciation(kit, floors, lights), -698, 3256]]) {
     const kit = new Kit('north-' + name), add = Array.prototype.push;
     floors.push = (...list) => { for (const q of list) { const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]); add.call(floors, Object.assign(q, {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)})); } return floors.length; };
-    f(kit, scene); scene.add(within(kit.group(), x, y, 1400));
+    f(kit, scene); scene.add(within(kit.group(), x, y, 1400), within(kit.small.group(), x, y, 600));
   }
-  scene.add(shingle('pebbles-lambi', STRANDS.lambi, 16, LAMBI, {each: 2600, size: [.03, .1], seed: 3}), shingle('pebbles-kampos', STRANDS.kampos, 15, GREY, {each: 1100, seed: 5}), shingle('pebbles-vagia', STRANDS.vagia, 15, PALE, {each: 2200, seed: 7}));
+  scene.add(shingle('pebbles-kampos', STRANDS.kampos, 15, GREY, {each: 1100, seed: 5}), shingle('pebbles-vagia', STRANDS.vagia, 15, PALE, {each: 2200, seed: 7}));
 }

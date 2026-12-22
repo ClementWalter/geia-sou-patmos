@@ -2,6 +2,7 @@
 // Local metres: x east, y north, z up. Outlines run counter-clockwise seen from above, so the outside is on the right.
 import * as THREE from 'three';
 import {matter} from './materials.js';
+import index from '../assets/tex/index.js';
 import {lamps} from './parts.js';
 
 const PI = Math.PI, WHITE = [1, 1, 1];
@@ -23,10 +24,16 @@ export const lit = new THREE.MeshStandardMaterial({color: 0x3a2c20, roughness: .
 lamps.push(lit);
 const OWN = {glass, lit}, made = new Map();
 // Material of a sheet: triplanar for what stands still, by uv in metres for what moves.
-const material = (name, world) => OWN[name] ?? made.get(name + world) ?? made.set(name + world, matter(name, {vertexColors: true, world})).get(name + world);
+// Matter of a great wall: finer courses, melting towards their mean colour as they recede from 50 to 220 m.
+function receding(name, world) {
+  const m = matter(name, {vertexColors: true, world, scale: index[name].size * .6}); if (m.userData.recedes || !world) return m; m.userData.recedes = true; const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = s => { compile(s); s.uniforms.uMean = {value: new THREE.Color(...index[name].mean)}; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uMean;').replace('diffuseColor.rgb *= mt.c', '{ float away = smoothstep(50.0, 220.0, length(vViewPosition)); mt.c = mix(mt.c, uMean, 0.5 * away); mt.n = normalize(mix(mt.n, worldN, 0.7 * away)); mt.m.r = mix(mt.m.r, 1.0, 0.5 * away); } diffuseColor.rgb *= mt.c'); };
+  m.customProgramCacheKey = () => key + 'away'; return m;
+}
+const material = (name, world, great) => { if (OWN[name]) return OWN[name]; const k = name + world + great; if (!made.has(k)) made.set(k, great ? receding(name, world) : matter(name, {vertexColors: true, world})); return made.get(k); };
 
 export class Kit {
-  constructor({world = true} = {}) { this.world = world; this.sheets = new Map(); }
+  constructor({world = true, great = false} = {}) { this.world = world; this.great = great; this.sheets = new Map(); }
   sheet(name) { let s = this.sheets.get(name); if (!s) this.sheets.set(name, s = {p: [], n: [], c: [], uv: [], i: []}); return s; }
   get triangles() { let t = 0; for (const s of this.sheets.values()) t += s.i.length / 3; return t; }
   // One vertex; uv in metres on the axis plane the normal faces most.
@@ -79,7 +86,7 @@ export class Kit {
   meshes(group = new THREE.Group(), {cast = true} = {}) {
     for (const [name, s] of this.sheets) {
       if (!s.i.length) continue; const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', s.p, 3], ['normal', s.n, 3], ['color', s.c, 3], ['uv', s.uv, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setIndex(s.i);
-      const m = new THREE.Mesh(g, material(name, this.world)); m.name = name; m.castShadow = cast; m.receiveShadow = true; group.add(m);
+      const m = new THREE.Mesh(g, material(name, this.world, this.great)); m.name = name; m.castShadow = cast; m.receiveShadow = true; group.add(m);
     }
     return group;
   }

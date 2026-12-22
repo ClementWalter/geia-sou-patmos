@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {world, NOISE, WATER, clock, beach, shore} from './world.js';
 import {uSun, uSunLight, uNight, uLut, SKY} from './sky.js';
 import {behind, depthDefines, DEPTH, HAZE} from './render.js';
-import {waveTile, swell} from './waves.js';
+import {waveTile, swell, broad} from './waves.js';
 
 const CELL = 50;
 // Coast by grid node: distance out from the shore and height of the ground, metres.
@@ -25,7 +25,7 @@ function coves() {
     data[k] = 255 * swell(shore, x, y);
     // Down the distance to the land.
     for (let n = 0; n < 5; n++) { const d = shore(x, y) - 4, gx = shore(x + 8, y) - shore(x - 8, y), gy = shore(x, y + 8) - shore(x, y - 8), l = Math.hypot(gx, gy) || 1; x -= gx / l * d; y -= gy / l * d; }
-    const [wide, pebbles] = beach(x, y), strand = Math.max(0, Math.min(1, (wide - 6) / 8)); data[k + 1] = 255 * strand; data[k + 2] = 255 * pebbles; data[k + 3] = wide > 60 ? 255 : 0;
+    const [wide, pebbles] = beach(x, y), strand = Math.max(0, Math.min(1, (wide - 6) / 8)); data[k + 1] = 255 * strand; data[k + 2] = 255 * pebbles; data[k + 3] = broad(x, y) ? 255 : 0;
   }
   const map = new THREE.DataTexture(data, nx, ny); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
   return {map, box: new THREE.Vector4(x0 - CELL / 2, y0 - CELL / 2, nx * CELL, ny * CELL)};
@@ -134,7 +134,8 @@ void main() {
   // Sky and coast in the mirror of the waves.
   vec3 R = reflect(-E, M); R.y = abs(R.y); vec3 mirror = skyAt(normalize(R + vec3(0.0, 0.01, 0.0)));
   if (fres > 0.03 && dist < 1200.0) { vec4 m = mirrored(here, normalize((viewMatrix * vec4(R, 0.0)).xyz)); mirror = mix(mirror, m.rgb, m.a); }
-  col = mix(col, mirror, fres);
+  // Over a bed a hand deep the eye sees the ground, not the sky.
+  col = mix(col, mirror, fres * mix(0.25, 1.0, smoothstep(0.05, 0.9, depth)));
   // Sun, then moon, on the facets that send them to the eye.
   if (uSun.y > -0.02) col += uSunLight * sparkle(uSun, E, s) * smoothstep(-0.02, 0.05, uSun.y);
   if (uNight > 0.5) col += vec3(0.1, 0.14, 0.2) * sparkle(normalize(vec3(0.35, 0.55, 0.5)), E, s) * (2.0 * uNight - 1.0);

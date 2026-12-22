@@ -44,9 +44,9 @@ function building({w, d}) {
 // Limed court wall, its dark stones left bare, along x from u0 to u1.
 function courtWall(u0, u1, h, seed) {
   const l = u1 - u0, out = [['lime', box(l, h + .6, .42, u0 + l / 2, h / 2 - .3, 0), WHITE], ['concrete', box(l, .26, .75, u0 + l / 2, -.05, .1), 0xd8cdbd]];
-  for (let r = 0, y = .16; y < h - .1; y += .165, r++) for (let u = u0 + .15 + .25 * hash(r, seed, 1), k = 0; u < u1 - .15; k++) {
+  for (let r = 0, y = .2; y < h - .14; y += .185, r++) for (let u = u0 + .15 + .25 * hash(r, seed, 1), k = 0; u < u1 - .15; k++) {
     const s = .05 + .085 * hash(k, r, seed), chip = new THREE.CircleGeometry(s, 9), P = chip.attributes.position; for (let i = 1; i < 10; i++) { const f = .78 + .4 * hash(i % 9, k, r + seed); P.setXY(i, P.getX(i) * f, P.getY(i) * f); } P.setXY(9, P.getX(1), P.getY(1));
-    if (hash(k, r, seed + 2) > .12) for (const f of [-1, 1]) out.push(['rock', chip.clone().rotateZ(.5 * hash(k, r, seed + 3)).scale(1.35, .8, 1).rotateY(f > 0 ? 0 : Math.PI).translate(u, y + .07 * (hash(k, r, seed + 5) - .5), f * .214), new THREE.Color(.2, .255, .5).multiplyScalar(.75 + .7 * hash(k, r, seed + 6))]); u += 2.1 * s + .06 + .13 * hash(k, r, seed + 1); }
+    if (hash(k, r, seed + 2) > .12) for (const f of [-1, 1]) out.push(['rock', chip.clone().rotateZ(.5 * hash(k, r, seed + 3)).scale(1.35, .8, 1).rotateY(f > 0 ? 0 : Math.PI).translate(u, y + .07 * (hash(k, r, seed + 5) - .5), f * .214), new THREE.Color(.34, .42, .78).multiplyScalar(.75 + .7 * hash(k, r, seed + 6))]); u += 2.1 * s + .06 + .13 * hash(k, r, seed + 1); }
   return out;
 }
 // Belfry along x: three arches side by side, and a lower one next to the church.
@@ -64,7 +64,7 @@ function square(at, z, v0, v1, u0, u1) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
 }
 // Black street lamp with its lantern.
-const lamp = () => [['metal', rod(.05, 3.1, 0, 1.55, 0, 0, 0, 8), DARK], ['metal', rod(.13, .7, 0, .35, 0, 0, 0, 8, .07), DARK], ['metal', rod(.2, .06, 0, 3.6, 0, 0, 0, 4, .04), DARK], ['lime', rod(.09, .42, 0, 3.35, 0, 0, 0, 4, .16), 0xe9e4d2], ['metal', rod(.1, .05, 0, 3.12, 0, 0, 0, 6), DARK]];
+const lamp = () => [['metal', rod(.05, 3.1, 0, 1.55, 0, 0, 0, 8), DARK], ['metal', rod(.13, .7, 0, .35, 0, 0, 0, 8, .07), DARK], ['metal', rod(.2, .06, 0, 3.6, 0, 0, 0, 4, .04), DARK], ['lime', rod(.09, .42, 0, 3.35, 0, 0, 0, 4, .16), 0x55524a], ['metal', rod(.1, .05, 0, 3.12, 0, 0, 0, 6), DARK]];
 
 // Ground kept free of plants: the church with its court.
 export const plot = rect(CHURCH.x, CHURCH.y, CHURCH.a, -3.4, CHURCH.w + .5, -CHURCH.d - 2.5, CHURCH.deep + 8);
@@ -72,7 +72,7 @@ export function annunciation(kit, floors, lights) {
   const {x, y, a, w, d, deep} = CHURCH, at = (u, v) => rect(x, y, a, u, u, v, v)[0], court = rect(x, y, a, -3, w, 0, deep), z = Math.max(...court.map(p => ground(...p)), ground(...at(GATE, 0))) + .05, solid = (u0, u1, v0, v1, top, base) => addSolid(rect(x, y, a, u0, u1, v0, v1), z + top, base === undefined ? undefined : z + base);
   kit.put(building(CHURCH), x, y, z, a); solid(0, w, -d, 0, 9); solid(w / 2 - 2, w / 2 + 2, -d - 2, -d, 5);
   kit.put([['concrete', box(w + 3, 1.2, deep, (w - 3) / 2, -.6, deep / 2), 0xe6dfd2]], x, y, z, a); floors.push({pts: court, z});
-  kit.put([['cobble', square(at, z, deep, deep + 8, -3.5, w + .5), 0xffffff]], x, y, z, a);
+  kit.put([['cobble', square(at, z, deep, deep + 8, -3.5, w + .5), new THREE.Color(.36, .36, .38)]], x, y, z, a);
   // Court walls on both sides of the gate, and the return beside the pine.
   const G = .74; kit.put([...courtWall(-3, GATE - G, 1.15, 3), ...courtWall(GATE + G, w - .9, 1.15, 5)], ...at(0, deep), z, a); solid(-3, GATE - G, deep - .21, deep + .21, 1.15); solid(GATE + G, w - .9, deep - .21, deep + .21, 1.15);
   kit.put(courtWall(0, deep, 1.15, 7), ...at(-3, 0), z, a - Math.PI / 2); solid(-3.21, -2.79, 0, deep, 1.15); kit.put(courtWall(0, 3, 1.15, 9), ...at(-3, 0), z, a); solid(-3, 0, -.21, .21, 1.15);

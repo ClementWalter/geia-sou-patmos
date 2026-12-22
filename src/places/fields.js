@@ -1,7 +1,7 @@
 // Fields behind Agriolivado and Meloi, drawn on the aerial photo: dry-stone and limed walls, terraces, ploughed earth, stubble, olives and vines in rows.
 import * as THREE from 'three';
 import {ground, world, addSolid, inPoly, onRoad, blocked, hash, segDist, shore} from '../world.js';
-import {Heap, limedWall, barrier, resample} from '../south/shape.js';
+import {Heap, limedWall, barrier, resample, byDistance} from '../south/shape.js';
 
 // Walls of loose stone.
 export const DRY = [
@@ -88,10 +88,13 @@ export function build(scene) {
     for (let x = Math.floor(Math.min(...xs) / S) * S; x < Math.max(...xs); x += S) for (let y = Math.floor(Math.min(...ys) / S) * S; y < Math.max(...ys); y += S) { const C = cut(O, x, y, S); if (C.length > 2) h.face(m, C.map(([a, b]) => [a, b, ground(a, b) + .07]), C.map(p => shade(...p)), C.map(() => K)); }
   }
   const steps = contours(HILL, 3), all = [...DRY.map(l => [l, false]), ...LIMED.map(l => [l, true]), ...steps.map(l => [l, false])].flatMap(([l, lime]) => stretches(l).map(s => [s, lime]));
-  all.forEach(([s, lime], i) => { limedWall(h, s, lime ? .5 : .6, i + 1, lime ? {} : {coat: ['fieldstone', 0xe6ded0]}); for (const b of barrier(s, .55)) addSolid(b.pts, b.z); });
+  // Walls in cells of land: every stone near the eye, plain blocks farther off.
+  const cells = new Map(), cell = ([x, y, z]) => { const k = Math.floor(x / 160) + '_' + Math.floor(y / 160); if (!cells.has(k)) cells.set(k, {near: new Heap('fields walls'), far: new Heap('fields far walls'), mid: [160 * (Math.floor(x / 160) + .5), 160 * (Math.floor(y / 160) + .5), z]}); return cells.get(k); };
+  all.forEach(([s, lime], i) => { const {near, far} = cell(s[0]); limedWall(near, s, lime ? .5 : .6, i + 1, lime ? {} : {coat: ['fieldstone', 0xe6ded0]}); for (const b of barrier(resample(s, 6).filter((p, k, L) => k % 6 === 0 || k === L.length - 1), .55)) far.block(lime ? 'limewash' : 'fieldstone', b.pts, Math.min(...b.pts.map(p => ground(...p))) - .3, b.z, lime ? 0xffffff : 0xe6ded0); for (const b of barrier(s, .55)) addSolid(b.pts, b.z); });
   world.planted ||= [];
   // Dark bushes crowd at the foot of the terraces.
   steps.forEach((l, i) => { for (const [k, [x, y]] of resample(l, 4).entries()) if (hash(i, k, 11) < .55) { const e = 4, gx = ground(x + e, y) - ground(x - e, y), gy = ground(x, y + e) - ground(x, y - e), g = Math.hypot(gx, gy) || 1, d = 1.6 + 2 * hash(i, k, 12); world.planted.push([x - gx / g * d, y - gy / g * d, .8 + 1.3 * hash(i, k, 13), 0, 0, 0, hash(i, k, 14) < .12 ? 'carob' : 'mastic']); } });
   for (const [f, kind, r, wide, gap, a] of CROPS) { const P = FIELDS[f][2], [cx, cy] = P[0], u = [Math.cos(a), Math.sin(a)]; for (let i = -40; i < 40; i++) for (let j = -60; j < 60; j++) { const x = cx - u[1] * i * wide + u[0] * j * gap, y = cy + u[0] * i * wide + u[1] * j * gap; if (inPoly(x, y, P)) world.planted.push([x, y, r * (.85 + .3 * hash(i, j, 7)), 0, 0, 0, kind]); } }
+  for (const {near, far, mid} of cells.values()) byDistance(scene, 'fields', mid, [[near.build(scene), 0], [far.build(scene, false), 400]], 1500);
   h.build(scene);
 }

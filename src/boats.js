@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import {V, shore, ground, steep, blocked, inPoly, addSolid, hash, WATER} from './world.js';
 import {B3, CY, lamps, shade} from './parts.js';
-import {ball, cast, coat, Crowd, pipe} from './solids.js';
-import {FLEET, body, deck, draw, house, line, lines} from './hulls.js';
+import {ball, cast, coat, Crowd, pipe, watch} from './solids.js';
+import {FLEET, skiff, body, deck, draw, house, line, lines} from './hulls.js';
 import {buildCars, park, showCars, PAINT} from './cars.js';
 
 export const claims = () => false, clear = [];
@@ -15,6 +15,10 @@ export function moor(kind, x, y, a, quay = false) {
   const [, l, w] = FLEET[kind], c = Math.cos(a), s = Math.sin(a); if (boats.some(b => Math.hypot(b.x - x, b.y - y) < (b.w + w) * .95)) return false;
   boats.push({x, y, a, l, w, kind, quay, k: hash(boats.length, 7) * 6, slow: 5 / (l + 4)}); addSolid([[-l, -w], [l, -w], [l, w], [-l, w]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]), 1); return true;
 }
+const ashore = [];
+// A skiff lying keel up on the ground z at x, y.
+export function careen(x, y, z, a, paint) { ashore.push([x, y, z, a, paint]); const c = Math.cos(a), s = Math.sin(a); addSolid([[-2.3, -.85], [2.3, -.85], [2.3, .85], [-2.3, .85]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]), z + .9); }
+let hauled = null;
 // Along an edge, water on its right: sterns to the quay, `gap` metres between hulls.
 export function berth(front, kinds, {gap = 1.2, from = 0, to = 1e9, seed = 1, skip = .12} = {}) {
   const L = [0]; front.forEach((p, i) => { if (i) L.push(L[i - 1] + Math.hypot(p[0] - front[i - 1][0], p[1] - front[i - 1][1])); });
@@ -24,15 +28,17 @@ export function berth(front, kinds, {gap = 1.2, from = 0, to = 1e9, seed = 1, sk
     moor(kind, x, y, Math.atan2(out[1], out[0]) + (hash(n, seed, 3) - .5) * .06, true);
   }
 }
-const HALF = Math.PI / 2, O = new THREE.Object3D(); O.rotation.order = 'YXZ';
-// Boats within sight of x, y ride the swell; those a stone's throw away cast shadows.
-export function rockBoats(t, x, y) {
+const HALF = Math.PI / 2, TINT = new THREE.Color(), O = new THREE.Object3D(); O.rotation.order = 'YXZ';
+// Boats around x, y and in the sight of `camera` ride the swell; those a stone's throw away cast shadows.
+export function rockBoats(t, x, y, camera) {
+  watch(camera);
   for (const k in crews) crews[k].begin();
   for (const b of boats) {
     const d = Math.hypot(b.x - x, b.y - y); if (d > 2600) continue;
     O.position.set(b.x, WATER + .06 * Math.sin(t * 1.1 * b.slow + b.k), -b.y); O.rotation.set(.045 * b.slow * Math.sin(t * 1.3 * b.slow + b.k), b.a, .02 * b.slow * Math.sin(t * .9 * b.slow + b.k * 2)); O.updateMatrix(); crews[b.kind].add(d, O.matrix);
   }
   for (const k in crews) crews[k].end();
+  if (hauled) { hauled.begin(); for (const [bx, by, z, a, paint] of ashore) { O.position.set(bx, z - .05, -by); O.rotation.set(0, a, 0); O.updateMatrix(); hauled.add(Math.hypot(bx - x, by - y), O.matrix, TINT.set(paint)); } hauled.end(); }
   showCars(x, y);
 }
 
@@ -40,7 +46,7 @@ export function rockBoats(t, x, y) {
 export function anchorFleet(quays) {
   // No berth where another quay already stands.
   const decks = quays.filter(q => !q.thin).map(q => q.poly), dry = b => [-1, 0, 1].some(k => decks.some(p => inPoly(b.x + k * b.l * Math.cos(b.a), b.y + k * b.l * Math.sin(b.a), p))); for (let k = boats.length - 1; k >= 0; k--) if (dry(boats[k])) boats.splice(k, 1);
-  // Boats known at their place: Meloi, Agriolivado, Kampos, Vagia.
+  // Boats known at their place: Grikos, Meloi, Agriolivado, Kampos, Vagia.
   for (const b of KNOWN) moor(...b);
   // At anchor in the bays, 22 to 95 m off the shore, all heading to the wind.
   const c = Math.cos(FERRY_YAW), s = Math.sin(FERRY_YAW); addSolid([[-48, -7.8], [28.8, -7.8], [48, 0], [28.8, 7.8], [-48, 7.8]].map(([u, v]) => [FERRY[0] + u * c - v * s, FERRY[1] + u * s + v * c]), 14); let n = 0;
@@ -73,7 +79,7 @@ export function buildFerry(scene) {
   const g = new THREE.Group(), glass = new THREE.MeshStandardMaterial({color: 0x18242d, roughness: .08, emissive: 0xffc06a, emissiveIntensity: 0, side: THREE.DoubleSide}), pane = p => p[2] === 'glass'; g.add(new THREE.Mesh(cast(parts.filter(p => !pane(p))), coat), new THREE.Mesh(cast(parts.filter(pane)), glass));
   shade(g); g.position.copy(V(...FERRY, WATER)); g.rotation.y = FERRY_YAW; scene.add(g); g.name = 'ferry'; lamps.push(glass); return g;
 }
-const KNOWN = [['blue', -790, 792, 2.2], ['white', -784, 797, 2.1], ['aqua', -787, 783, 2.3], ['red', -745, 850, 1.3], ['trawler', -735, 870, 1.2], ['sloop', -640, 960, 1.3], ['white', -682, 2146, .4], ['blue', -690, 2090, 1.1], ['yellow', -660, 2110, 1.4], ['launch', -660, 1950, 1.2], ['aqua', 166, 3047, .5], ['trawler', 230, 3010, 1.2], ['blue', 300, 3080, 1.4], ['yellow', 330, 3085, 1.1], ['white', 780, 2985, 1.3]];
+const KNOWN = [['sloop', -47, -2209, -2.1], ['navy', -56, -2204, -2.4], ['cutter', -36, -2212, -1.9], ['trawler', -27, -2208, -1.7], ['ketch', -20, -2216, -1.7], ['blue', -790, 792, 2.2], ['white', -784, 797, 2.1], ['aqua', -787, 783, 2.3], ['red', -745, 850, 1.3], ['trawler', -735, 870, 1.2], ['sloop', -640, 960, 1.3], ['white', -682, 2146, .4], ['blue', -690, 2090, 1.1], ['yellow', -660, 2110, 1.4], ['launch', -660, 1950, 1.2], ['aqua', 166, 3047, .5], ['trawler', 230, 3010, 1.2], ['blue', 300, 3080, 1.4], ['yellow', 330, 3085, 1.1], ['white', 780, 2985, 1.3]];
 // Where cars stand behind the beaches: Lambi, Kampos, Agriolivado.
 const BEACH = [[1008, 4800, 1.4], [1012, 4800, 1.5], [1016, 4801, 1.45], [1021, 4801, 1.4], [42, 3010, 1.6], [46, 3010, 1.55], [51, 3010, 1.6], [57, 3011, 1.5], [-814, 2075, .8], [-810, 2075, .75], [-806, 2076, .8]];
 const FERRY = [-1617, 31], FERRY_YAW = 2.54;
@@ -89,6 +95,7 @@ function moorings(scene) {
 // The ferry, one instanced mesh per kind of boat, and the vehicles parked so far.
 export function build(scene) {
   BEACH.forEach(([x, y, a], k) => { const z = ground(x, y); if (shore(x, y) > 3 && steep(x, y) < .12 && !blocked(x, y, z, 2)) park('car', x, y, z, a, PAINT[k % PAINT.length]); });
+  if (ashore.length) hauled = new Crowd(scene, 'fleet-skiff', [40, 400].map((reach, level) => [draw(skiff, level), reach]), ashore.length, true);
   buildFerry(scene); buildCars(scene); moorings(scene);
   for (const kind in FLEET) { const n = boats.filter(b => b.kind === kind).length; if (n) crews[kind] = new Crowd(scene, 'fleet-' + kind, [70, 320, 2600].map((reach, level) => [draw(FLEET[kind][0], level), reach]), n); }
 }

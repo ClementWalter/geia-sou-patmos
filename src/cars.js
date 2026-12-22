@@ -90,7 +90,9 @@ const sign = [[loft([[-.32, 0, .07, .06, .7], [-.28, 0, .1, .08, .7], [.28, 0, .
 // [geometry, half length, half width, height]; no footprint blocks the walker where the height is 0.
 const KINDS = {car: [() => cast(hatch()), 1.85, .85, 1.5], saloon: [() => cast(saloon()), 2.25, .92, 1.45], taxi: [() => cast(saloon(sign)), 2.25, .92, 1.45], pickup: [() => cast(pickup()), 2.5, .9, 1.65], van: [() => cast(van()), 2.45, .97, 1.95], lorry: [() => cast(lorry()), 3.9, 1.2, 3.2], moped: [moped, .95, .35, 0]};
 export const PAINT = [0xe9e8e3, 0xe9e8e3, 0xa7abae, 0x24282c, 0x7d1714, 0x2a5690, 0xcfcabb, 0x5e686e];
-const stands = new Map(), crowds = new Map(), O = new THREE.Object3D(), C = new THREE.Color(); let count = 0;
+// Vehicles by kind, each [x, y, z, angle, paint].
+export const stands = new Map();
+const crowds = new Map(), O = new THREE.Object3D(), C = new THREE.Color(); let count = 0;
 // Stand a vehicle on the ground z at x, y, its front at angle a. A plain `car` is a hatchback, now and then a saloon, a pick-up or a van.
 export function park(kind, x, y, z, a, paint = 0xc4c8ca) {
   if (kind === 'car') kind = ['car', 'car', 'saloon', 'car', 'pickup', 'car', 'van', 'saloon'][count++ % 8];
@@ -113,10 +115,8 @@ function far(kind) {
   return cast([[block(low, 2 * w), WHITE, 'shell'], [block(high, 2 * w - .2), solid ? WHITE : GLASS, solid ? 'shell' : 'glass'], [B3(high[2][0] - high[3][0], .05, 2 * w - .22), WHITE, 'shell', (high[2][0] + high[3][0]) / 2, high[2][1] + .02, 0], ...(solid ? [[B3(.7, .5, 2 * w - .17), GLASS, 'glass', kind === 'van' ? .75 : 2.95, kind === 'van' ? 1.5 : 1.95, 0]] : []), ...(kind === 'lorry' ? [[B3(5.6, 2.35, 2.3), 0xe6e4dc, 'enamel', -.85, 2.05, 0]] : []), ...(kind === 'taxi' ? [[B3(.2, .13, .6), 0xf2c32e, 'gelcoat', mid + .2, 1.52, 0]] : []), ...axles.map(x => [CY(r, r, 2 * w + .04, 8), TRIM, 'rubber', x, r, 0, HALF])]);
 }
 export function buildCars(scene) { for (const [kind, at] of stands) crowds.set(kind, new Crowd(scene, 'cars-' + kind, [[draw(kind), kind === 'moped' ? 25 : 40], [far(kind), 400]], at.length, true)); }
-let seen = null;
 // Vehicles in sight of x, y, sorted again when the eye has moved.
 export function showCars(x, y) {
-  if (seen && Math.hypot(seen[0] - x, seen[1] - y) < 4) return; seen = [x, y];
   for (const [kind, at] of stands) { const crowd = crowds.get(kind); if (!crowd) continue; crowd.begin(); for (const [px, py, z, a, paint] of at) { const d = Math.hypot(px - x, py - y); if (d > 400) continue; O.position.copy(V(px, py, z)); O.rotation.y = a; O.updateMatrix(); crowd.add(d, O.matrix, C.set(paint)); } crowd.end(); }
 }
 export const models = KINDS, model = (kind, near) => near ? draw(kind) : far(kind);

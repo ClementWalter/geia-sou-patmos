@@ -106,3 +106,21 @@ export function facades() {
   });
   return [texture(day), texture(lit)];
 }
+// Ground coverings, repeating.
+export function roadTexture(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = {tar: '#77746e', stone: '#a59a89', quay: '#b3aa9a', earth: '#a8977a'}[kind]; g.fillRect(0, 0, 256, 256);
+  for (let k = 0; k < 2600; k++) { const v = hash(k, 1); g.fillStyle = `rgba(${v < .5 ? '40,34,26' : '255,248,230'},${.05 + .1 * hash(k, 2)})`; g.fillRect(hash(k, 3) * 256, hash(k, 4) * 256, 1 + 3 * hash(k, 5), 1 + 3 * hash(k, 6)); }
+  if (kind === 'stone') {
+    // Small worn stones of uneven size, dark, close-set, their faces polished by steps.
+    const n = 512, M = 16, u = n / M; c.width = c.height = n; const im = g.createImageData(n, n), P = (i, j, k) => (k ? j : i) * u + u * (.5 + .98 * (hash((i + M) % M, (j + M) % M, 7 + k) - .5));
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      let a = 1e9, b = 1e9, w = 0; const I = Math.floor(x / u), J = Math.floor(y / u), wx = x + 3 * Math.sin(y * .16), wy = y + 3 * Math.sin(x * .13);
+      for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) { const q = hash((i + M) % M, (j + M) % M, 12), d = Math.abs(P(i, j, 0) - wx) * (.6 + .5 * q) + Math.abs(P(i, j, 1) - wy) * (1.1 - .5 * q) - 6 * q; if (d < a) { b = a; a = d; w = (i + M) % M * 31 + (j + M) % M; } else if (d < b) b = d; }
+      const k = 4 * (y * n + x), e = Math.min(1, Math.max(0, b - a - 3 * hash(x >> 3, y >> 3, 8)) / 3), t = (.84 + .16 * e) * (.9 + .18 * hash(w, 9)) * (.84 + .3 * hash(x, y, 5)) * (.9 + .2 * hash(x >> 2, y >> 2, 6)) * (.93 + .14 * hash(x >> 4, y >> 4, 10)), warm = hash(w, 11);
+      im.data[k] = (140 + 10 * warm) * t; im.data[k + 1] = (131 + 5 * warm) * t; im.data[k + 2] = (119 - 4 * warm) * t; im.data[k + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}

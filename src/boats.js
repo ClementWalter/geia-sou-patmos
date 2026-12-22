@@ -1,0 +1,94 @@
+// The boats of Patmos: open boats, caiques, yachts, the ferry; their berths, the bays they anchor in, and their motion.
+import * as THREE from 'three';
+import {V, shore, ground, steep, blocked, inPoly, addSolid, hash, WATER} from './world.js';
+import {B3, CY, lamps, shade} from './parts.js';
+import {ball, cast, coat, Crowd, pipe} from './solids.js';
+import {FLEET, body, deck, draw, house, line, lines} from './hulls.js';
+import {buildCars, park, showCars, PAINT} from './cars.js';
+
+export const claims = () => false, clear = [];
+
+const crews = {}, boats = [];
+export {boats as fleet};
+// A boat of the fleet at x, y with its bow at angle a.
+export function moor(kind, x, y, a, quay = false) {
+  const [, l, w] = FLEET[kind], c = Math.cos(a), s = Math.sin(a); if (boats.some(b => Math.hypot(b.x - x, b.y - y) < (b.w + w) * .95)) return false;
+  boats.push({x, y, a, l, w, kind, quay, k: hash(boats.length, 7) * 6, slow: 5 / (l + 4)}); addSolid([[-l, -w], [l, -w], [l, w], [-l, w]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]), 1); return true;
+}
+// Along an edge, water on its right: sterns to the quay, `gap` metres between hulls.
+export function berth(front, kinds, {gap = 1.2, from = 0, to = 1e9, seed = 1, skip = .12} = {}) {
+  const L = [0]; front.forEach((p, i) => { if (i) L.push(L[i - 1] + Math.hypot(p[0] - front[i - 1][0], p[1] - front[i - 1][1])); });
+  let s = from; const end = Math.min(to, L.at(-1)); for (let n = 0; s < end; n++) {
+    const kind = kinds[Math.floor(hash(n, seed) * kinds.length)], [, l, w] = FLEET[kind], c = s + w + gap / 2; if (c + w > end) break; s += 2 * w + gap; if (hash(n, seed, 2) < skip) continue;
+    let k = 1; while (k < L.length - 1 && L[k] < c) k++; const t = (c - L[k - 1]) / (L[k] - L[k - 1]), p = front[k - 1], q = front[k], d = [(q[0] - p[0]) / (L[k] - L[k - 1]), (q[1] - p[1]) / (L[k] - L[k - 1])], out = [d[1], -d[0]], o = l + 1.6, x = p[0] + (q[0] - p[0]) * t + out[0] * o, y = p[1] + (q[1] - p[1]) * t + out[1] * o;
+    moor(kind, x, y, Math.atan2(out[1], out[0]) + (hash(n, seed, 3) - .5) * .06, true);
+  }
+}
+const HALF = Math.PI / 2, O = new THREE.Object3D(); O.rotation.order = 'YXZ';
+// Boats within sight of x, y ride the swell; those a stone's throw away cast shadows.
+export function rockBoats(t, x, y) {
+  for (const k in crews) crews[k].begin();
+  for (const b of boats) {
+    const d = Math.hypot(b.x - x, b.y - y); if (d > 2600) continue;
+    O.position.set(b.x, WATER + .06 * Math.sin(t * 1.1 * b.slow + b.k), -b.y); O.rotation.set(.045 * b.slow * Math.sin(t * 1.3 * b.slow + b.k), b.a, .02 * b.slow * Math.sin(t * .9 * b.slow + b.k * 2)); O.updateMatrix(); crews[b.kind].add(d, O.matrix);
+  }
+  for (const k in crews) crews[k].end();
+  showCars(x, y);
+}
+
+// Boats riding at anchor, clear of the `quays`.
+export function anchorFleet(quays) {
+  // No berth where another quay already stands.
+  const decks = quays.filter(q => !q.thin).map(q => q.poly), dry = b => [-1, 0, 1].some(k => decks.some(p => inPoly(b.x + k * b.l * Math.cos(b.a), b.y + k * b.l * Math.sin(b.a), p))); for (let k = boats.length - 1; k >= 0; k--) if (dry(boats[k])) boats.splice(k, 1);
+  // Boats known at their place: Meloi, Agriolivado, Kampos, Vagia.
+  for (const b of KNOWN) moor(...b);
+  // At anchor in the bays, 22 to 95 m off the shore, all heading to the wind.
+  const c = Math.cos(FERRY_YAW), s = Math.sin(FERRY_YAW); addSolid([[-48, -7.8], [28.8, -7.8], [48, 0], [28.8, 7.8], [-48, 7.8]].map(([u, v]) => [FERRY[0] + u * c - v * s, FERRY[1] + u * s + v * c]), 14); let n = 0;
+  for (const [bx, cy, count, rad] of [[-1640, 330, 20, 330], [-120, -2310, 16, 210], [-640, 960, 10, 170], [-620, 2100, 8, 150], [-1390, -4960, 3, 130], [200, 3010, 9, 200], [-60, -3130, 4, 130], [130, -2330, 6, 120]]) for (let k = 0, got = 0; k < 400 && got < count; k++) {
+    const x = bx + (hash(k, bx) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, d = -shore(x, y), t = hash(k, 3); if (d < (t < .5 ? 34 : 18) || d > 110 || Math.hypot(x - FERRY[0], y - FERRY[1]) < 80 || quays.some(q => q.poly.some(p => Math.hypot(p[0] - x, p[1] - y) < 22)) || boats.some(b => Math.hypot(b.x - x, b.y - y) < 18)) continue;
+    got++; n++; moor(t < .34 ? ['sloop', 'cutter', 'ketch'][n % 3] : t < .5 ? ['trawler', 'navy', 'red'][n % 3] : ['blue', 'white', 'speed', 'aqua', 'yellow', 'blue'][n % 6], x, y, 1.2 + (hash(k, 6) - .5) * .5);
+  }
+  moor('blue', -110, -2219, 2.2); moor('white', -93, -2214, -1.1); moor('speed', -66, -2211, -1.2);
+}
+// The ferry of the Piraeus line, at the quay of Skala: tall blue hull, white decks behind long windows, boats in their davits, a yellow funnel.
+export function buildFerry(scene) {
+  const W = 0xf4f3ee, NAVY = 0x163a7c, DIM = 0x23303a, GREEN = 0x5f7a6c, YELLOW = 0xe9b52a, STEEL = 0xc4c9cc, H = lines({L: 96, B: 15.6, draft: 3, mid: 6.6, bow: 9.4, aft: 6.6, rake: 7, tail: -1, transom: .95, full: .14, c: .42, flare: .5}), floor = u => H.sheer(u) - .4;
+  const tier = (x0, x1, w, y, h, nose, panes, more = {}) => house({x0, x1, w, y, h, nose, r: .5, rake: .25, lean: 0, color: W, finish: 'enamel', panes, blind: w / 2 - .5, roof: GREEN, eave: .5, ...more});
+  const parts = [...body(H, {paint: NAVY, band: W, strake: NAVY, foul: 0x7c2f22, floor, cap: W, high: .9, boot: .5, finish: 'enamel'}), deck(H, floor, GREEN, 'matte'),
+    ...tier(-46, 33, 14.2, 6.2, 2.9, 28, [.34, .7, 1.5, .9]), ...tier(-42, 29, 13.6, 9.15, 2.8, 16, [.34, .7, 1.9, .5]), ...tier(-30, 26, 12.8, 12, 2.8, 8, [.34, .7, 1.5, .9]), ...tier(12, 25, 15.2, 14.9, 2.5, 3.4, [.4, .82, 1.5, .16], {rake: -.18, lean: -.02, blind: 0}),
+    // Funnel with its dark cap and pipes, louvred casing, satellite domes, mast.
+    ...house({x0: -21, x1: -10, w: 4.8, y: 14.9, h: 5.2, nose: 2.4, r: 1.2, rake: -.12, back: -.12, lean: .05, color: YELLOW, finish: 'enamel'}), ...house({x0: -21.6, x1: -10.7, w: 4.4, y: 20.1, h: 1.3, nose: 2.2, r: 1.1, rake: -.1, back: -.1, lean: .05, color: DIM, finish: 'enamel'}), ...[-.9, .9].flatMap(z => [-17.5, -15.5].map(x => [CY(.32, .32, 1.7, 14), DIM, 'matte', x, 22, z, 0, 0, .15])), ...house({x0: -29, x1: -22, w: 6, y: 14.9, h: 1.9, nose: .4, r: .3, rake: 0, color: W, finish: 'enamel'}),
+    line([[17, 17.4, 0], [15.8, 24.5, 0]], .22, W, 'enamel', 10), line([[19, 17.4, 0], [16.1, 22.6, 0]], .12, W, 'enamel'), [B3(.4, .26, 4.6), W, 'enamel', 16.6, 21.4, 0], [B3(.3, .3, 3), W, 'enamel', 16.2, 23, 0], ...[-1, 1].map(s => [ball(.75, 18, 12), W, 'gelcoat', 13.6, 18.4, s * 3.6]), line([[45.5, 9.2, 0], [45.2, 13, 0]], .07, W, 'enamel'),
+    // Stern door and its ramp on the quay, vehicle deck in the dark.
+    [B3(.3, 4.8, 9.4), 0x15191c, 'matte', -46.9, 3.6, 0], [B3(8.6, .28, 8.4), 0x596066, 'steel', -51, 1.35, 0, 0, 0, .05], ...[-1, 1].map(s => line([[-47, 6, s * 4], [-53.5, 1.4, s * 4]], .05, STEEL)), ...Array.from({length: 9}, (_, k) => [B3(.12, .06, 7.8), 0x3c4246, 'steel', -47.6 - k * .85, 1.52 - k * .042, 0]),
+    ...[36, 39].flatMap(x => [-2, 2].map(z => [CY(.32, .4, .7, 14), DIM, 'steel', x, floor(x / 96 + .5) + .4, z]))];
+  for (const s of [-1, 1]) {
+    // Covered lifeboats hung in their davits.
+    for (let k = 0; k < 4; k++) { const x = -26 + k * 9; parts.push([new THREE.SphereGeometry(1, 20, 10, 0, 7, HALF, HALF).scale(3.5, 1.3, 1.2), 0xf0eee6, 'gelcoat', x, 14.0, s * 7.5], [new THREE.SphereGeometry(1, 20, 10, 0, 7, 0, HALF).scale(3.5, 1.15, 1.2), 0xd9601e, 'gelcoat', x, 14.0, s * 7.5], [B3(6.7, .12, 2.3), DIM, 'rubber', x, 14, s * 7.5]); for (const d of [-2.3, 2.3]) parts.push(line([[x + d, 12.1, s * 6.6], [x + d, 15.4, s * 6.7], [x + d, 16, s * 7.5]], .14, W, 'enamel', 6), line([[x + d, 16, s * 7.5], [x + d, 14.9, s * 7.5]], .03, DIM)); }
+    for (const [x0, x1, y, z] of [[-42, 29, 12.0, 7.1], [-30, 11, 14.85, 6.8], [-46, -42.6, 9.15, 7.2]]) { for (const h of [.4, .75, 1.1]) parts.push([B3(x1 - x0, .05, .05), W, 'enamel', (x0 + x1) / 2, y + h, s * z]); for (let x = x0; x <= x1; x += 1.8) parts.push([B3(.05, 1.1, .05), W, 'enamel', x, y + .55, s * z]); }
+    for (let k = 0; k < 17; k++) { const x = -33 + k * 3.6, u = x / 96 + .5, [px, py, z] = H.point(u, H.at(u, 4.3)); parts.push([CY(.3, .3, .1, 14), DIM, 'glass', px, py, s * z, HALF], [new THREE.TorusGeometry(.33, .05, 5, 16), W, 'enamel', px, py, s * (z + .03)]); }
+    const [ax, ay, az] = H.point(.93, .62); parts.push([B3(.8, 1.3, .3), DIM, 'steel', ax, ay, s * az], [CY(.5, .5, .2, 14), DIM, 'steel', ax, ay + .9, s * az, HALF]);
+    for (const x of [-34, -12, 10, 24]) parts.push([B3(.25, 5.4, .22), 0x12326c, 'enamel', x, 3.6, s * (H.half(x / 96 + .5) + .04)]);
+  }
+  const g = new THREE.Group(), glass = new THREE.MeshStandardMaterial({color: 0x18242d, roughness: .08, emissive: 0xffc06a, emissiveIntensity: 0, side: THREE.DoubleSide}), pane = p => p[2] === 'glass'; g.add(new THREE.Mesh(cast(parts.filter(p => !pane(p))), coat), new THREE.Mesh(cast(parts.filter(pane)), glass));
+  shade(g); g.position.copy(V(...FERRY, WATER)); g.rotation.y = FERRY_YAW; scene.add(g); g.name = 'ferry'; lamps.push(glass); return g;
+}
+const KNOWN = [['blue', -790, 792, 2.2], ['white', -784, 797, 2.1], ['aqua', -787, 783, 2.3], ['red', -745, 850, 1.3], ['trawler', -735, 870, 1.2], ['sloop', -640, 960, 1.3], ['white', -682, 2146, .4], ['blue', -690, 2090, 1.1], ['yellow', -660, 2110, 1.4], ['launch', -660, 1950, 1.2], ['aqua', 166, 3047, .5], ['trawler', 230, 3010, 1.2], ['blue', 300, 3080, 1.4], ['yellow', 330, 3085, 1.1], ['white', 780, 2985, 1.3]];
+// Where cars stand behind the beaches: Lambi, Kampos, Agriolivado.
+const BEACH = [[1008, 4800, 1.4], [1012, 4800, 1.5], [1016, 4801, 1.45], [1021, 4801, 1.4], [42, 3010, 1.6], [46, 3010, 1.55], [51, 3010, 1.6], [57, 3011, 1.5], [-814, 2075, .8], [-810, 2075, .75], [-806, 2076, .8]];
+const FERRY = [-1617, 31], FERRY_YAW = 2.54;
+// Ropes: stern lines to the quay behind, a bow line down to the anchor.
+function moorings(scene) {
+  const parts = [], HIGH = {trawler: [1.5, 1.95], navy: [1.5, 1.95], red: [1.5, 1.95], sloop: [1.1, 1.4], ketch: [1.35, 1.75], cutter: [1.2, 1.6], launch: [1.5, 2.5], superyacht: [2.8, 4.6], gulet: [2.9, 3.4]};
+  for (const b of boats) {
+    const [aft, bow] = HIGH[b.kind] || [.8, .95], c = Math.cos(b.a), s = Math.sin(b.a), at = (u, v, z) => [b.x + u * c - v * s, z + WATER, -(b.y + u * s + v * c)], sag = (p, q, d) => [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - d, (p[2] + q[2]) / 2], q], rope = pts => parts.push([pipe(pts, .016, 4, 6), 0xb9a883, 'cloth']);
+    if (b.quay) for (const v of [-1, 1]) rope(sag(at(.35 - b.l, v * b.w * .55, aft), at(-b.l - 1.75, v * b.w * .95, 1.22), .12)); rope(sag(at(b.l * .93, 0, bow), at(b.l + 2.5 + bow, 0, -.5), .1));
+  }
+  const m = new THREE.Mesh(cast(parts), coat); m.name = 'moorings'; scene.add(m);
+}
+// The ferry, one instanced mesh per kind of boat, and the vehicles parked so far.
+export function build(scene) {
+  BEACH.forEach(([x, y, a], k) => { const z = ground(x, y); if (shore(x, y) > 3 && steep(x, y) < .12 && !blocked(x, y, z, 2)) park('car', x, y, z, a, PAINT[k % PAINT.length]); });
+  buildFerry(scene); buildCars(scene); moorings(scene);
+  for (const kind in FLEET) { const n = boats.filter(b => b.kind === kind).length; if (n) crews[kind] = new Crowd(scene, 'fleet-' + kind, [70, 320, 2600].map((reach, level) => [draw(FLEET[kind][0], level), reach]), n); }
+}

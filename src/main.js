@@ -1,20 +1,27 @@
 // Patmos on foot: game loop, walker, scooter, camera, discoveries.
 import * as THREE from 'three';
 import {world, loadWorld, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
-import {buildSky, buildSea, setHour, light} from './sky.js';
-import {settleHouses, buildHouses, buildMonuments, nightWindows, turnMills, pierTop, lights} from './village.js';
-import {levelQuays, rockBoats} from './port.js';
+import {createView} from './render.js';
+import {setHour, light} from './sky.js';
+import {buildSea} from './sea.js';
+import {settleHouses, buildHouses, nightWindows} from './village.js';
+import {lights} from './parts.js';
+import {buildPlaces, placeTop} from './places/index.js';
+import {stepTop, dressRoads} from './roads.js';
+import {levelQuays} from './port.js';
+import {rockBoats} from './boats.js';
+import {buildLife, live} from './life.js';
+import {refresh} from './build.js';
 import {plantChunk, dressTrees, dressGround, nearTrees, buildFlowers} from './plants.js';
-import {avatar, poseAvatar} from './figure.js';
+import {avatar, poseAvatar, loadFigure, scooter, yieldTo} from './figure.js';
 import {t, own, greek, onLanguage, loadLanguage} from './language.js';
 import * as sound from './sound.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, touch = matchMedia('(pointer: coarse)').matches;
 const EYE = 1.6, SWIM = 1.3, WALK = 2.1, RUN = 6.2, RIDE = 15, SAVE = 'patmos-a-pied';
-const renderer = new THREE.WebGLRenderer({canvas: $('#view'), antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.4 : 1.75)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .98;
+const picture = createView($('#view'), touch), {renderer} = picture;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .15, 90000), town = new THREE.Group(); scene.add(town);
-const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
+const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
 
 let places, saved = {}; try { saved = JSON.parse(localStorage.getItem(SAVE)) || {}; } catch { /* a blocked storage starts a new walk */ }
 const me = {x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, air: false, yaw: 0, pitch: -.12, face: 0, dist: 4.2, phase: 0, stroke: 0, run: 0, swim: 0, scooter: false, speed: 0, hour: 9, seen: new Set(), rung: new Set(), playing: false};
@@ -22,7 +29,7 @@ const keys = new Set(), stick = {x: 0, y: 0};
 
 // Surface under a body whose feet are at z: ground, pier deck, or the sea bed held at swimming depth.
 export function floor(x, y) {
-  const d = -shore(x, y), g = ground(x, y), p = pierTop(x, y); if (p !== null) return Math.max(p, g);
+  const d = -shore(x, y), g = ground(x, y), p = placeTop(x, y) ?? stepTop(x, y); if (p !== null) return Math.max(p, g);
   return d > 0 ? WATER - Math.min(SWIM, .1 + d * .16) : Math.max(g, WATER - .05);
 }
 const inside = (x, y) => x > world.bounds[0] + 60 && x < world.bounds[1] - 60 && y > world.bounds[2] + 60 && y < world.bounds[3] - 60;
@@ -64,13 +71,6 @@ function move(dt) {
   if (me.air) { me.vz -= 15 * dt; me.z += me.vz * dt; if (me.z <= z) { me.z = z; me.vz = 0; me.air = false; } } else if (me.z - z > .9) { me.air = true; me.vz = 0; } else me.z += (z - me.z) * Math.min(1, 16 * dt);
   return pace;
 }
-const scooter = (() => {
-  const g = new THREE.Group(), L = c => new THREE.MeshLambertMaterial({color: c}), body = L(0x7fb3b8), black = L(0x23262a), seat = L(0x6b4630), chrome = L(0xc9ced2), add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
-  const wheel = new THREE.TorusGeometry(.19, .065, 10, 22).rotateY(Math.PI / 2), ball = new THREE.SphereGeometry(1, 20, 14), b = new THREE.BoxGeometry(1, 1, 1); g.wheels = [add(wheel, black, 0, .25, -.66), add(wheel, black, 0, .25, .56)];
-  add(ball, body, 0, .46, .5, .24, .26, .42); add(b, body, 0, .27, -.06, .34, .06, .6); add(b, body, 0, .6, -.45, .4, .66, .05, -.22); add(ball, body, 0, .42, -.68, .1, .13, .24); add(b, seat, 0, .76, .38, .27, .1, .66);
-  add(b, chrome, 0, .97, -.5, .62, .035, .035); add(ball, chrome, 0, .97, -.55, .11, .11, .09); add(ball, L(0xffe9b0), 0, .97, -.62, .075, .075, .04); for (const s of [-1, 1]) { add(b, black, s * .33, .97, -.49, .13, .05, .05); add(new THREE.CylinderGeometry(.012, .012, .24), chrome, s * .27, 1.08, -.5); add(ball, chrome, s * .27, 1.21, -.5, .06, .045, .02); }
-  g.visible = false; g.lamp = new THREE.SpotLight(0xffe2b0, 0, 45, .62, 1, 1.2); g.lamp.position.set(0, 1, -.6); g.lamp.target.position.set(0, -.6, -10); g.add(g.lamp, g.lamp.target); return g;
-})();
 
 const cam = {x: 0, y: 0, z: 0, d: 4};
 function aim(dt) {
@@ -149,8 +149,8 @@ $('#pads').addEventListener('click', ev => { const a = ev.target.dataset?.act; i
 // The four wall lanterns nearest the walker light the lane at night.
 const lamps = Array.from({length: 4}, () => new THREE.PointLight(0xffb566, 0, 14, 1.6));
 function lightLamps() { const near = light.night > .05 ? lights.map(p => [Math.hypot(p[0] - me.x, p[1] - me.y), p]).filter(q => q[0] < 45).sort((a, b) => a[0] - b[0]) : []; lamps.forEach((l, i) => { l.intensity = near[i] ? 14 * light.night * ramp(45, 32, near[i][0]) : 0; if (near[i]) l.position.copy(V(...near[i][1])); }); }
-let last = 0, tick = 0;
-function stream() { for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); plantChunk(c, c.parts).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = null; }); dressTrees(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); }
+let last = 0, tick = 0; const facing = new THREE.Vector3();
+function stream() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); plantChunk(c, c.parts).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = null; }); dressRoads(town, chunks, me.x, me.y); dressTrees(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); }
 export function frame(dt) {
   clock.value += dt; let pace = 0; const open = $('#map').hidden;
   if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }
@@ -159,25 +159,25 @@ export function frame(dt) {
   if (me.scooter) { scooter.position.copy(A.position); const f = [-Math.sin(me.face), Math.cos(me.face)], tilt = Math.atan2(floor(me.x + f[0] * .7, me.y + f[1] * .7) - floor(me.x - f[0] * .7, me.y - f[1] * .7), 1.4); for (const o of [scooter, A]) { o.rotation.order = 'YXZ'; o.rotation.set(tilt, me.face, -(me.lean || 0)); } A.translateZ(.33); A.translateY(.27); scooter.wheels.forEach(w => { w.rotation.x -= me.speed * dt / .25; }); scooter.lamp.intensity = 60 * light.night; }
   if (game.view) { const {at, to, fov} = game.view; camera.position.copy(V(...at)); camera.lookAt(V(...to)); camera.fov = fov; camera.updateProjectionMatrix(); eye.value.copy(camera.position); }
   else if (me.playing) aim(dt); else { const a = clock.value * .025 + 2.2; camera.position.copy(V(-1330 + 520 * Math.cos(a), -1560 + 520 * Math.sin(a), 330)); camera.lookAt(V(-1330, -1600, 185)); eye.value.copy(camera.position); }
-  setHour(scene, me.hour, A.position); nightWindows(); turnMills(dt); rockBoats(clock.value, camera.position.x, -camera.position.z);
+  setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
   if (++tick % 12 === 0) { stream(); lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: me.scooter ? .07 : 0, rev: 48 + 9 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
-  if (me.playing) compass(); renderer.render(scene, camera);
+  if (me.playing) compass(); picture.draw(scene, camera);
 }
-function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (!game.paused) frame(dt); }
+function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (game.paused) return; frame(dt); if (dt < .05) picture.pace(dt); }
 
 // Words of the start button, kept as a key for the next change of language.
 const label = key => { $('#play').dataset.t = key; $('#play').textContent = t(key); };
 onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) drawMap(); });
 async function boot() {
-  await loadLanguage(); const [, p] = await Promise.all([loadWorld(), fetch('data/places.json').then(r => r.json())]); places = p; levelQuays();
-  buildSky(scene); buildTerrain(scene); buildHorizon(scene); buildSea(scene); settleHouses(); buildMonuments(scene); for (const c of chunks.values()) { town.add(buildHouses(c)); if (c.flowers.length) town.add(buildFlowers(c.flowers)); } scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
+  await loadLanguage(); const [, p] = await Promise.all([Promise.all([loadWorld(), loadFigure().catch(e => console.error(e))]), fetch('data/places.json').then(r => r.json())]); places = p; levelQuays();
+  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); buildPlaces(scene); for (const c of chunks.values()) { town.add(buildHouses(c)); if (c.flowers.length) town.add(buildFlowers(c.flowers)); } buildLife(scene, floor); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
   const old = Number.isFinite(saved.x); land(...(old ? [saved.x, saved.y, saved.yaw] : places.start)); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); }
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
 }
 function play() { sound.startSound(); me.playing = true; $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); setTimeout(() => { $('#keys').style.opacity = 0; }, 16000); if (!me.seen.size) say(t('title'), t('arrive')); }
 $('#play').addEventListener('click', play);
 $('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; me.scooter = false; land(...places.start); store(); play(); });
-export const game = {me, keys, stick, camera, scene, renderer, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, ground, discover, goal, openMap, paused: false,
+export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, ground, discover, goal, openMap, paused: false,
   // A fixed camera {at, to, fov} in place of the walker's, to frame a view.
   view: null}; window.game = game;
 boot().catch(e => { console.error(e); label('failed'); });

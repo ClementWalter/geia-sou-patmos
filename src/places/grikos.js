@@ -1,0 +1,175 @@
+// Grikos and the shore of Petra: the white hotel with blue windows, the two tavernas on the sand, quays, stone garden wall, tamarisks.
+import * as THREE from 'three';
+import {world, ground, addSolid, blocked, onRoad, inPoly, hash} from '../world.js';
+import {Kit, pave, wall, sash, door, railing, balcony, house, roofTop, rect, box, tube, slabOf, LIME, IRON} from '../build.js';
+import {Kit as Shore, walk, snap, seaward, within, table, parasol, lounger, rocks, shingle, rect as spread} from '../beach.js';
+import {lights} from '../parts.js';
+import {buildTufts} from '../plants.js';
+import {moor, berth} from '../boats.js';
+
+const BLUE = 0x1f6fc4, LILAC = 0x7f86c8, WOOD = 0x4a2f1e, PINK = 0xd2476a, NAVY = 0x2450a8, VIOLET = 0x6d4a9c, STONE = 0xf0dcb8, near = {fine: true};
+// Footprints of the map modelled here, each known by its first corner.
+const FIRST = new Set(['-28.7_-2144.2', '-37.4_-2144.9', '-23.7_-2139.4', '-1.3_-2149.2', '29.6_-2162.3', '11.6_-2168.6', '-67.6_-2176.4', '-88.3_-2160', '-69.5_-2154.7', '-171.6_-2165.6']);
+export const claims = b => FIRST.has(b.p[0] + '_' + b.p[1]);
+
+// Outlines, counter-clockwise, the front that looks to the sea first.
+export const PLANS = {
+  taverna: [[-83, -2181], [-72, -2178], [-76, -2164], [-70, -2156], [-84.5, -2159.5]],
+  hotel: [[-67.6, -2176.4], [-58, -2173.4], [-61.5, -2162], [-72, -2165]],
+  wing: [[-60, -2168.4], [-44.2, -2164.8], [-48, -2150], [-63.5, -2154]],
+  corner: [[-35, -2171.8], [-25.2, -2172.8], [-28.8, -2144.4], [-38.6, -2145.4]],
+  aktis: [[-146, -2204], [-91.5, -2170], [-104, -2154], [-96, -2147], [-98, -2133], [-120, -2143], [-145, -2160], [-171.6, -2165.6]],
+};
+export const QUAYS = [[[-43, -2178.5], [-40, -2186], [-35, -2191], [-27, -2192.5], [-21, -2192], [-21, -2178]], [[-15, -2181], [-11, -2197.5], [19, -2198.5], [22, -2182]]];
+const DECK = 1.12;
+// Beach line from the first houses to the end of the tamarisks, west of the jetty.
+const STRAND = [[-92, -2192], [-110, -2199], [-130, -2210], [-150, -2222], [-170, -2240], [-190, -2262], [-205, -2288], [-216, -2315]];
+const terrace = spread(-83, -2181, .265, 0, 11.4, 0, 4.2), pergolaAt = spread(-35.6, -2172.2, -.1, 0, 10.6, 0, 3.4);
+export const clear = [...Object.values(PLANS), ...QUAYS, terrace, pergolaAt, [[-92, -2197], [-40, -2186], [-40, -2170], [-90, -2178]]];
+const floors = [];
+// Height of a quay or terrace over a point, or null.
+export const top = (x, y) => floors.reduce((m, f) => inPoly(x, y, f.pts) ? Math.max(m ?? -99, f.z) : m, null);
+
+const heading = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]), length = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+// Row of n openings along a front, `more` over the shared sizes.
+const row = (L, n, h, more, from = 0) => Array.from({length: n}, (_, i) => ({u: from + (i + .5) * (L - from) / n, h, w: 1.25, H: 2.2, french: true, ...more}));
+/* White block with a flat roof on an outline; `fronts` lists, side by side, its openings {u, h, w, H}:
+   french for a glazed door, balcony for its width, shutters for the colour of folded leaves. */
+function block(k, P, base, H, fronts, {paint = BLUE, seed = 1, cap = LIME} = {}) {
+  const low = Math.min(...P.map(p => ground(...p))) - base - .7;
+  P.forEach((p, i) => { const q = P[(i + 1) % P.length], L = length(p, q), holes = fronts[i] || []; k.at(...p, base, heading(p, q), () => {
+    wall(k, L, low, H + .5, holes); k.add('plaster', box(L + .14, .1, .42), cap, L / 2, H + .53, -.13);
+    for (const o of holes) {
+      if (!o.french) { sash(k, o, {paint, stone: null, shutters: o.shutters || 0}); k.add('plaster', box(o.w + .24, .07, .3), LIME, o.u, o.h - .03, .03); continue; }
+      // Glazed door in its painted frame, the leaves folded on the wall.
+      door(k, o, {paint, stone: null, glazed: true}); k.add('wood_paint', box(o.w + .26, .13, .07), paint, o.u, o.h + o.H + .06, .03); for (const s of [-1, 1]) { k.add('wood_paint', box(.13, o.H, .07), paint, o.u + s * (o.w / 2 + .06), o.h + o.H / 2, .03); if (o.leaves) k.add('wood_paint', box(.5, o.H - .1, .05), paint, o.u + s * (o.w / 2 + .4), o.h + o.H / 2, .05); }
+      if (o.balcony) { k.add('plaster', box(o.balcony, .14, 1.05), LIME, o.u, o.h - .09, .52); railing(k, o.u - o.balcony / 2, o.u + o.balcony / 2, o.h, 1, {tint: IRON}); for (const s of [-1, 1]) k.sub(o.u + s * o.balcony / 2, o.h, 0, -Math.PI / 2, r => railing(r, 0, 1, 0, 0, {tint: IRON})); }
+    }
+  }); });
+  k.at(0, 0, base, 0, () => k.add('concrete', slabOf(P, .2).rotateX(-Math.PI / 2), 0xe6e2d8, 0, H - .15)); addSolid(P, base + H + .5);
+  const L = length(P[0], P[1]); k.at(...P[0], base, heading(P[0], P[1]), () => roofTop(k, L, 8, H + .05, seed));
+}
+// Level floor with its skirt, standing on the sand.
+function stage(k, P, z, name, tint) { k.at(0, 0, z, 0, () => k.add(name, slabOf(P, 2.4).rotateX(-Math.PI / 2), tint, 0, -2.4)); floors.push({pts: P, z}); }
+
+function hotel(k) {
+  const z = ground(-60, -2174) + .35;
+  // Sea fronts: French windows on two floors, black balconies above.
+  const rooms = (L, n) => [...row(L, n, .02, {}), ...row(L, n, 3.35, {balcony: 2.3})], side = (L, n) => [...row(L, n, 1.1, {french: false, w: .85, H: 1.2}), ...row(L, n, 4.3, {french: false, w: .85, H: 1.2})];
+  block(k, PLANS.hotel, z, 6.5, [rooms(10, 3), side(11, 2), [], side(12, 2)], {seed: 3}); block(k, PLANS.wing, z, 6.1, [rooms(16.2, 4), side(15, 3), side(15, 4), side(14, 3)], {seed: 5});
+  // Light white frame before the ground floor.
+  for (const [P, n] of [[PLANS.hotel, 3], [PLANS.wing, 5]]) { const L = length(P[0], P[1]); k.at(...P[0], z, heading(P[0], P[1]), () => { for (let i = 0; i <= n; i++) k.add('paint', box(.09, 2.75, .09), 0xf4f4f0, .1 + i * (L - .2) / n, 1.37, 2.1); k.add('paint', box(L, .1, .08), 0xf4f4f0, L / 2, 2.78, 2.1); for (let u = .1; u < L; u += .8) k.add('paint', box(.05, .07, 2.1), 0xf4f4f0, u, 2.86, 1.05, near); k.add('paving', box(L, .3, 2.6), 0xffffff, L / 2, -.14, 1.3); }); }
+  // Garden wall of ochre stone with its gate and pale coping.
+  const line = [[-70.5, -2180.4], [-62, -2178.6], [-54, -2176.2], [-47, -2173.4], [-44.2, -2171.6]];
+  line.slice(1).forEach((q, i) => { const p = line[i], L = length(p, q), low = Math.min(ground(...p), ground(...q)); k.at(...p, low, heading(p, q), () => { k.add('sandstone', box(L + .1, 2, .36), STONE, L / 2, .15, 0); k.add('plaster', box(L + .16, .08, .46), 0xe9dcc2, L / 2, 1.19, 0); k.solid(0, L, -.2, .2, -1, 1.2); if (i === 3) return; railing(k, .1, L - .1, 1.22, 0, {H: .55, tint: IRON, step: .16}); }); });
+}
+function tavern(k, s) {
+  const z = ground(-78, -2180) + .3, [p, q] = PLANS.taverna, L = length(p, q), a = heading(p, q);
+  const folded = {w: 1.05, H: 1.25, h: 1, french: false, shutters: LILAC};
+  block(k, PLANS.taverna, z, 3.5, [[{...folded, u: 1.6}, {u: 4.3, h: .02, w: 1.3, H: 2.25, french: true}, {...folded, u: 7}, {u: 9.6, h: .02, w: 1.3, H: 2.25, french: true}], [{...folded, u: 4, w: .9}, {...folded, u: 9, w: .9}]], {paint: 0x3f68b8, seed: 7});
+  stage(k, terrace, z, 'paving', 0xfff4e4);
+  // White veranda: square posts, a flat roof and the blind rolled under its edge.
+  k.at(...p, z, a, () => {
+    for (let i = 0; i <= 4; i++) { const u = .2 + i * (L - .4) / 4; k.add('plaster', box(.3, 2.9, .3), LIME, u, 1.4, 3.9); k.solid(u - .16, u + .16, 3.7, 4.1, -1, 2.9); }
+    k.add('plaster', box(L + .5, .32, 4.5), LIME, L / 2, 3.02, 2.1); k.add('cloth', box(L + .1, .03, 1.5), 0xf3f0e6, L / 2, 2.66, 4.95, {rx: .34}); k.add('cloth', box(L + .1, .26, .02), 0xf3f0e6, L / 2, 2.28, 5.66); for (const u of [.2, L / 2, L - .2]) k.bar('paint', [u, 2.1, 4.1], [u, 2.42, 5.6], .02, 0xd8d8d4, near);
+    k.add('gloss', box(1.1, .75, .5), 0xe9b628, 6.2, 1.3, 5.6, near); k.add('paint', tube(.04, .04, 1.3), 0x6b6a66, 6.2, .3, 5.6, near);
+    for (const u of [2, 6, 10]) lights.push(k.spot(u, 2.5, 2));
+  });
+  const seats = [PINK, NAVY, VIOLET, PINK, NAVY], lay = (u, v, i) => { const [[x, y]] = spread(p[0], p[1], a, u, u, v, v), up = top(x, y), h = up ?? ground(x, y); if (h < .3 || up === null && blocked(x, y, h, .7)) return; s.put(table(seats[i % 5], seats[i % 5], 0xf4f3ee, i, i % 3 === 0), x, y, h, a + .3 * (hash(i, 3) - .5)); addSolid(spread(x, y, a, -.5, .5, -.45, .45), h + .75, h - .5); };
+  for (let i = 0; i < 4; i++) lay(1.7 + i * 2.7, 2.2, i);
+  // Awning on the sand, its tables down to the water.
+  awning(k, spread(...p, a, 1.2, 1.2, 6.2, 6.2)[0], a, 9.6, 4.6, 0xf1e9d8, z); for (let j = 0; j < 8; j++) lay(2.4 + 2.4 * (j % 4), 7.3 + 2.3 * (j >> 2), 40 + j);
+  // More tables on both sides, by twos under square straw roofs.
+  let i = 10; for (let v = 6.9; v < 12; v += 3.2) for (let u = -5; u < 17; u += 3.1) { const [[x, y]] = spread(p[0], p[1], a, u, u, v, v); if (u > -.6 && u < 12 && v < 12.4 || ground(x, y) < .32 || Math.hypot(x + 80, y + 2196) < 4.5) continue; lay(u, v, i); if (i % 2) { const [[X, Y]] = spread(p[0], p[1], a, u + 1.55, u + 1.55, v, v); straw(s, X, Y, a, i); } i++; }
+}
+/* Canvas on slim white posts, `L` wide, `D` deep towards the sea from the corner `o`, its back edge 2.75 m above `z`;
+   cloth sags between the rafters, a scalloped hem hangs in front. */
+function awning(k, o, a, L, D, tint, z) {
+  const bays = Math.round(L / 2.4), w = L / bays, deep = z - Math.min(...spread(...o, a, 0, L, 0, D).map(c => ground(...c))) + .6;
+  k.at(...o, z, a, () => {
+    for (let i = 0; i <= bays; i++) { const u = i * w; for (const [v, H] of [[0, 2.75], [D, 2.35]]) { k.add('paint', box(.08, H + deep, .08), 0xf4f4f0, u, (H - deep) / 2, v); k.solid(u - .06, u + .06, v - .06, v + .06, -deep, H); } k.bar('paint', [u, 2.75, 0], [u, 2.35, D], .03, 0xf4f4f0); }
+    for (const [v, h] of [[0, 2.75], [D, 2.35]]) k.bar('paint', [0, h, v], [L, h, v], .03, 0xf4f4f0);
+    const n = 6, g = new THREE.PlaneGeometry(L, D, bays * n, 8).rotateX(-Math.PI / 2).translate(L / 2, 0, D / 2), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) { const u = P.getX(i) / w, v = P.getZ(i) / D; P.setY(i, 2.8 - .4 * v - .13 * Math.sin(Math.PI * (u - Math.floor(u))) * Math.sin(Math.PI * v)); }
+    g.computeVertexNormals(); k.add('cloth', g, tint, 0, 0, 0);
+    for (let u = .15; u < L; u += .3) k.add('cloth', box(.28, .24 + .05 * hash(Math.round(u * 10), 8), .015), tint, u, 2.24, D + .03, near);
+  });
+}
+// Square roof of straw on a post.
+function straw(s, x, y, a, seed) {
+  const h = ground(x, y), r = 1.55, parts = [['wood', tube(.05, .06, 2.7, 7).translate(0, 1.3, 0), 0x9d7b56]];
+  for (let q = 0; q < 4; q++) for (let j = 0; j < 3; j++) for (let n = 0; n < 7; n++) { const w = r * (1 - j * .3), t = hash(seed * 31 + n, q, j), g = box(2 * w / 7 + .05, .05, .72); g.rotateX(.5).rotateZ(.05 * (t - .5)).translate((n - 3) * 2 * w / 7, 2.12 + j * .21 + .04 * t, w - .22 + .07 * t).rotateY(q * Math.PI / 2); parts.push(['straw', g, new THREE.Color(0xcdbfb4).multiplyScalar(.7 + .5 * t)]); }
+  s.put(parts, x, y, h, a); addSolid(rect(x, y, .14, .14, a), h + 2.1);
+}
+// White house at the corner of the quay: a blue balcony, and a timber pergola with a vine over its tables.
+function corner(k, s) {
+  const P = PLANS.corner, z = ground(-30, -2172) + .3, a = heading(P[0], P[1]), L = length(P[0], P[1]);
+  const upper = (l, n) => [...row(l, n, .02, {h: 1, french: false, H: 1.3, w: 1}), ...row(l, n, 3.35, {leaves: true})];
+  block(k, P, z, 6.4, [[...row(L, 3, .02, {}), ...row(L, 3, 3.35, {leaves: true})], upper(27.5, 6), [], upper(26.5, 6)], {seed: 9, paint: 0x3b78b4});
+  k.at(...P[0], z, a, () => { k.add('plaster', box(L + .2, .16, 1.7), LIME, L / 2, 3.24, .85); railing(k, -.1, L + .1, 3.32, 1.62, {tint: 0xe9ecee}); for (const u of [-.1, L + .1]) k.sub(u, 3.32, 0, -Math.PI / 2, r => railing(r, 0, 1.6, 0, 0, {tint: 0xe9ecee}));
+    for (let i = 0; i < 5; i++) { const u = -.4 + i * (L + .8) / 4; k.add('wood', box(.16, 2.7, .16), WOOD, u, 1.3, 3.2); k.solid(u - .1, u + .1, 3.1, 3.3, -1, 2.6); lights.length < 4000 && i % 2 && lights.push(k.spot(u, 2.3, 2)); }
+    k.add('wood', box(L + 1.4, .2, .12), WOOD, L / 2, 2.72, 3.2); for (let u = -.5; u < L + .7; u += .42) k.add('wood', box(.07, .13, 3.6), WOOD, u, 2.86, 1.75); k.add('dry_grass', box(L + 1.2, .05, 3.5), 0x9a7a55, L / 2, 2.96, 1.75); });
+  stage(k, pergolaAt, z, 'paving', 0xf4e8d6);
+  for (let i = 0; i < 4; i++) { const [[x, y]] = spread(...P[0], a, 1.3 + i * 2.5, 1.3 + i * 2.5, 1.9, 1.9); s.put(table(NAVY, NAVY, 0xf4f3ee, 60 + i), x, y, z, a); addSolid(spread(x, y, a, -.45, .45, -.45, .45), z + .75, z - .5); }
+}
+// The long hotel of the west: white, one storey, a tiled veranda on the beach.
+function aktis(k) {
+  const P = PLANS.aktis, z = Math.max(1.5, ground(-120, -2184)) + .3, L = length(P[0], P[1]), a = heading(P[0], P[1]);
+  block(k, P, z, 4.1, [row(L, 12, .02, {w: 2.4, H: 2.4}), row(20, 4, .02, {w: 1.6, H: 2.3}), [], [], row(25, 4, 1, {french: false}), row(30, 5, 1, {french: false}), [], row(46, 9, 1, {french: false, H: 1.3})], {paint: 0x5b5148, seed: 11});
+  k.at(...P[0], z, a, () => { const l = Math.hypot(5.4, 1.1); k.add('roof_tile', box(L + .4, .12, l), 0xffffff, L / 2, 3.15, 2.6, {rx: Math.atan2(1.1, 5.4)}); for (let i = 0; i <= 14; i++) { const u = .3 + i * (L - .6) / 14; k.add('plaster', box(.36, 2.7, .36), LIME, u, 1.3, 4.9); k.solid(u - .2, u + .2, 4.7, 5.1, -1, 2.7); } k.add('wood', box(L + .2, .2, .16), WOOD, L / 2, 2.7, 4.9); });
+  stage(k, spread(...P[0], a, -.2, L + .2, 0, 5.3), z, 'paving', 0xfff2e0);
+}
+// Houses east of the corner, each on its plan.
+function neighbours(k) {
+  const by = new Map(world.houses.map(b => [b.p[0] + '_' + b.p[1], b]));
+  for (const [id, style] of Object.entries({'-23.7_-2139.4': {levels: 2, balconies: 2}, '-1.3_-2149.2': {levels: 2, balconies: 2}, '29.6_-2162.3': {levels: 1}, '11.6_-2168.6': {levels: 2, balconies: 1}})) { const b = by.get(id); if (b) house(k, b.pts, {stone: null, paint: BLUE, shutters: BLUE, front: -Math.PI / 2, seed: Math.round(b.x * b.x), cornice: false, ...style}); }
+}
+// Canvas of the corner taverna on the round quay, its tables at the edge of the water.
+function quayside(k, s) {
+  const o = [-38.6, -2181.2]; awning(k, o, 0, 14.4, 4.4, 0x3f6fae, DECK);
+  for (let i = 0; i < 10; i++) { const x = o[0] + 1.6 + 2.8 * (i % 5), y = o[1] - 1.2 - 2.1 * Math.floor(i / 5); s.put(table(NAVY, i % 3 ? NAVY : 0xf4f3ee, 0xf4f3ee, 80 + i), x, y, DECK, .2 * (hash(i, 9) - .5)); addSolid(rect(x, y, 1, .9, 0), DECK + .75, DECK - .5); }
+}
+// Green behind the front: [x, y, radius, kind].
+const BEHIND = [[-91, -2150, 3.4, 'eucalyptus'], [-66, -2151, 3.2, 'eucalyptus'], [-56, -2144, 3.6, 'eucalyptus'], [-43, -2141, 3.4, 'eucalyptus'], [-42, -2158, 2.6, 'tamarisk'], [-20, -2163, 3.2, 'tamarisk'], [-15, -2168, 3, 'carob'], [-12, -2158, 3.4, 'eucalyptus'], [2, -2176, 2.8, 'tamarisk'], [23, -2176, 2.8, 'tamarisk'], [38, -2150, 3.4, 'eucalyptus'], [-108, -2128, 3.6, 'eucalyptus'], [-128, -2132, 3.2, 'tamarisk']];
+function quays(k) {
+  QUAYS.forEach((P, n) => {
+    const C = THREE.ShapeUtils.area(P.map(p => new THREE.Vector2(...p))) < 0 ? [...P].reverse() : P; stage(k, C, DECK, 'concrete', 0xf2e8d8);
+    // Pale kerb and iron bollards along the water.
+    C.forEach((p, i) => { const q = C[(i + 1) % C.length], L = length(p, q); if ((p[1] + q[1]) / 2 > -2182.5) return; k.at(...p, DECK, heading(p, q), () => { k.add('ashlar', box(L, .34, .5), 0xffffff, L / 2, -.13, -.22); for (let u = 2; u < L; u += 5) { k.add('metal', tube(.1, .13, .38), 0x2c2e30, u, .2, -.45); k.add('metal', tube(.17, .15, .08), 0x2c2e30, u, .42, -.45, near); } }); });
+    if (n) for (let x = -9; x < 20; x += 5.4) { buildTufts([[x, -2189.5, DECK + .35, 1.2, 'oleander']]); k.at(x, -2189.5, DECK, 0, () => k.add('plaster', box(1.3, .35, 1.3), LIME, 0, .1, 0)); }
+  });
+  // Street lamps with globes.
+  for (const [x, y] of [[-41, -2181], [-23, -2189], [-13, -2184], [4, -2196], [19, -2187]]) { const z = top(x, y) ?? ground(x, y); k.at(x, y, z, 0, () => { k.add('paint', tube(.05, .08, 3.6, 8), 0x2b3a36, 0, 1.8, 0); k.add('gloss', new THREE.SphereGeometry(.2, 14, 10), 0xf6f2e6, 0, 3.75, 0); }); lights.push([x, y, z + 3.7]); addSolid(rect(x, y, .2, .2, 0), z + 3.6); }
+  // Date palm before the hotel.
+  world.planted.push([-41.5, -2173.4, 2.3, 60, 80, 40, 'palm']);
+  // Pole and wires at the end of the road.
+  const z = ground(-43.4, -2170.5); k.at(-43.4, -2170.5, z, 0, () => { k.add('wood', tube(.11, .16, 8.4, 8), 0x6e5a48, 0, 4.1, 0); k.add('wood', box(1.5, .1, .1), 0x6e5a48, 0, 7.8, 0); k.bar('paint', [.6, 7.9, 0], [32, 7.2, -14], .013, 0x1c1c1c, near); k.bar('paint', [-.6, 7.9, 0], [-24, 7, -6], .013, 0x1c1c1c, near); }); addSolid(rect(-43.4, -2170.5, .3, .3, 0), z + 8);
+}
+// Sun beds under straw, tamarisks behind them, stones by the points.
+function strand(s) {
+  walk(STRAND.slice(2), 5.4, 7).forEach(([x, y], k) => { const z = ground(x, y); if (z < .4 || onRoad(x, y, 1.2) || blocked(x, y, z, 1)) return; const a = seaward(x, y) + Math.PI / 2; s.put(parasol(k), x, y, z, a); addSolid(rect(x, y, .14, .14, a), z + 2.1); for (const q of [-1, 1]) { const [[X, Y]] = spread(x, y, a, q * .85, q * .85, .3, .3); s.put(lounger(0xf2f0ea, q > 0 ? 0xdcd3bf : 0x4f7fae), X, Y, ground(X, Y), a); } });
+  walk(STRAND.slice(3), 4.2, 13).forEach(([x, y], k) => { if (!onRoad(x, y, .4)) world.planted.push([x + hash(k, 5) - .5, y + hash(k, 6) - .5, 2.1 + .9 * hash(k, 7), 62, 80, 40, 'tamarisk']); });
+}
+// Shore of Petra: loose stones, sun beds near the kiosks.
+function petra(s) {
+  rocks(s, [[-18, -2928], [-9, -2920], [0, -2917]], 1.3, .8, 4); rocks(s, [[-29, -2949], [-24, -2938]], 3.2, .45, 6);
+  const line = [[-88, -3064], [-104, -3082], [-122, -3098]]; for (const d of [7, 11]) walk(line, 5, d).forEach(([x, y], k) => { const z = ground(x, y), a = seaward(x, y) + Math.PI / 2; if (z < .4 || blocked(x, y, z, 1)) return; s.put(parasol(k + 9), x, y, z, a); addSolid(rect(x, y, .14, .14, a), z + 2.1); for (const q of [-1, 1]) { const [[X, Y]] = spread(x, y, a, q * .85, q * .85, .3, .3); s.put(lounger(0xb98a5a, 0xf0ead8), X, Y, ground(X, Y), a); } });
+}
+
+// Lagoon behind the beach, dry in summer: pale mud, whiter with salt towards the middle.
+const LAGOON = [-140, -2975], pool = (rx, ry, seed) => Array.from({length: 40}, (_, i) => { const a = i * Math.PI / 20, r = 1 + .1 * Math.sin(3 * a + seed) + .06 * Math.sin(7 * a + 2 * seed); return [LAGOON[0] + rx * r * Math.cos(a), LAGOON[1] + ry * r * Math.sin(a)]; });
+function lagoon(k) { [[44, 52, 1, 0xe2d6c6, .05], [31, 38, 2, 0xf2ebe0, .08], [15, 20, 4, 0xffffff, .11]].forEach(([rx, ry, seed, tint, lift]) => pave(k, pool(rx, ry, seed), 'sand', {step: world.step, lift, tint})); }
+
+// The blue fishing boat before the tavernas, others along the quays.
+function fleet() {
+  moor('blue', -66.5, -2202.5, .15);
+  berth([[-40, -2186], [-35, -2191], [-27, -2192.5]], ['white', 'blue', 'aqua'], {seed: 21}); berth([[-11, -2197.5], [19, -2198.5]], ['trawler', 'white', 'navy', 'blue', 'yellow'], {seed: 22, gap: 1.6});
+}
+// Pebbles of the beach of Petra: honey, gold and buff, some rust, few grey.
+const PEBBLES = [0xe9cf9c, 0xdcb878, 0xe8d3a8, 0xc99a5c, 0xf0dfba, 0xb0713f, 0xb5a78f], PETRA = [[-22, -2932], [-32, -2950], [-60, -2995], [-88, -3064], [-122, -3098], [-180, -3150], [-235, -3220], [-258, -3300], [-262, -3370]];
+
+export function build(scene) {
+  world.planted ||= []; const k = new Kit(), front = new Shore('grikos'), sand = new Shore('petra');
+  quays(k); quayside(k, front); for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind]); hotel(k); tavern(k, front); corner(k, front); aktis(k); neighbours(k); strand(front); lagoon(k); k.build(scene, 'grikos'); petra(sand); fleet(); scene.add(shingle('petra-pebbles', PETRA, 9, PEBBLES, {each: 700, size: [.02, .07], seed: 5}));
+  scene.add(within(front.group(), -110, -2210, 420), within(sand.group(), -60, -2990, 380));
+}

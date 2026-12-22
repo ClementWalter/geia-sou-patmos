@@ -1,111 +1,119 @@
-// Sea, sky, sun, moon and stars, driven by the hour.
+// Sky, sun, moon and stars, driven by the hour: light scattered by the air, the light it sends to every surface, and the sun's shadows.
 import * as THREE from 'three';
-import {world, NOISE, WATER, daylight, clock, ramp, lin} from './world.js';
+import {world, NOISE, daylight, clock, ramp} from './world.js';
 
-const uSun = {value: new THREE.Vector3(0, 1, 0)}, uSunColor = {value: new THREE.Color()}, uZenith = {value: new THREE.Color()}, uHorizon = {value: new THREE.Color()}, uNight = {value: 0}, uDusk = {value: 0};
-export const sun = new THREE.DirectionalLight(0xffffff, 3), hemi = new THREE.HemisphereLight(0xcfe4f5, 0x9a8765, 1.2);
 export const light = {night: 0, sunset: 0};
+// Direction and colour of the sun, sky luminance by direction, colour bounced by the ground.
+export const uSun = {value: new THREE.Vector3(0, 1, 0)}, uSunLight = {value: new THREE.Color()}, uLut = {value: null}, uNight = {value: 0}, uBounce = {value: new THREE.Color()};
+// Way to the light that casts shadows, sun or moon; height under which the hills keep it off, and the ground it covers.
+export const uDir = {value: new THREE.Vector3(0, 1, 0)}, uHills = {value: null}, uGround = {value: new THREE.Vector4(0, 0, 1, 1)};
+const uTo = {value: new THREE.Vector3(0, 1, 0)}, uPower = {value: 1}, uGlow = {value: 0};
+// Irradiance of the sun above the air, in the units of the lights.
+const SOLAR = [6.9, 6.6, 6.6];
+// Scattering per metre at sea level: air, haze; absorption of ozone; their heights.
+const AIR = [5.802e-6, 13.558e-6, 33.1e-6], HAZE = 6e-6, OZONE = [.65e-6, 1.881e-6, .085e-6], RADIUS = 6.36e6, TOP = 6.46e6;
 
-export function buildSky(scene) {
-  scene.fog = new THREE.Fog(0xc9d9e4, 900, 42000);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(60000, 48, 24), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, fog: false, uniforms: {uSun, uSunColor, uZenith, uHorizon, uNight, uDusk, uTime: clock},
-    vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 vD; uniform vec3 uSun, uSunColor, uZenith, uHorizon; uniform float uNight, uDusk, uTime;` + NOISE + `
+// Sky luminance from a direction: azimuth across, square root of the elevation up.
+export const SKY = `
+uniform sampler2D uLut;
+vec3 skyAt(vec3 d) { return texture2D(uLut, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(asin(clamp(d.y, 0.0, 1.0)) * 0.63661977) * 0.9921875 + 0.00390625)).rgb; }
+`;
+const FULL = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.5, 1.0); }';
+export const triangle = new THREE.BufferGeometry(); triangle.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); triangle.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+export const full = (fragmentShader, uniforms, more = {}) => new THREE.ShaderMaterial({vertexShader: FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...more});
+
+const vec = a => `vec3(${a.map(v => v.toExponential(4)).join(', ')})`;
+const scatter = () => full(`varying vec2 vUv; uniform vec3 uTo; uniform float uPower, uGlow;
+  const float R = ${RADIUS.toExponential(6)}, T = ${TOP.toExponential(6)}; const vec3 AIR = ${vec(AIR)}, OZONE = ${vec(OZONE)}; const float HAZE = ${HAZE.toExponential(4)};
+  float far(vec3 p, vec3 d, float r) { float b = dot(p, d), c = dot(p, p) - r * r; return -b + sqrt(max(b * b - c, 0.0)); }
+  vec3 dens(vec3 p) { float h = max(length(p) - R, 0.0); return vec3(exp(-h / 8000.0), exp(-h / 1200.0), max(0.0, 1.0 - abs(h - 25000.0) / 15000.0)); }
+  vec3 through(vec3 o) { return exp(-(AIR * o.x + HAZE * 1.11 * o.y + OZONE * o.z)); }
+  vec3 toSun(vec3 p) { float b = dot(p, uTo), c = dot(p, p) - R * R, g = b < 0.0 ? b * b - c : -1.0; float shade = smoothstep(2.0e10, -2.0e10, g); if (shade <= 0.0) return vec3(0.0); float l = far(p, uTo, T) / 8.0; vec3 o = vec3(0.0); for (int i = 0; i < 8; i++) o += dens(p + uTo * l * (float(i) + 0.5)) * l; return through(o) * shade; }
+  void main() {
+    float el = vUv.y * vUv.y * 1.5707963, az = (vUv.x - 0.5) * 6.2831853; vec3 d = vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az)), p = vec3(0.0, R + 60.0, 0.0);
+    float l = far(p, d, T), mu = dot(d, uTo), ray = 0.0596831 * (1.0 + mu * mu), g = 0.78, mie = 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5), last = 0.0; vec3 o = vec3(0.0), c = vec3(0.0);
+    for (int i = 0; i < 32; i++) { float t = (float(i) + 1.0) / 32.0; t *= t * l; float s = t - last; vec3 q = p + d * (last + 0.5 * s), e = dens(q) * s; o += 0.5 * e; vec3 sun = toSun(q); vec3 more = 0.0795775 * mix(vec3(dot(sun, vec3(0.333))), sun, 0.6) * 0.8;
+      c += through(o) * (AIR * e.x * (sun * ray + more) + HAZE * e.y * (sun * mie + more)); o += 0.5 * e; last = t; }
+    // Dry Aegean air stays blue down to the horizon while the sun is high.
+    c *= mix(vec3(1.0), mix(vec3(0.66, 0.93, 1.22), vec3(0.7, 0.93, 1.16), smoothstep(0.0, 0.6, vUv.y)), smoothstep(0.12, 0.45, uTo.y));
+    c = c * ${`vec3(${SOLAR.map(v => v.toFixed(2)).join(', ')})`} * uPower * 1.9 + uGlow * mix(vec3(0.085, 0.15, 0.31), vec3(0.022, 0.045, 0.14), sqrt(vUv.y));
+    gl_FragColor = vec4(c, 1.0);
+  }`, {uTo, uPower, uGlow});
+// Height of the hills' shadow over each point of the relief: the highest line of light cut on the way to the sun.
+const hills = () => full(`varying vec2 vUv; uniform sampler2D tRelief; uniform vec3 uDir; uniform vec4 uGround;
+  void main() { float flat_ = max(length(uDir.xz), 1e-3), rise = uDir.y / flat_, top = -100.0; vec2 d = vec2(uDir.x, -uDir.z) / flat_, p = vUv * uGround.zw; float reach = min(5000.0, 290.0 / max(rise, 0.02));
+    for (int i = 0; i < 80; i++) { float t = 26.0 + pow((float(i) + 0.5) / 80.0, 1.7) * reach; vec2 uv = (p + d * t) / uGround.zw; if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break; top = max(top, texture2D(tRelief, uv).r - t * rise); }
+    gl_FragColor = vec4(top, 0.0, 0.0, 1.0); }`, {tRelief: {value: null}, uDir, uGround});
+// Light left to the sun after its way through the air, on each colour.
+export function sunlight(el) {
+  const s = Math.sin(el), c = Math.cos(el), y0 = RADIUS + 60, b = y0 * s, l = -b + Math.sqrt(b * b - y0 * y0 + TOP * TOP), o = [0, 0, 0];
+  for (let i = 0; i < 24; i++) { const a = (i / 24) ** 2 * l, e = ((i + 1) / 24) ** 2 * l, t = (a + e) / 2, h = Math.max(0, Math.hypot(c * t, y0 + s * t) - RADIUS), w = e - a; o[0] += Math.exp(-h / 8000) * w; o[1] += Math.exp(-h / 1200) * w; o[2] += Math.max(0, 1 - Math.abs(h - 25000) / 15000) * w; }
+  return AIR.map((a, k) => Math.exp(-(a * o[0] + HAZE * 1.11 * o[1] + OZONE[k] * o[2])));
+}
+
+const DOME = `varying vec3 vD; uniform vec3 uSun, uSunLight, uBounce; uniform float uNight, uTime;` + NOISE + SKY + `
+  vec3 dome(vec3 d) { return skyAt(d) * (1.0 + 0.4 * max(d.y, 0.0)); }`;
+let relief, shaded, lut, scattering, pmrem, baked, envScene, stamp = 9;
+const quad = new THREE.Mesh(triangle), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false;
+export function pass(renderer, material, target) { quad.material = material; const old = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.render(quad, flat); renderer.setRenderTarget(old); }
+
+// Cascades of the sun's shadow: half width in metres, frames between two drawings, reach along the light.
+export const CASCADES = {high: [[20, 2, 260], [95, 5, 500], [620, 60, 1600]], mid: [[24, 2, 260], [150, 12, 700]], phone: [[32, 3, 260]]};
+let suns = [], sizes = [];
+export function buildSky(scene, tier) {
+  lut = new THREE.WebGLRenderTarget(256, 128, {type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping}); uLut.value = lut.texture; scattering = scatter();
+  const uniforms = {uSun, uSunLight, uLut, uNight, uBounce, uTime: clock};
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms,
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }',
+    fragmentShader: DOME + `
     void main() {
-      vec3 d = normalize(vD); float up = max(d.y, 0.0), s = max(dot(d, uSun), 0.0);
-      vec3 c = mix(uHorizon, uZenith, pow(up, 0.42));
-      // Low sun: gold and peach on its side; opposite, a pink belt over the blue shadow of the earth, violet above.
-      float side = smoothstep(0.1, 0.95, 0.5 + 0.5 * dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)));
-      vec3 warm = mix(mix(vec3(1.0, 0.6, 0.2), vec3(0.95, 0.56, 0.27), smoothstep(0.0, 0.3, up)), vec3(0.5, 0.42, 0.46), smoothstep(0.3, 1.0, up));
-      vec3 cool = mix(mix(vec3(0.24, 0.36, 0.6), vec3(0.72, 0.4, 0.56), smoothstep(0.02, 0.13, up)), vec3(0.15, 0.16, 0.42), smoothstep(0.12, 0.55, up));
-      c = mix(c, mix(cool, warm, side) * (0.35 + 0.65 * smoothstep(-0.2, 0.03, uSun.y)), uDusk);
-      c += uSunColor * (0.2 * pow(s, 8.0) * (1.0 - up) + 0.5 * pow(s, 90.0) + 8.0 * smoothstep(0.99985, 0.99995, s));
-      // Few high thin clouds, combed by the meltem.
-      vec2 q = d.xz / (up + 0.18) * vec2(1.4, 3.6) + uTime * 0.004; float f = nn(q) * 0.5 + nn(q * 2.3) * 0.3 + nn(q * 5.1) * 0.2;
-      c = mix(c, mix(mix(uHorizon, uSunColor, 0.6), mix(vec3(0.5, 0.3, 0.42), vec3(0.9, 0.5, 0.3), side), uDusk) * (1.0 - 0.9 * uNight), (0.22 + 0.3 * uDusk) * smoothstep(0.66 - 0.1 * uDusk, 0.9, f) * smoothstep(0.03, 0.3, up));
-      vec2 g = floor(vec2(atan(d.z, d.x) * 300.0, d.y * 330.0)); float st = hh(g); c += uNight * step(0.997, st) * (0.65 + 0.35 * sin(uTime * 2.0 + st * 6000.0)) * smoothstep(0.02, 0.2, up) * 0.8;
-      vec3 moon = normalize(vec3(0.35, 0.55, 0.5)); c += uNight * vec3(0.9, 0.93, 1.0) * (smoothstep(0.9997, 0.9998, dot(d, moon)) + 0.16 * pow(max(dot(d, moon), 0.0), 300.0));
+      vec3 d = normalize(vD), c = dome(d); float up = max(d.y, 0.0), s = dot(d, uSun);
+      c += uSunLight * (70.0 * smoothstep(0.99996, 0.999985, s) + 0.05 * pow(max(s, 0.0), 900.0));
+      vec2 g = vec2(atan(d.z, d.x) * 300.0 * max(0.2, sqrt(1.0 - up * up)), d.y * 330.0); float st = hh(floor(g)); c += uNight * step(0.9965, st) * smoothstep(0.42, 0.1, length(fract(g) - 0.5)) * (0.5 + 0.35 * sin(uTime * 2.0 + st * 6000.0)) * smoothstep(0.02, 0.2, up);
+      vec3 moon = normalize(vec3(0.35, 0.55, 0.5)); float m = dot(d, moon); c += uNight * vec3(0.9, 0.93, 1.0) * (1.6 * smoothstep(0.99985, 0.9999, m) + 0.1 * pow(max(m, 0.0), 300.0));
       gl_FragColor = vec4(c, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
     }`}));
-  dome.frustumCulled = false; dome.renderOrder = -10; dome.name = 'sky'; scene.add(dome);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 600}); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06;
-  scene.add(sun, sun.target, hemi);
+  sky.frustumCulled = false; sky.renderOrder = -10; sky.name = 'sky'; scene.add(sky);
+  envScene = new THREE.Scene(); const all = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms,
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    // Light that reaches a surface has met walls and soil on its way: paler than the sky, and warmer.
+    fragmentShader: DOME + 'void main() { vec3 d = normalize(vD); vec3 c = min(dome(d), vec3(6.0)); c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.6) + uBounce * 0.3; gl_FragColor = vec4(mix(uBounce, c, smoothstep(-0.04, 0.02, d.y)), 1.0); }'})); envScene.add(all);
+  const {nx, ny, step, bounds: [x0, , y0]} = world, half = new Uint16Array(nx * ny); for (let k = 0; k < half.length; k++) half[k] = THREE.DataUtils.toHalfFloat(world.h[k] / 10);
+  const heights = new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType); heights.minFilter = heights.magFilter = THREE.LinearFilter; heights.needsUpdate = true;
+  relief = hills(); relief.uniforms.tRelief.value = heights; uGround.value.set(x0 - step / 2, y0 - step / 2, nx * step, ny * step); shaded = new THREE.WebGLRenderTarget(nx >> 1, ny >> 1, {type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false}); uHills.value = shaded.texture;
+  sizes = CASCADES[tier]; const map = tier === 'phone' ? 1024 : 2048;
+  suns = sizes.map(([r, , reach], i) => { const l = new THREE.DirectionalLight(0xffffff, 1); l.castShadow = true; l.shadow.mapSize.set(map, map); Object.assign(l.shadow.camera, {left: -r, right: r, top: r, bottom: -r, near: 1, far: 2 * reach}); l.shadow.autoUpdate = false; l.shadow.bias = -.05 / reach * (1 + 3 * i); l.shadow.normalBias = r / map * 5; l.name = 'sun' + i; scene.add(l, l.target); return l; }); return sky;
 }
-export function buildSea(scene) {
-  const {nx, ny, step} = world, [x0, x1, y0, y1] = world.bounds, data = new Uint8Array(nx * ny * 4);
-  // Red: distance to the shore; green: deep water at the foot of a quay.
-  for (let k = 0; k < nx * ny; k++) { data[4 * k] = 128 - world.shore[k]; data[4 * k + 1] = world.quay ? 255 * world.quay[k] : 0; }
-  const t = new THREE.DataTexture(data, nx, ny); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-  const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, fog: true, uniforms: {...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), tShore: {value: t}, box: {value: new THREE.Vector4(x0 - step / 2, y0 - step / 2, x1 - x0 + step, y1 - y0 + step)}, time: clock, daylight, uSun, uSunColor, uZenith, uHorizon},
-    vertexShader: `#include <common>
-    #include <fog_pars_vertex>
-    #include <logdepthbuf_pars_vertex>
-    varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
-    #include <logdepthbuf_vertex>
-    #include <fog_vertex>
-    }`,
-    fragmentShader: `#include <common>
-    #include <fog_pars_fragment>
-    #include <logdepthbuf_pars_fragment>
-    uniform sampler2D tShore; uniform vec4 box; uniform float time, daylight; uniform vec3 uSun, uSunColor, uZenith, uHorizon; varying vec3 vW;` + NOISE + `
-    vec2 waves(vec2 p, float px) {
-      vec2 g = vec2(0.0); vec3 W[5]; W[0] = vec3(0.8, 0.6, 0.55); W[1] = vec3(-0.3, 0.95, 0.9); W[2] = vec3(0.95, -0.2, 1.6); W[3] = vec3(0.45, 0.9, 2.7); W[4] = vec3(-0.85, 0.5, 4.1);
-      for (int i = 0; i < 5; i++) { vec2 d = normalize(W[i].xy); float k = W[i].z; g += d * cos(dot(d, p) * k + time * sqrt(9.8 * k)) * (k < 2.0 ? 0.014 : 0.035) * (1.0 - smoothstep(0.12, 0.7, px * k)); }
-      float chop = 1.0 - smoothstep(0.1, 0.9, px);
-      for (int i = 0; i < 2; i++) { float f = i == 0 ? 2.6 : 6.5; vec2 q = p * vec2(f, f * 0.6) + vec2(time * 0.4, -time * 0.3); float n0 = nn(q); g += vec2(nn(q + vec2(0.35, 0.0)) - n0, nn(q + vec2(0.0, 0.35)) - n0) * 0.16 * chop; }
-      return g;
-    }
-    void main() {
-      #include <logdepthbuf_fragment>
-      vec2 p = vec2(vW.x, -vW.z), u = (p - box.xy) / box.zw; bool in0 = all(greaterThan(u, vec2(0.0))) && all(lessThan(u, vec2(1.0)));
-      vec2 sh = in0 ? texture2D(tShore, u).rg * 255.0 : vec2(255.0, 0.0); float d = max(sh.x - 128.0, 0.0), quay = sh.y / 255.0, px = length(fwidth(p)); vec2 g = waves(p, px);
-      vec3 N = normalize(vec3(-g.x, 1.0, g.y)), E = normalize(cameraPosition - vW), R = reflect(-E, N);
-      // Bed seen through the water, bent by the waves: sand, patches of pebbles, then dark meadows of seagrass.
-      float z = 0.2 * d + 0.004 * d * d + 7.0 * quay; vec3 bed = vec3(0.0), through = vec3(0.0);
-      if (z < 14.0) { vec2 b = p + g * min(z, 3.0) * 4.0; float stony = smoothstep(0.35, 0.6, nn(b * 0.13)), grain = nn(b * 9.0), pd = 9.0, pw = 0.5;
-      float close = 1.0 - smoothstep(0.05, 0.22, px);
-      if (close > 0.0 && z < 3.0) { vec2 pq = b * 4.0, pi = floor(pq), pf = fract(pq); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { vec2 o = vec2(i, j); float h = hh(pi + o), e = length(o + 0.25 + 0.5 * vec2(h, hh(pi + o + 17.0)) - pf); if (e < pd) { pd = e; pw = h; } } }
-      vec3 stones = mix(vec3(0.3, 0.24, 0.18), mix(vec3(0.16, 0.12, 0.09), vec3(0.62, 0.52, 0.38), pw) * (1.05 - 0.55 * smoothstep(0.3, 0.75, pd)), close); bed = mix(vec3(0.56, 0.45, 0.28) * (0.85 + 0.3 * grain), stones, 0.35 + 0.55 * stony);
-      float net = nn(b * 3.1 + time * 0.5) - nn(b * 3.7 - time * 0.45); bed *= 0.85 + 0.16 * (1.0 - smoothstep(0.0, 0.09, abs(net))) * (1.0 - smoothstep(0.05, 0.3, px)) * smoothstep(0.1, 0.6, z);
-      float weed = nn(p * 0.06) * 0.6 + nn(p * 0.17) * 0.3 + nn(p * 0.6) * 0.1; bed = mix(bed, vec3(0.012, 0.03, 0.02), smoothstep(0.42, 0.6, weed + 0.012 * d - 0.16) * smoothstep(9.0, 18.0, d));
-      through = exp(-z * vec3(1.1, 0.27, 0.2)); }
-      vec3 deep = mix(vec3(0.0, 0.085, 0.2), vec3(0.002, 0.042, 0.2), smoothstep(10.0, 50.0, d)); deep = mix(deep, vec3(0.002, 0.036, 0.165), smoothstep(50.0, 120.0, d));
-      vec3 w = bed * through + deep * (1.0 - through);
-      // Ripples and gusts of the meltem.
-      w *= 1.0 + 0.8 * (nn(p * vec2(1.6, 3.4) + time * 0.35) - 0.5) * (1.0 - smoothstep(0.12, 0.6, px)) + 0.5 * (nn(p * vec2(0.3, 0.75) + time * 0.1) - 0.5) * (1.0 - smoothstep(0.7, 3.0, px)) + 0.35 * (nn(p * vec2(0.012, 0.03) + time * 0.01) - 0.5) * smoothstep(12.0, 60.0, d);
-      float a = smoothstep(0.0, 1.1, d + 9.0 * quay), fres = min(0.02 + 0.98 * pow(1.0 - max(dot(N, E), 0.0), 5.0), 0.42);
-      vec3 sky = mix(uHorizon, uZenith, clamp(0.4 + R.y * 1.6, 0.0, 1.0)), col = w * daylight * (0.4 + 0.6 * uSunColor) + sky * fres * 0.75;
-      float rs = max(dot(reflect(-E, normalize(vec3(-g.x * 2.6, 1.0, g.y * 2.6))), uSun), 0.0), glint = (pow(rs, 420.0) * 1.2 + pow(rs, 18.0) * 0.12) * smoothstep(-0.02, 0.08, uSun.y); col += uSunColor * glint;
-      a = clamp(a + glint * a, 0.0, 1.0);
-      // A small wave breaks, runs up the beach and leaves lace behind.
-      if (d < 9.0 && px < 5.0) { float beat = time * 0.55 + nn(p * 0.05) * 5.0, run = 1.5 + 1.1 * sin(beat), lace = nn(p * 3.4 + vec2(0.0, time * 0.12)) * 0.45 + nn(p * 8.0) * 0.35 + nn(p * 17.0) * 0.2, off = d - run + 0.5 * (nn(p * 0.6) - 0.5);
-      float crest = (1.0 - smoothstep(0.0, 0.45, abs(off))) * smoothstep(0.25, 0.5, lace + 0.15), wake = smoothstep(0.0, 0.3, off) * (1.0 - smoothstep(0.4, 2.6, off)) * smoothstep(0.52, 0.66, lace), next = (1.0 - smoothstep(0.0, 0.35, abs(d - 5.5 - sin(beat + 2.0)))) * smoothstep(0.52, 0.7, nn(p * 0.35 + time * 0.05)) * smoothstep(0.3, 0.5, lace) * 0.7;
-      float foam = max(crest, max(wake * 0.6, next)) * (1.0 - smoothstep(0.0, 0.2, quay)) * (1.0 - smoothstep(1.2, 5.0, px)); col = mix(col, vec3(0.9, 0.93, 0.95) * daylight, foam * 0.85); a = max(a, foam * 0.85); }
-      gl_FragColor = vec4(col, a);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-      #include <fog_fragment>
-    }`});
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000).rotateX(-Math.PI / 2), m); sea.position.y = WATER; sea.renderOrder = 2; sea.name = 'sea'; scene.add(sea); return sea;
-}
-// Hour 0-24 -> sun, colours, fog; the shadow follows `at`.
-export function setHour(scene, hour, at) {
+// Hour 0-24 -> sun, colours of the air; the shadows follow `at`.
+const dir = new THREE.Vector3(), side = new THREE.Vector3(), over = new THREE.Vector3(), moon = new THREE.Vector3(.35, .55, .5).normalize(), spot = new THREE.Vector3(); let turn = 0;
+export function setHour(scene, hour, at, ahead) {
   const a = (hour - 13.2) / 24 * 2 * Math.PI, dec = .36, lat = .651;
-  const s = uSun.value.set(-Math.cos(dec) * Math.sin(a), Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(a), Math.cos(dec) * Math.cos(a) * Math.sin(lat) - Math.sin(dec) * Math.cos(lat));
-  s.normalize();
-  const el = s.y, day = ramp(-.1, .16, el), low = ramp(.42, .02, el) * ramp(-.2, -.02, el), night = 1 - ramp(-.2, -.02, el);
-  Object.assign(light, {night, sunset: low});
-  daylight.value = .035 + .965 * day; uNight.value = night; uDusk.value = ramp(.2, .02, el) * ramp(-.24, -.08, el);
-  uSunColor.value.copy(lin(0xfff4e2)).lerp(lin(0xff9a4e), low).multiplyScalar(ramp(-.06, .06, el));
-  uZenith.value.copy(lin(0x0a1226)).lerp(lin(0x3c5a86), ramp(-.2, .02, el)).lerp(lin(0x0058c6), ramp(0, .3, el));
-  uHorizon.value.copy(lin(0x16233c)).lerp(lin(0x5a6688), ramp(-.24, -.1, el)).lerp(lin(0xe9a87c), ramp(-.12, .03, el)).lerp(lin(0x9fcdf2), ramp(.04, .34, el));
-  sun.color.copy(lin(0xfff2dc)).lerp(lin(0xffa866), low); sun.intensity = 3.5 * ramp(-.03, .14, el) + (night > .5 ? .8 * night : 0); if (night > .5) sun.color.set(0x9db8e8);
-  const dir = night > .5 ? new THREE.Vector3(.35, .55, .5).normalize() : s.y < .06 ? new THREE.Vector3(s.x, .06, s.z).normalize() : s;
-  // The light moves by whole texels so still shadows do not crawl.
-  const k = 140 / 2048 * 8, tx = Math.round(at.x / k) * k, tz = Math.round(at.z / k) * k; sun.target.position.set(tx, at.y, tz); sun.position.copy(dir).multiplyScalar(300).add(sun.target.position);
-  // Lime walls catch the light bounced by pale ground: a luminous shade, while flat ground keeps deep shadows.
-  hemi.intensity = .55 + 2.15 * day + 1.3 * uDusk.value * (1 - day); hemi.color.copy(lin(0x4a6190)).lerp(lin(0x8a90b4), ramp(-.24, -.08, el)).lerp(lin(0xf0c9a8), low * ramp(-.06, .06, el)).lerp(lin(0xadc6ee), ramp(.05, .35, el)); hemi.groundColor.copy(lin(0x1a2230)).lerp(lin(0x4c4a55), ramp(-.24, -.08, el)).lerp(lin(0xf2ebe2), ramp(-.04, .3, el));
-  scene.fog.color.copy(uHorizon.value);
+  const s = uSun.value.set(-Math.cos(dec) * Math.sin(a), Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(a), Math.cos(dec) * Math.cos(a) * Math.sin(lat) - Math.sin(dec) * Math.cos(lat)).normalize();
+  const el = s.y, day = ramp(-.1, .16, el), night = 1 - ramp(-.2, -.02, el); Object.assign(light, {night, sunset: ramp(.42, .02, el) * ramp(-.2, -.02, el)});
+  daylight.value = .035 + .965 * day; uNight.value = night; uTo.value.copy(s);
+  // Blue of the evening, there before the stars.
+  uGlow.value = 1 - ramp(-.11, .05, el);
+  // The eye opens as the sun goes down.
+  uPower.value = 1 + 1.1 * ramp(.35, 0, el) + 4.5 * ramp(.03, -.12, el);
+  const T = sunlight(Math.max(.002, Math.asin(el))), up = uPower.value * ramp(-.012, .012, el); uSunLight.value.setRGB(...T.map((v, k) => v * SOLAR[k] * up));
+  dir.copy(night > .5 ? moon : s); if (dir.y < .05) dir.setY(.05).normalize(); uDir.value.copy(dir);
+  const main = suns[0]; main.color.copy(uSunLight.value); main.intensity = 1; if (night > .5) main.color.setRGB(.24, .31, .46).multiplyScalar(ramp(.5, 1, night) * 2.4);
+  // Dry ground sends back a warm part of what it gets.
+  const flat = Math.max(0, dir.y), lit = [.5, .455, .395]; uBounce.value.setRGB(...['r', 'g', 'b'].map((k, i) => lit[i] / Math.PI * (main.color[k] * flat * .75 + 1.1 * uPower.value * day + .03)));
+  turn++;
+  suns.forEach((l, i) => {
+    const [r, every, reach] = sizes[i]; if (i) { l.color.setRGB(0, 0, 0); }
+    if (l.shadow.map && turn % every !== (i * 2) % every) return;
+    // A wide shadow is drawn again only after a walk or a turn of the sun that shows.
+    if (i === 2 && l.shadow.map && l.at?.distanceToSquared(at) < 1600 && l.dir.dot(dir) > .99998 && turn < l.turn + 600) return; l.at = (l.at || new THREE.Vector3()).copy(at); l.dir = (l.dir || new THREE.Vector3()).copy(dir); l.turn = turn;
+    // The middle lies ahead of the eye and moves by whole texels, so still shadows do not crawl.
+    spot.copy(at); if (ahead && i < 2) spot.addScaledVector(ahead, r * .55); const k = 2 * r / l.shadow.mapSize.x * 4; side.set(dir.z, 0, -dir.x).normalize(); over.crossVectors(dir, side);
+    const u = spot.dot(side), v = spot.dot(over); spot.addScaledVector(side, Math.round(u / k) * k - u).addScaledVector(over, Math.round(v / k) * k - v);
+    l.target.position.copy(spot); l.position.copy(dir).multiplyScalar(reach).add(spot); l.shadow.needsUpdate = true;
+  });
+}
+// Draws the air again when the sun has moved enough to show, and the light it gives.
+export function bakeSky(renderer, scene) {
+  const s = uSun.value, now = Math.asin(s.y) * 200 + Math.atan2(s.x, s.z) * 60 + (light.night > .5 ? 500 : 0); if (Math.abs(now - stamp) < 1 && baked) return; stamp = now;
+  pass(renderer, scattering, lut); pass(renderer, relief, shaded); pmrem ||= new THREE.PMREMGenerator(renderer); const next = pmrem.fromScene(envScene, 0, 1, 100); scene.environment = next.texture; scene.environmentIntensity = .85; baked?.dispose(); baked = next;
 }

@@ -1,120 +1,79 @@
-// The walker: a figure in linen shirt, shorts and straw hat that walks, runs, jumps, swims and rides.
+// The walker: a dressed human body on a skeleton, that walks, runs, jumps, swims and rides; and the scooter.
 // Local axes: feet at the origin, y up, facing -z.
 import * as THREE from 'three';
-import {hash} from './world.js';
+import {leg as gait} from './gait.js';
+import {buildScooter} from './scooter.js';
 
-const seeded = () => { let k = 0; return () => hash(++k, 17); };
-function canvasTex(n, draw) { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
-const vlam = (color, more) => new THREE.MeshLambertMaterial({color, ...more});
-// Leg segments, hip height and arm segments (m).
-const FIG = {thigh: .43, shin: .43, ankle: .07, upper: .29, fore: .26, shoulder: .168};
+const HOME = new URL('../assets/models/life/', import.meta.url).href, X = new THREE.Vector3(1, 0, 0), DOWN = new THREE.Vector3(0, -1, 0);
+const quat = () => new THREE.Quaternion(), turn = (x, y = 0, z = 0) => quat().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+const root = new THREE.Group(), tilt = new THREE.Group(); root.name = 'avatar'; root.add(tilt);
+export const avatar = {root, tilt, joints: {}, parts: {}, limbs: null}, scooter = buildScooter();
 
-export const avatar = (() => {
-  const root = new THREE.Group(); root.name = 'avatar'; 
-  // Woven linen: fine threads and a few soft vertical folds.
-  const linen = canvasTex(256, (g, n) => {
-    g.fillStyle = '#fff'; g.fillRect(0, 0, n, n);
-    const r = seeded('linen');
-    for (let k = 0; k < 26; k++) { const x = r() * n, w = 6 + r() * 16; const q = g.createLinearGradient(x, 0, x + w, 0); q.addColorStop(0, 'rgba(90,80,70,0)'); q.addColorStop(.5, `rgba(90,80,70,${.05 + r() * .1})`); q.addColorStop(1, 'rgba(90,80,70,0)'); g.fillStyle = q; g.fillRect(x, 0, w, n); }
-    for (let k = 0; k < 900; k++) { g.fillStyle = `rgba(120,110,95,${r() * .09})`; r() < .5 ? g.fillRect(r() * n, r() * n, 20, 1) : g.fillRect(r() * n, r() * n, 1, 20); }
+function picture(name, color) { const t = new THREE.TextureLoader().load(`${HOME}walker_${name}.webp`); t.flipY = false; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; }
+export async function loadFigure() {
+  const [head, data] = await Promise.all([fetch(HOME + 'walker.json').then(r => r.json()), fetch(HOME + 'walker.bin').then(r => r.arrayBuffer())]);
+  const kinds = {i2: Int16Array, u2: Uint16Array, i1: Int8Array, u1: Uint8Array}, block = Object.fromEntries(head.blocks.map(b => [b.name, new kinds[b.type](data, b.offset, b.size * b.count)]));
+  const shared = {position: new THREE.BufferAttribute(Float32Array.from(block.position, v => v / 32767 * head.span), 3), normal: new THREE.BufferAttribute(Float32Array.from(block.normal, v => v / 127), 3),
+    uv: new THREE.BufferAttribute(block.uv, 2, true), skinIndex: new THREE.BufferAttribute(block.skinIndex, 4), skinWeight: new THREE.BufferAttribute(block.skinWeight, 4, true)};
+  const rest = head.joints.map(j => new THREE.Vector3(...j.at)), bones = head.joints.map(j => Object.assign(new THREE.Bone(), {name: j.name}));
+  head.joints.forEach((j, i) => { avatar.joints[j.name] = bones[i]; if (j.parent < 0) tilt.add(bones[i]); else { bones[j.parent].add(bones[i]); bones[i].position.subVectors(rest[i], rest[j.parent]); } });
+  const skeleton = new THREE.Skeleton(bones, rest.map(p => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)));
+  const cloth = new THREE.MeshStandardMaterial({map: picture('c', true), normalMap: picture('n'), roughnessMap: picture('m'), alphaTest: .4, side: THREE.DoubleSide});
+  for (const {name, start, count} of head.parts) {
+    const g = new THREE.BufferGeometry(); for (const k in shared) g.setAttribute(k, shared[k]); g.setIndex(new THREE.BufferAttribute(block.index.subarray(start, start + count), 1));
+    const m = avatar.parts[name] = new THREE.SkinnedMesh(g, cloth); m.name = 'walker-' + name; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.7); m.boundingBox = new THREE.Box3(new THREE.Vector3(-1.2, -.6, -1.4), new THREE.Vector3(1.2, 2.2, 1.4)); m.castShadow = m.receiveShadow = true; root.add(m); m.bind(skeleton, new THREE.Matrix4());
+  }
+  avatar.limbs = limbs(Object.fromEntries(head.joints.map((j, i) => [j.name, rest[i]])));
+}
+// What the rest pose tells of each side: rotations that hang the limb straight, lengths, points of the sole.
+function limbs(at) {
+  const hang = (a, b, to) => quat().setFromUnitVectors(b.clone().sub(a).normalize(), to.clone().normalize());
+  return ['L', 'R'].map(side => {
+    const p = k => at[`${k}.${side}`], s = side === 'L' ? -1 : 1, down = p('hand').clone().sub(p('forearm')), fingers = p('tips').clone().sub(p('fingers')).normalize();
+    return {side, s, arm: hang(p('upperarm'), p('forearm'), new THREE.Vector3(s * .13, -1, .03)), fore: hang(p('forearm'), p('hand'), new THREE.Vector3(s * -.03, -1, 0)), curl: fingers.clone().cross(DOWN).normalize(), grip: down.normalize(),
+      thigh: hang(p('thigh'), p('shin'), new THREE.Vector3(s * -.03, -1, 0)), shin: hang(p('shin'), p('foot'), new THREE.Vector3(s * -.02, -1, 0)),
+      thighLength: p('thigh').distanceTo(p('shin')), shinLength: p('shin').distanceTo(p('foot')), sole: [[.075, -p('foot').y], [-.15, -p('foot').y], [-.215, -p('foot').y + .012]]};
   });
-  const straw = canvasTex(128, (g, n) => {
-    g.fillStyle = '#e9dcb8'; g.fillRect(0, 0, n, n);
-    for (let y = 0; y < n; y += 4) for (let x = 0; x < n; x += 8) { g.fillStyle = (x / 8 + y / 4) % 2 ? 'rgba(120,90,40,.22)' : 'rgba(255,250,230,.35)'; g.fillRect(x, y, 7, 3); }
-  });
-  for (const t of [linen, straw]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  straw.repeat.set(6, 2);
-  const m = {
-    skin: vlam(0xb98a68), hair: vlam(0x3b2a1e), shirt: vlam(0xe9ecec, {map: linen, side: THREE.DoubleSide}), shorts: vlam(0x35506b, {map: linen, side: THREE.DoubleSide}),
-    straw: vlam(0xffffff, {map: straw, side: THREE.DoubleSide}), ribbon: vlam(0x274a63), leather: vlam(0x6b4a2f),
-  };
-  const add = (parent, g, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
-    const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = o.receiveShadow = true; parent.add(o); return o;
-  };
-  const joint = (parent, x, y, z) => { const j = new THREE.Group(); j.position.set(x, y, z); parent.add(j); return j; };
-  // Turned volume from [radius, height] pairs, smoothed along its length.
-  const turned = (pairs, seg = 20) => {
-    const c = new THREE.CatmullRomCurve3(pairs.map(([r, y]) => new THREE.Vector3(r, y, 0)));
-    return new THREE.LatheGeometry(c.getPoints(pairs.length * 4).map(p => new THREE.Vector2(Math.max(0, p.x), p.y)), seg);
-  };
-  const ball = r => new THREE.SphereGeometry(r, 18, 14);
-  const tilt = joint(root, 0, .93, 0), hips = joint(tilt, 0, 0, 0), chest = joint(hips, 0, .08, 0);
-  // Shorts' seat, belt, shirt hanging over it, neck.
-  add(hips, turned([[.0, -.13], [.125, -.12], [.16, -.04], [.15, .03], [.1, .06]]), m.shorts, 0, 0, 0, 1, 1, .76);
-  add(chest, turned([[.178, -.15], [.176, -.06], [.164, .04], [.162, .16], [.178, .28], [.176, .36], [.14, .425], [.075, .46], [.058, .47]], 28), m.shirt, 0, 0, 0, 1.04, 1, .78);
-  add(chest, turned([[.052, .42], [.048, .5], [.05, .56]], 14), m.skin);
-  const head = joint(chest, 0, .54, 0);
-  add(head, ball(.1), m.skin, 0, .085, -.012, .8, 1.12, .98);
-  add(head, ball(.104), m.hair, 0, .108, .012, .84, 1.02, .98);
-  add(head, ball(.018), m.skin, 0, .075, -.112, .8, 1.2, 1);
-  for (const s of [-1, 1]) add(head, ball(.024), m.skin, s * .083, .075, .004, .5, 1.25, .9);
-  const hat = joint(head, 0, .135, .008); hat.rotation.x = .1;
-  add(hat, turned([[.215, -.02], [.17, -.006], [.112, .004], [.106, .05], [.098, .1], [.07, .118], [0, .12]], 30), m.straw);
-  add(hat, turned([[.1135, .008], [.111, .022], [.1085, .038]], 30), m.ribbon);
-  const arms = [], legs = [];
-  for (const s of [-1, 1]) {
-    const arm = joint(chest, s * FIG.shoulder, .385, 0);
-    add(arm, turned([[.0, .046], [.034, .036], [.05, 0], [.053, -.09], [.058, -.19]], 16), m.shirt);
-    add(arm, turned([[.046, -.1], [.043, -.2], [.036, -FIG.upper]], 12), m.skin);
-    const elbow = joint(arm, 0, -FIG.upper, 0);
-    add(elbow, ball(.037), m.skin);
-    add(elbow, turned([[.036, 0], [.039, -.07], [.03, -.18], [.024, -FIG.fore]], 12), m.skin);
-    add(elbow, ball(.036), m.skin, 0, -FIG.fore - .05, -.006, .6, 1.5, 1);
-    add(elbow, ball(.014), m.skin, -s * .012, -FIG.fore - .035, -.036, .8, 2.2, .8);
-    arms.push({arm, elbow, s});
-    const leg = joint(hips, s * .085, -.04, 0);
-    add(leg, turned([[.05, .05], [.092, .0], [.094, -.12], [.09, -.26], [.093, -.3]], 18), m.shorts);
-    add(leg, turned([[.07, -.2], [.06, -.32], [.05, -FIG.thigh]], 14), m.skin);
-    const knee = joint(leg, 0, -FIG.thigh, 0);
-    add(knee, ball(.051), m.skin);
-    // The calf bulges backwards.
-    add(knee, turned([[.049, 0], [.054, -.09], [.05, -.19], [.034, -.34], [.032, -FIG.shin]], 14), m.skin, 0, 0, .008);
-    const foot = joint(knee, 0, -FIG.shin, 0);
-    add(foot, ball(.05), m.skin, 0, -.028, -.045, .82, .62, 2.1);
-    const sandal = joint(foot, 0, 0, 0);
-    add(sandal, new THREE.BoxGeometry(.088, .016, .25), m.leather, 0, -.062, -.045);
-    for (const z of [-.02, -.1]) add(sandal, new THREE.TorusGeometry(.042, .008, 5, 12, Math.PI), m.leather, 0, -.05, z, 1.02, 1.05, 1);
-    legs.push({leg, knee, foot, sandal, s});
-  }
-  return {root, tilt, hips, chest, head, hat, arms, legs, yaw: 0, swim: 0, pace: 0, stroke: 0, dist: 0, splash: 0};
-})();
-
-// Pose of the figure: walk cycle from the distance covered (`phase`), `run` 0-1, `swim` 0-1, `air` while jumping.
-export function poseAvatar({phase, pace, run, swim, stroke, air, time, ride = 0}) {
-  const A = avatar, mix = THREE.MathUtils.lerp, walk = Math.min(1, pace / 1.3), crawl = swim * Math.min(1, pace / .5), dry = 1 - swim;
-  let low = 0;
-  for (const {leg, knee, foot, s} of A.legs) {
-    const p = phase + (s > 0 ? 0 : Math.PI), kick = Math.sin(stroke * 3 + (s > 0 ? 0 : Math.PI)), tread = Math.sin(time * 2.6 + (s > 0 ? 0 : Math.PI));
-    let th = mix(.42, .62, run) * walk * Math.sin(p) + .06 * run * walk, kn = -.06 - walk * mix(.85, 1.35, run) * Math.max(0, Math.cos(p)) - .12 * walk * run;
-    if (air) { th = mix(th, s > 0 ? .7 : .1, air); kn = mix(kn, s > 0 ? -1.1 : -.5, air); }
-    const wetTh = mix(.35 + .35 * tread, .2 * kick, crawl), wetKn = mix(-.7 + .3 * tread, -.16 + .14 * kick, crawl);
-    leg.rotation.x = mix(th, wetTh, swim); knee.rotation.x = mix(kn, wetKn, swim);
-    foot.rotation.x = mix(-(th + kn) * .75, -.9, swim);
-    const total = th + kn;
-    low = Math.max(low, FIG.thigh * Math.cos(th) + FIG.shin * Math.cos(total) + FIG.ankle);
-  }
-  // Seated on the scooter: thighs forward, feet on the board.
-  if (ride) { for (const {leg, knee, foot, s} of A.legs) { leg.rotation.x = 1.25; knee.rotation.x = -1.2; foot.rotation.x = .05; leg.rotation.z = s * .12; } low = .52; }
-  else for (const {leg} of A.legs) leg.rotation.z = 0;
-  const breath = Math.sin(time * 1.7) * .012, sway = walk * dry;
-  for (const {arm, elbow, s} of A.arms) {
-    const p = phase + (s > 0 ? Math.PI : 0), a = stroke + (s > 0 ? 0 : Math.PI), scull = Math.sin(time * 2.2 + (s > 0 ? 0 : .6));
-    // Front crawl: the arm comes over the head from behind, then pulls under the chest.
-    const over = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    arm.rotation.x = mix(mix(.03 + mix(.38, .75, run) * walk * Math.sin(p), .9, .5 * (air || 0)), mix(.75, -over, crawl), swim);
-    arm.rotation.z = mix(s * (.09 + .02 * breath), s * mix(.75 + .25 * scull, .12, crawl), swim);
-    elbow.rotation.x = mix(.16 + walk * mix(.25, 1.35, run) + walk * .2 * Math.max(0, Math.sin(p)), mix(.35, over < Math.PI ? 1.1 * Math.sin(over) : .25, crawl), swim);
-  }
-  if (ride) for (const {arm, elbow, s} of A.arms) { arm.rotation.set(.85, 0, s * .12); elbow.rotation.x = .5; }
-  // Hips and shoulders turn against each other; a runner leans forward.
-  A.hips.rotation.y = sway * .1 * Math.sin(phase); A.hips.rotation.z = sway * .035 * Math.cos(phase);
-  A.chest.rotation.y = -sway * .2 * Math.sin(phase); A.chest.rotation.x = -.02 - sway * mix(.03, .16, run) + breath * .5;
-  A.chest.rotation.z = -sway * .03 * Math.cos(phase);
-  A.head.rotation.set(sway * .05 + crawl * .55, sway * .1 * Math.sin(phase) + crawl * .5 * Math.max(0, Math.sin(stroke)), 0);
-  // In the water the body lies along the surface when it moves, stands in it when it rests.
-  A.tilt.rotation.set(-mix(0, mix(.12, 1.42, crawl), swim), 0, crawl * .32 * Math.sin(stroke), 'YXZ');
-  A.tilt.position.y = mix(low + .04, mix(.86, 1.24, crawl) + .025 * Math.sin(time * 1.9), swim);
-  // Hat and sandals stay on the beach.
-  A.hat.visible = swim < .5; for (const {sandal} of A.legs) sandal.visible = swim < .5;
 }
 
+const mix = THREE.MathUtils.lerp, TAU = 2 * Math.PI;
+// Turn a joint, and those above it, given the orientation wanted in the frame of the trunk.
+function chain(names, wanted) { let above = quat(); names.forEach((n, i) => { avatar.joints[n].quaternion.copy(above.clone().invert().multiply(wanted[i])); above = wanted[i]; }); }
+// Pose of the figure: strides from the distance covered (`phase`), `run` 0-1, `swim` 0-1, `air` while jumping.
+export function poseAvatar({phase, pace, run, swim, stroke, air, time, ride = 0}) {
+  if (!avatar.limbs) return;
+  const J = avatar.joints, walk = Math.min(1, pace / 1.3), crawl = swim * Math.min(1, pace / .5), t = phase / TAU, breath = Math.sin(time * 1.7), still = 1 - walk;
+  let low = 0;
+  for (const L of avatar.limbs) {
+    const {s, side} = L, own = t + (s > 0 ? 0 : .5), g = gait(own, walk, run), kick = Math.sin(stroke * 3 + (s > 0 ? 0 : Math.PI)), tread = Math.sin(time * 2.6 + (s > 0 ? 0 : Math.PI));
+    let hip = g.hip + .03 * still, knee = -g.knee - .05 * still, ankle = g.ankle + .02 * still, out = s * .035 * still;
+    if (air) { hip = s > 0 ? .75 : .1; knee = s > 0 ? -1.15 : -.55; ankle = -.35; }
+    hip = mix(hip, mix(.35 + .35 * tread, .2 * kick, crawl), swim); knee = mix(knee, mix(-.7 + .3 * tread, -.16 + .14 * kick, crawl), swim); ankle = mix(ankle, -.9, swim);
+    if (ride) { hip = 1.28; knee = -1.24; ankle = -.02; out = s * .13; }
+    const foot = hip + knee + ankle, lift = Math.max(0, -foot) * (own % 1 > .35 && own % 1 < .66 ? .9 : .25) * (1 - swim);
+    chain(['thigh', 'shin', 'foot', 'toes'].map(k => `${k}.${side}`), [turn(hip, 0, out).multiply(L.thigh), turn(hip + knee, 0, out).multiply(L.shin), turn(foot, -s * .1, 0), turn(foot + lift, -s * .1, 0)]);
+    // Lowest point of the sole under the hip.
+    const y = L.thighLength * Math.cos(hip) + L.shinLength * Math.cos(hip + knee); for (const [z, h] of L.sole.slice(0, lift > .1 ? 2 : 3)) low = Math.max(low, y - h * Math.cos(foot) + z * Math.sin(foot));
+
+    const back = own + .5, swing = mix(.36, .7, run) * walk * Math.cos(TAU * back) - .06 * run * walk, over = (((stroke + (s > 0 ? 0 : Math.PI)) % TAU) + TAU) % TAU, scull = Math.sin(time * 2.2 + (s > 0 ? 0 : .6));
+    let arm = mix(mix(swing + .02 * breath * still, .5, .6 * air), mix(.75, -over, crawl), swim), side2 = mix(s * (.03 + .05 * run), s * mix(.75 + .25 * scull, .12, crawl), swim), elbow = mix(.2 + walk * mix(.16, 1.3, run) + walk * .22 * Math.max(0, Math.cos(TAU * back)), mix(.35, over < Math.PI ? 1.1 * Math.sin(over) : .25, crawl), swim), inward = s * .22 * run * walk;
+    if (ride) { arm = .88; elbow = .42; side2 = s * .2; inward = -s * .1; }
+    chain([`clavicle.${side}`, `upperarm.${side}`, `forearm.${side}`], [turn(0, -s * swing * .12, 0), turn(arm, 0, side2).multiply(L.arm), turn(arm, 0, side2).multiply(turn(elbow, inward)).multiply(L.fore)]);
+    const close = ride ? 1.15 : mix(mix(.35, .75, run * walk), .05, swim); J[`fingers.${side}`].quaternion.setFromAxisAngle(L.curl, close); J[`tips.${side}`].quaternion.setFromAxisAngle(L.curl, close * 1.1); J[`hand.${side}`].quaternion.setFromAxisAngle(L.curl, ride ? -.35 : .08);
+  }
+  if (ride) low = .5;
+  // Pelvis and shoulders turn against each other; the pelvis drops on the side of the swinging leg; a runner leans forward.
+  const sway = walk * (1 - swim) * (1 - ride), c = Math.cos(phase), n = Math.sin(phase), lean = sway * mix(.03, .17, run);
+  J.hips.rotation.set(-lean * .4, sway * .11 * c, sway * .045 * n + .02 * still * Math.sin(time * .35) * (1 - swim)); J.hips.position.x = -sway * .02 * n;
+  J.spine.rotation.set(-lean * .4 - (ride ? .1 : 0), -sway * .09 * c, -sway * .03 * n); J.chest.rotation.set(-lean * .3 - .012 * breath, -sway * .14 * c, -sway * .02 * n);
+  J.neck.rotation.set(lean * .5 + crawl * .3, sway * .06 * c, 0); J.head.rotation.set(lean * .5 + crawl * .35 + .03 * Math.sin(time * .5) * still, sway * .06 * c + still * .18 * Math.sin(time * .23) * (1 - swim) + crawl * .5 * Math.max(0, Math.sin(stroke)), 0);
+  // In the water the body lies along the surface when it moves, stands in it when it rests; a runner leaves the ground between strides.
+  tilt.rotation.set(-mix(0, mix(.12, 1.42, crawl), swim), 0, crawl * .32 * Math.sin(stroke), 'YXZ');
+  tilt.position.y = mix(low + sway * run * .07 * Math.max(0, Math.cos(2 * TAU * (t - .43))), mix(.86, 1.24, crawl) + .025 * Math.sin(time * 1.9), swim);
+  // Hat and shoes stay on the beach.
+  const dry = swim < .5; avatar.parts.hat.visible = avatar.parts.shoes.visible = dry; avatar.parts.bare.visible = !dry;
+}
+
+// The walker gives way to an eye that comes inside the head.
+export const yieldTo = eye => { avatar.root.visible = eye.distanceTo(HEAD.setFromMatrixPosition(avatar.joints.head.matrixWorld)) > .55; };
+const HEAD = new THREE.Vector3();

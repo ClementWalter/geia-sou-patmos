@@ -1,0 +1,76 @@
+// Monastery of the Cave of the Apocalypse: the entrance wall with its mosaic above a bare rock, the domed chapel of Saint Anne
+// behind it, white volumes stepping down the slope to the east.
+import * as THREE from 'three';
+import {Kit, rect, round} from '../kit.js';
+import {frame, corners, raise, nearby, cross} from '../blocks.js';
+import {ground, addSolid, inPoly, ramp, hash} from '../world.js';
+
+// `a` runs along the entrance wall to the north-north-west, `b` into the building.
+const L = frame([-1646.9, -1007.9], [-.37, .929], [.929, .37]), TURN = Math.atan2(.929, -.37), SILL = 80.85, HEAD = 85.7;
+const BROWN = [.32, .17, .09], GREY = [1.15, 1.25, 1.5], small = {w: .6, h: .9, pitch: 2.5, frame: .1, col: BROWN};
+export const VOLUMES = [
+  {a: [-4, 1.5], b: [.4, 7], roof: 84.6, win: small},
+  {a: [1.5, 11], b: [0, 7], roof: HEAD - .4, open: {W: [{at: 5.3, z: SILL, w: 1.15, h: 1.95, kind: 'open', frame: .2, stoneCol: GREY}, {at: 9.45, z: 83.95, w: .62, h: .85, kind: 'window', frame: 0, col: BROWN}]}},
+  {a: [11, 14], b: [.5, 7], roof: 84.7, open: {W: []}},
+  {a: [14, 16.8], b: [.5, 7], roof: 83.8, open: {W: []}},
+  {a: [16.8, 20.8], b: [.5, 7], roof: 82.8, open: {W: [{at: 18.4, z: 81, w: .6, h: .95, kind: 'window', frame: .08, col: BROWN}]}},
+  {a: [22, 32], b: [-1, 5.5], roof: 77, win: small},
+  // Two tiers behind the entrance, then the three floors that look down on the harbour.
+  {a: [-4.5, 8], b: [7, 14], roof: 84.6, win: small}, {a: [8, 19], b: [7, 14], roof: 82.4, win: small},
+  {a: [4, 21.5], b: [14, 22.5], roof: 80, open: {E: [77, 72.8, 68.6].flatMap(z => [5.8, 9.2, 12.5, 18.7].map(at => ({at, z, w: .75, h: 1.45, kind: 'window', frame: 0, col: BROWN})))}, win: {...small, pitch: 3.6, storey: 4.2}},
+  {a: [-4, 4], b: [14, 20.5], roof: 79, win: small}, {a: [-5, 4], b: [20.5, 26.5], roof: 75.2, win: small}, {a: [-9.5, -5], b: [20, 26.5], roof: 74.6, win: small}, {a: [21.5, 31], b: [11, 18.5], roof: 73.4, win: small, parapet: .7},
+  {a: [-21, -12.5], b: [-3, 5], roof: 86.2, win: small},
+];
+export const claims = b => inPoly(b.x, b.y, corners(L, {a: [-8, 34], b: [-2, 29]}));
+const BARE = [L(-7, -9.5), L(-7, .3), L(18, .3), L(18, -9.5)].reverse();
+export const clear = [BARE, corners(L, {a: [-6, 34], b: [-1.5, 28]}), corners(L, {a: [-22, -11], b: [-4, 6]})];
+
+// The rock before the door: level at the threshold, humped to the north, falling away behind; null outside it.
+export function top(x, y) {
+  const u = x + 1646.9, v = y + 1007.9, a = -.37 * u + .929 * v, b = .929 * u + .37 * v; if (a < -7 || a > 18 || b < -9.5 || b > .3) return null;
+  const g = ground(x, y), edge = ramp(-7, -3, a) * ramp(18, 14.5, a) * ramp(-9.5, -6.5, b), clear = ramp(-.3, -1.6, b);
+  // Broad humps with rounded shoulders, a ledge, weathered pits, and two joints running across the rock.
+  const w = a + .7 * Math.sin(b * .9) + .3 * Math.sin(b * 2.3), hump = .95 * ramp(6.8, 8.8, w) * ramp(15.5, 12.5, w) * ramp(-9, -6.6, b) * ramp(-.6, -2.6, b), ledge = .32 * ramp(-4.1, -4.5, b + .5 * Math.sin(a * .8)) * ramp(7.5, 6, a), pit = Math.abs(Math.sin(a * 1.7 + 1.1 * Math.sin(b * 1.9))) * Math.abs(Math.sin(b * 2.1 + .8 * Math.sin(a * 2.3)));
+  const joint = d => .16 * Math.max(0, 1 - Math.abs(d) / .13), cracks = joint(b + 3.2 + .6 * Math.sin(a * .9) + .2 * Math.sin(a * 3.7)) + joint(a - 6.4 - .5 * Math.sin(b * 1.1) - .15 * Math.sin(b * 4.1)), z = SILL - .1 + hump - ledge - 1.4 * ramp(13, 17, a) + clear * (.16 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) - cracks);
+  return g + edge * Math.max(.04, z - g) - .25 * (1 - ramp(0, .12, edge));
+}
+function rock(kit) {
+  const A = 190, B = 76, p = [], n = [], i = [], P = (k, j) => { const [x, y] = L(-7 + 25 * k / A, -9.5 + 9.8 * j / B); return [x, y, top(x, y) ?? ground(x, y) - .25]; };
+  for (let j = 0; j <= B; j++) for (let k = 0; k <= A; k++) { const [x, y, z] = P(k, j), e = .07, h = (u, v) => top(x + u, y + v) ?? z, m = new THREE.Vector3(h(-e, 0) - h(e, 0), 2 * e, h(0, e) - h(0, -e)).normalize(); p.push(x, z, -y); n.push(m.x, m.y, m.z); if (k < A && j < B) { const q = j * (A + 1) + k; i.push(q, q + A + 1, q + 1, q + 1, q + A + 1, q + A + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); kit.geo('boulder', g, [1.18, 1.05, .9]);
+}
+
+// Mosaic over the door: Saint John dictating to Prochoros among blue rocks, on gold, in small tesserae.
+export function mosaic() {
+  const W = 512, H = 272, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), shape = (col, ...P) => { g.fillStyle = col; g.beginPath(); P.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.fill(); }, disc = (col, x, y, r, q = r) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, r, q, 0, 0, 7); g.fill(); };
+  g.fillStyle = '#c08a35'; g.fillRect(0, 0, W, H);
+  shape('#6f6f92', [0, 272], [0, 190], [60, 120], [95, 150], [140, 70], [185, 130], [215, 272]); shape('#8f8fb0', [140, 70], [185, 130], [160, 200], [120, 120]); shape('#77779a', [330, 272], [350, 140], [400, 95], [440, 150], [470, 130], [512, 200], [512, 272]); shape('#a5a3bd', [400, 95], [440, 150], [420, 220], [380, 150]); shape('#7a5b36', [0, 272], [0, 236], [512, 226], [512, 272]);
+  disc('#e8c670', 190, 118, 27); disc('#6d4427', 190, 118, 16); disc('#b98058', 192, 122, 11); shape('#b5552c', [160, 238], [165, 150], [188, 134], [214, 152], [232, 200], [226, 240]); shape('#7d3520', [180, 238], [186, 165], [204, 238]); shape('#e9dfc4', [216, 186], [262, 178], [264, 192], [218, 202]); shape('#5a3a20', [226, 200], [286, 194], [286, 240], [230, 240]);
+  disc('#e8c670', 338, 58, 26); disc('#9a938a', 338, 58, 15); disc('#b98058', 336, 62, 11); shape('#35507c', [310, 236], [316, 100], [338, 78], [362, 100], [368, 236]); shape('#a8642f', [330, 236], [326, 110], [350, 90], [374, 130], [372, 236]); shape('#c98a4e', [316, 112], [282, 132], [286, 142], [322, 130]);
+  // Tesserae: small squares of uneven tone.
+  const d = g.getImageData(0, 0, W, H), D = d.data; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = 4 * (y * W + x), t = (hash(x / 4 | 0, y / 4 | 0, 5) - .5) * 46 - (x % 4 === 0 || y % 4 === 0 ? 26 : 0); for (let e = 0; e < 3; e++) D[k + e] += t; } g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+export function build(scene) {
+  const kit = new Kit(), near = new Kit(), group = new THREE.Group(); group.name = 'cave';
+  raise(kit, near, L, VOLUMES, {wall: 'limewash', stone: 'trachyte'}); for (const v of VOLUMES) addSolid(v.pts, v.roof + (v.parapet ?? .4)); rock(kit);
+  const wall = (a, o, z) => [...L(a, -o), z], slab = (K, name, a, w, z, h, o, t, col) => K.box(name, ...L(a, -(o + t / 2)), z, w, t, h, TURN, col);
+  // Passage behind the door: whitewashed, flagged, its dark leaf standing open.
+  { const [l, r, f, c] = [5.3 + .575, 5.3 - .575, SILL, SILL + 2.3], P = (a, b, z) => [...L(a, b), z], W = [.85, .84, .8]; const inside = (name, col, ...pts) => { kit.poly(name, pts, col); kit.poly(name, [...pts].reverse(), col); };
+    inside('limewash', W, P(l, .24, f), P(l, 5, f), P(l, 5, c), P(l, .24, c)); inside('limewash', W, P(r, .24, f), P(r, 5, f), P(r, 5, c), P(r, .24, c)); inside('paving', [1, 1, 1], P(l, -.05, f), P(r, -.05, f), P(r, 5, f), P(l, 5, f)); inside('limewash', W, P(l, .2, c), P(l, 5, c), P(r, 5, c), P(r, .2, c)); inside('wood', [.9, .8, .7], P(l, 5, f), P(r, 5, f), P(r, 5, c), P(l, 5, c));
+    kit.box('wood', ...L(l - .06, .8), f, .06, 1, 1.9, TURN, [.8, .5, .35]); }
+  // Lunette, its frame, the steps, the marble plaque, the notice and the lantern.
+  const R = .74, foot = SILL + 1.95 + .24, disc = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape().absarc(0, 0, R, 0, Math.PI), 24), new THREE.MeshStandardMaterial({map: mosaic(), roughness: .45})), uv = disc.geometry.attributes.uv, q = disc.geometry.attributes.position;
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, (q.getX(k) + R) / 2 / R, q.getY(k) / R); { const [x, y] = L(5.3, -.03); disc.position.set(x, foot, -y); disc.rotation.y = Math.atan2(-.929, .37); } disc.receiveShadow = true; group.add(disc);
+  for (let k = 0; k < 16; k++) { const t0 = k * Math.PI / 16, t1 = t0 + Math.PI / 16, P = (t, r, o) => wall(5.3 - r * Math.cos(t), o, foot + r * Math.sin(t)); kit.poly('concrete', [P(t0, R, .05), P(t0, R + .06, .05), P(t1, R + .06, .05), P(t1, R, .05)], [.5, .36, .26]); kit.poly('concrete', [P(t0, R + .06, .05), P(t0, R + .06, 0), P(t1, R + .06, 0), P(t1, R + .06, .05)], [.5, .36, .26]); }
+  slab(kit, 'concrete', 5.3, 1.7, SILL - .3, .27, 0, .5, [.5, .5, .52]); slab(kit, 'concrete', 8.6, 3.4, SILL - .5, .42, 0, .3, [.42, .42, .44]); slab(kit, 'sandstone', 5.3, 2.1, foot - .06, .07, 0, .1, [.6, .58, .55]);
+  slab(kit, 'boulder', 7.9, .82, SILL + .1, 1.45, 0, .06, [1.7, 1.45, 1.15]); slab(near, 'metal', 7.9, .56, SILL + 1, .38, .06, .015, [.75, .52, .16]); slab(near, 'wood', 6.85, .34, SILL + 1.2, .42, 0, .03, [.5, .4, .3]); slab(near, 'plaster', 6.85, .27, SILL + 1.235, .35, .03, .008, [.9, .9, .85]);
+  { const [x, y] = L(6.5, -.22), z = SILL + 2.75; near.box('metal', ...L(6.5, -.1), z + .3, .03, .22, .03, TURN, [.05, .05, .05]); near.drum('metal', x, y, z + .22, .13, .02, .1, [.05, .05, .05], 6); near.drum('glass', x, y, z, .06, .1, .22, [1, 1, 1], 6); near.drum('metal', x, y, z - .03, .03, .07, .03, [.05, .05, .05], 6); }
+  cross(kit, ...L(5.3, .2), HEAD + .12, TURN, .78);
+  // Dome of Saint Anne on its low drum; a smaller vault further down.
+  { const [x, y] = L(16, 3.2); kit.prism('limewash', round(x, y, 1.75, 8), 83, 85.3); kit.prism('limewash', round(x, y, 1.9, 8), 85.3, 85.47); kit.dome('limewash', x, y, 85.45, 1.72, [1, 1, 1], .52, 28); cross(kit, x, y, 86.38, TURN, .5); }
+  for (const [a, b, z, r] of [[0, 17.5, 79, 1.7], [0, 23.5, 75.2, 1.9]]) { const [x, y] = L(a, b); kit.prism('limewash', round(x, y, r + .08, 8), z - .2, z + 1.1); kit.dome('limewash', x, y, z + 1.1, r, [1, 1, 1], .6, 24); }
+  for (const [a, b, z] of [[3, 5.6, 85.3], [-1, 9, 84.6], [7, 16, 80], [20, 16, 80]]) { const [x, y] = L(a, b); kit.prism('limewash', rect(x, y, .6, .6, TURN), z, z + 1.3); kit.prism('concrete', rect(x, y, .75, .75, TURN), z + 1.3, z + 1.38, [.8, .78, .74], {bottom: true}); }
+  kit.meshes(group); group.add(nearby(near, [...L(8, 8), 82], 110)); scene.add(group); return group;
+}

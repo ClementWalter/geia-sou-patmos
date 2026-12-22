@@ -1,0 +1,242 @@
+// Plants as models: scanned or grown wood, clumps of photographed foliage, their physical material in the wind, and flat views of them for the distance.
+import * as THREE from 'three';
+import {hash, ramp, clock, eye} from './world.js';
+
+const BASE = new URL('../assets/models/plants/', import.meta.url).href, SMALL = matchMedia('(pointer: coarse)').matches;
+// Tiles of the foliage sheet, four in a row, five rows.
+export const TILE = Object.fromEntries(['olive', 'olive2', 'tamarisk', 'tamarisk2', 'pine', 'pine2', 'cypress', 'carob', 'spurge', 'twigs', 'thyme', 'grass', 'oats', 'fig', 'bougainvillea', 'eucalyptus', 'frond', 'agave', 'prickly', 'oleander'].map((k, i) => [k, i]));
+const COLS = 4, ROWS = 5, PINE_BARK = 3;
+const loader = new THREE.TextureLoader();
+const sheet = (file, colour) => { const t = loader.load(BASE + file); t.flipY = false; t.anisotropy = SMALL ? 2 : 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
+let sheets; const sheetsOf = () => sheets ||= {leafC: sheet('foliage_c.webp', true), leafN: sheet('foliage_n.webp'), barkC: sheet('bark_c.webp', true), barkN: sheet('bark_n.webp')};
+
+// --- Geometry ----------------------------------------------------------------
+const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+/* Gathers wood and foliage into one geometry. `look` per vertex: wood 1 or leaf 0, sway in the wind, light reaching it. */
+export function sheaf() {
+  const p = [], N = [], uv = [], look = [], idx = [];
+  const vert = (v, m, U, W, bark, sway, lit) => { p.push(v.x, v.y, v.z); N.push(m.x, m.y, m.z); uv.push(U, W); look.push(bark, sway, lit); return p.length / 3 - 1; };
+  const s = {
+    get triangles() { return idx.length / 3; },
+    /* One clump: a tile standing on its stem at `from`, growing along `dir` (unit), `size` long; `normal` lights it as part of its crown. */
+    card(from, dir, side, size, tile, normal, sway, lit, bow = .12, wide = 1) {
+      const x0 = tile % COLS / COLS, y0 = Math.floor(tile / COLS) / ROWS, e = .003, rows = []; w.copy(side).cross(dir).normalize();
+      for (let k = 0; k < 3; k++) { const f = k / 2, bend = bow * size * f * f; rows.push([-1, 1].map(q => { a.copy(from).addScaledVector(dir, f * size).addScaledVector(side, q * size * .5 * wide).addScaledVector(w, bend); a.y -= bend * .8; return vert(a, normal, x0 + (e + (1 - 2 * e) * (q + 1) / 2) / COLS, y0 + (e + (1 - 2 * e) * (1 - f)) / ROWS, 0, sway * (.35 + .65 * f), lit * (.62 + .38 * f)); })); }
+      for (let k = 0; k < 2; k++) idx.push(rows[k][0], rows[k][1], rows[k + 1][0], rows[k][1], rows[k + 1][1], rows[k + 1][0]);
+    },
+    /* A limb through points [Vector3, radius]; its bark runs up and down the tile. */
+    limb(pts, sides, tile = PINE_BARK) {
+      let base = -1, v = hash(p.length, 3), rise = 1; const tx = tile % 2 / 2, ty = Math.floor(tile / 2) / 2;
+      pts.forEach(([at, r], k) => {
+        c.copy(pts[Math.min(k + 1, pts.length - 1)][0]).sub(pts[Math.max(k - 1, 0)][0]).normalize(); u.set(1, 0, .3).cross(c).normalize(); w.copy(c).cross(u); if (k) { v += rise * at.distanceTo(pts[k - 1][0]) / 1.6; if (v > 1 || v < 0) { rise = -rise; v = Math.max(0, Math.min(1, v)); } }
+        const ring = p.length / 3; for (let q = 0; q <= sides; q++) { const t = q / sides * 6.2832; n.copy(u).multiplyScalar(Math.cos(t)).addScaledVector(w, Math.sin(t)); a.copy(at).addScaledVector(n, r); vert(a, n, tx + (.02 + .96 * Math.abs(1 - 2 * q / sides)) / 2, ty + (.02 + .96 * v) / 2, 1, 0, .75); }
+        if (k) for (let q = 0; q < sides; q++) idx.push(base + q, ring + q, base + q + 1, base + q + 1, ring + q, ring + q + 1); base = ring;
+      });
+    },
+    // Scanned wood: arrays of a level of detail and its tile of bark.
+    wood({pos, nor, uvs, tri}, tile, lit) {
+      const first = p.length / 3, tx = tile % 2 / 2, ty = Math.floor(tile / 2) / 2; for (let k = 0; k < pos.length; k += 3) { a.fromArray(pos, k); n.fromArray(nor, k).normalize(); vert(a, n, tx + uvs[k / 3 * 2] / 2, ty + uvs[k / 3 * 2 + 1] / 2, 1, 0, lit(a)); } for (const i of tri) idx.push(first + i);
+    },
+    done() { const g = new THREE.BufferGeometry(); for (const [k, v, m] of [['position', p, 3], ['normal', N, 3], ['uv', uv, 2], ['look', look, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, m)); g.setIndex(idx); g.computeBoundingSphere(); g.computeBoundingBox(); return g; }
+  };
+  return s;
+}
+const unit = (s, k) => { const z = 2 * hash(s, k, 71) - 1, t = 6.2832 * hash(s, k, 72), r = Math.sqrt(1 - z * z); return new THREE.Vector3(r * Math.cos(t), z, r * Math.sin(t)); };
+/* Foliage of a crown from its clumps [middle, direction, spread]. Clumps take the light of the crown as a whole; those inside are dark.
+   `every` keeps one clump in so many, `grow` widens those kept, `faces` crosses that many cards, `rough` turns each clump's light its own way. */
+function dress(s, clumps, tiles, {every = 1, grow = 1, faces = 2, reach = 2.7, droop = 0, sway = 1, bow = .12, rough = .28, wide = 1}) {
+  const box = new THREE.Box3().setFromPoints(clumps.map(k => k[0])), mid = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(.5).max(new THREE.Vector3(.1, .1, .1)); mid.y -= half.y * .25;
+  clumps.forEach(([at, dir, spread], i) => {
+    if (i % every) return; const size = spread * reach * grow * (.85 + .3 * hash(i, 5)), d = dir.clone().addScaledVector(unit(i, 1), .35); d.y -= droop * (.6 + .8 * hash(i, 6)); d.normalize();
+    const out = at.clone().sub(mid).divide(half), depth = Math.min(1.1, out.length()), light = .42 + .58 * ramp(.25, 1, depth) * (.62 + .38 * ramp(-.9, .5, out.y)), norm = out.divide(half).normalize().multiplyScalar(.85).addScaledVector(d, .25).addScaledVector(unit(i, 2), rough); norm.y += .22; norm.normalize();
+    const from = at.clone().addScaledVector(d, -.5 * size), side = unit(i, 3).cross(d).normalize();
+    for (let f = 0; f < faces; f++) { if (f) side.applyAxisAngle(d, Math.PI / faces); s.card(from, d, side, size, tiles[(i + f) % tiles.length], norm, sway * (.4 + .6 * depth), light, bow, wide); }
+  });
+}
+/* Grows wood by halves: each limb wanders, lifts or droops, and carries smaller ones. Returns limbs [[point, radius]...] by level and the clumps at their ends. */
+function grow(o, seed) {
+  let k = seed * 1000; const r = (lo = 0, hi = 1) => lo + (hi - lo) * hash(++k, seed, 88), limbs = [], clumps = [];
+  const limb = (at, dir, len, rad, level) => {
+    const L = o.levels[level], pts = [[at.clone(), rad]], d = dir.clone(), m = L.steps || 5, p = at.clone();
+    for (let q = 1; q <= m; q++) { d.addScaledVector(unit(++k, seed), L.wander || .15); d.y += (L.lift || 0) / m; d.normalize(); p.addScaledVector(d, len / m); pts.push([p.clone(), rad * (1 - (1 - (L.taper || .35)) * q / m)]); }
+    limbs.push([level, pts]); const next = o.levels[level + 1];
+    if (!next) { const t = L.clump; for (let q = 0; q < (L.clumps || 2); q++) { const f = Math.min(m, Math.round(m * (1 - q * .38 / (L.clumps || 2) * 2))), at = pts[f][0].clone().addScaledVector(unit(++k, seed), t * .35); clumps.push([at, d.clone().addScaledVector(unit(++k, seed), .3).normalize(), t * r(.8, 1.2)]); } return; }
+    for (let q = 0; q < next.n; q++) {
+      const f = (next.from ?? .35) + (1 - (next.from ?? .35)) * (q + r(.2, .8)) / next.n, i = Math.min(m - 1, Math.floor(f * m)), at = pts[i][0].clone().lerp(pts[i + 1][0], f * m - i), turn = q * 2.4 + r(0, .9);
+      c.copy(pts[i + 1][0]).sub(pts[i][0]).normalize(); const s1 = new THREE.Vector3(1, .01, .2).cross(c).normalize(), s2 = c.clone().cross(s1), open = next.open * r(.8, 1.2), go = c.clone().multiplyScalar(Math.cos(open)).addScaledVector(s1, Math.sin(open) * Math.cos(turn)).addScaledVector(s2, Math.sin(open) * Math.sin(turn));
+      limb(at, go.normalize(), len * next.len * (next.shape ? next.shape(f) : 1) * r(.75, 1.2), pts[i][1] * (next.thick || .55), level + 1);
+    }
+  };
+  for (let q = 0; q < (o.trunks || 1); q++) { const t = q * 2.4 + seed, l = o.lean || .06; limb(new THREE.Vector3(.12 * Math.cos(t) * (o.trunks > 1), -.15, .12 * Math.sin(t) * (o.trunks > 1)), new THREE.Vector3(l * Math.cos(t), 1, l * Math.sin(t)).normalize(), o.height * r(.85, 1.1), o.radius * r(.8, 1.1), 0); }
+  return {limbs, clumps};
+}
+const GROWN = {
+  // Aleppo pine: bare leaning trunk, crooked limbs, light rounded plates of needles.
+  pine: {o: {height: 6.2, radius: .19, lean: .16, levels: [{wander: .1, steps: 7, taper: .3}, {n: 11, from: .34, open: 1.15, len: .46, lift: .75, wander: .16, thick: .5, shape: f => 1.25 - .75 * f}, {n: 5, from: .3, open: .8, len: .42, lift: .5, clump: .24, clumps: 5}]}, tiles: ['pine', 'pine2'], bark: 3, more: {reach: 2.3, rough: .1, wide: 1.15, bow: .3}, seeds: [1, 2]},
+  pineYoung: {o: {height: 4.4, radius: .11, lean: .1, levels: [{wander: .06, steps: 6, taper: .25}, {n: 15, from: .12, open: 1.1, len: .42, lift: .6, wander: .12, thick: .45, shape: f => 1.3 - f}, {n: 4, from: .3, open: .75, len: .45, lift: .4, clump: .2, clumps: 5}]}, tiles: ['pine', 'pine2'], bark: 3, more: {reach: 2.3, rough: .1, wide: 1.15, bow: .3}, seeds: [3]},
+  // Tamarisk: a fan of bare trunks under a round crown of fine upright shoots.
+  tamarisk: {o: {height: 2.3, radius: .1, lean: .8, trunks: 5, levels: [{wander: .14, steps: 6, lift: .5, taper: .45}, {n: 5, from: .5, open: .8, len: .6, lift: .3, wander: .2, thick: .6}, {n: 5, from: .2, open: .8, len: .6, lift: .35, clump: .24, clumps: 3}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 2.5, droop: -.35, bow: .12, sway: 1.5}, seeds: [4, 5]},
+  // An old tamarisk of the beaches: branches above the head of a walker, a broad crown over the sand.
+  tamariskTall: {o: {height: 3.4, radius: .17, lean: .4, trunks: 2, levels: [{wander: .12, steps: 6, lift: .3, taper: .5}, {n: 8, from: .62, open: 1.05, len: .75, lift: .35, wander: .2, thick: .6}, {n: 6, from: .25, open: .85, len: .5, lift: .1, clump: .32, clumps: 5}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 2.5, droop: .15, bow: .2, sway: 1.5}, seeds: [10]},
+  // A sheltered tamarisk: a dense round crown that hides most of its trunks.
+  tamariskRound: {o: {height: 2.7, radius: .15, lean: .5, trunks: 4, levels: [{wander: .14, steps: 6, lift: .4, taper: .45}, {n: 7, from: .3, open: 1.05, len: .62, lift: .25, wander: .2, thick: .6}, {n: 5, from: .2, open: .9, len: .5, lift: .1, clump: .3, clumps: 3}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 2.5, droop: .1, bow: .25, sway: 1.3, rough: .14}, seeds: [11]},
+  cypress: {o: {height: 7.6, radius: .13, lean: .01, levels: [{wander: .015, steps: 8, taper: .12}, {n: 64, from: .05, open: .5, len: .15, lift: 1.2, wander: .1, thick: .3, steps: 3, shape: f => 1.15 * Math.min(1, 6 * f) * (1.08 - f * .85), clump: .3, clumps: 2}]}, tiles: ['cypress'], bark: 3, more: {reach: 3.2, bow: 0, sway: .6}, seeds: [6]},
+  fig: {o: {height: 1.7, radius: .12, lean: .45, trunks: 3, levels: [{wander: .2, steps: 5, lift: .2}, {n: 5, from: .35, open: .9, len: .7, lift: .4, thick: .6}, {n: 4, from: .3, open: .8, len: .5, lift: .3, clump: .3, clumps: 2}]}, tiles: ['fig'], bark: 2, more: {reach: 2.6}, seeds: [7]},
+  eucalyptus: {o: {height: 9, radius: .25, lean: .07, levels: [{wander: .07, steps: 8, taper: .3}, {n: 10, from: .3, open: .65, len: .42, lift: .5, thick: .5, shape: f => 1.2 - .5 * f}, {n: 6, from: .3, open: .7, len: .42, lift: -.1, clump: .5, clumps: 3}]}, tiles: ['eucalyptus'], bark: 2, more: {reach: 2.8, droop: .8, bow: .3, sway: 1.6}, seeds: [8]},
+  oleander: {o: {height: .9, radius: .04, lean: .5, trunks: 6, levels: [{wander: .1, steps: 4, lift: .4}, {n: 4, from: .3, open: .5, len: .8, lift: .5, thick: .6, clump: .3, clumps: 3}]}, tiles: ['oleander'], bark: 2, more: {reach: 2.7}, seeds: [9]},
+};
+const SCANNED = {olive1: ['olive', 'olive2'], olive2: ['olive', 'olive2'], broad: ['carob'], bush1: ['carob'], bush2: ['carob']};
+const scanMore = {olive1: {reach: 3, sway: 1}, olive2: {reach: 3, sway: 1}, broad: {reach: 3.1}, bush1: {reach: 2.7}, bush2: {reach: 2.7}};
+
+// Both levels of a model; `far` has fewer, larger clumps.
+function build(clumps, tiles, more, wood) { return [0, 1].map(far => { const s = sheaf(); wood(s, far); dress(s, clumps, tiles, {...more, ...(far ? {every: 4, grow: 1.8, faces: 1} : {})}); return s.done(); }); }
+function grown({o, tiles, bark, more, seeds}) {
+  return seeds.map(q => { const {limbs, clumps} = grow(o, q); return build(clumps, tiles.map(k => TILE[k]), more, (s, far) => { for (const [level, pts] of limbs) if (level < (far ? o.levels.length - 1 : 3)) s.limb(far ? pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1) : level > 1 ? [pts[0], pts[2] || pts[1], pts[pts.length - 1]] : pts, far ? 4 : [8, 5, 3][level], bark); }); });
+}
+function scanned(name, doc, bin) {
+  const e = doc[name], get = (T, [start, size]) => new T(bin, start, size), rows = get(Float32Array, e.cards), clumps = [];
+  for (let k = 0; k < rows.length; k += 7) clumps.push([new THREE.Vector3().fromArray(rows, k), new THREE.Vector3().fromArray(rows, k + 3), rows[k + 6]]);
+  return build(clumps, SCANNED[name].map(k => TILE[k]), scanMore[name], (s, far) => { const l = e.wood[far]; s.wood({pos: Array.from(get(Int16Array, l.p), v => v / 32767 * e.size), nor: Array.from(get(Int8Array, l.n)), uvs: Array.from(get(Uint16Array, l.t), v => v / 65535), tri: get(Uint16Array, l.i)}, e.tile ?? 2, p => .55 + .4 * ramp(e.top * .75, e.top * .2, p.y)); });
+}
+// A palm: ringed trunk and a head of arching fronds, the lowest dry and hanging.
+const palm = () => [[0, 1].map(far => {
+  const s = sheaf(), H = 5.2, m = far ? 16 : 46; s.limb(Array.from({length: far ? 3 : 9}, (_, k, q = k / (far ? 2 : 8)) => [new THREE.Vector3(.25 * q * q, -.1 + H * q, 0), .2 - .05 * q + .02 * (k % 2)]), far ? 5 : 9, 0);
+  for (let k = 0; k < m; k++) { const t = 1.35 - 2.35 * k / m, A = k * 2.4, d = new THREE.Vector3(Math.cos(A) * Math.cos(t), Math.sin(t), Math.sin(A) * Math.cos(t)), side = new THREE.Vector3(-Math.sin(A), 0, Math.cos(A)), at = new THREE.Vector3(.25, H, 0), norm = d.clone().multiplyScalar(.5).add(up).normalize(); s.card(at, d, side.negate(), 2.6, TILE.frond, norm, .8, .55 + .45 * ramp(-1, .8, t), .55 * Math.cos(t), .62); }
+  return s.done();
+})];
+// Cushions, tufts and succulents: cards standing on the ground around a middle; `open` is how far they lean outwards.
+// `dome` closes a cushion: most cards lie on it like shingles, the others stand out of it.
+function pad({tiles, near, far, size, open = 1.2, foot = .3, flat = 1, bow = .1, wide = 1, sway = .5, dome = 0}) {
+  return [[near, far].map((m, l) => {
+    const s = sheaf(); for (let k = 0; k < m; k++) {
+      const f = (k + .5) / m, t = open * Math.sqrt(f) * (.85 + .3 * hash(k, 41)), A = k * 2.4 + hash(k, 42), d = new THREE.Vector3(Math.cos(A) * Math.sin(t), Math.cos(t) * flat, Math.sin(A) * Math.sin(t)), full = d.length() * size * (.85 + .25 * hash(k, 43)), len = full * (1 - dome) * (l ? 1.2 : 1); d.normalize();
+      const at = new THREE.Vector3(Math.cos(A), 0, Math.sin(A)).multiplyScalar(foot * Math.sqrt(f)); at.y = -.06; at.addScaledVector(d, full * dome); const side = l || k % 3 ? new THREE.Vector3(-Math.sin(A), 0, Math.cos(A)).applyAxisAngle(d, .9 * (hash(k, 44) - .5)) : unit(k, 9).cross(d).normalize(), norm = d.clone().multiplyScalar(.8).addScaledVector(up, .45).addScaledVector(unit(k, 8), .25).normalize();
+      if (dome && k % 4) { const lay = l ? 1 : .74, rise = new THREE.Vector3(-Math.cos(A) * Math.cos(t), Math.sin(t), -Math.sin(A) * Math.cos(t)).multiplyScalar(.9).addScaledVector(d, .42).normalize(); at.copy(d).multiplyScalar(full * .8).addScaledVector(rise, -.5 * lay * size); at.y = Math.max(at.y, -.12 * size); s.card(at, rise, new THREE.Vector3(-Math.sin(A), 0, Math.cos(A)).applyAxisAngle(d, .5 * (hash(k, 44) - .5)), lay * size, tiles[k % tiles.length], norm, sway, .5 + .3 * ramp(1.5, .4, t) + .2 * hash(k, 45), .1, 1.15); continue; }
+      s.card(at, d, side, len, tiles[k % tiles.length], norm, sway, .72 + .28 * hash(k, 45), bow, wide * (l ? 1.3 : 1));
+    } return s.done();
+  })];
+}
+const LOW = {
+  spurge: () => pad({tiles: [TILE.spurge], near: 60, far: 16, size: 1.05, open: 1.5, foot: .15, flat: .95, dome: .42, wide: 1.1}),
+  twigs: () => pad({tiles: [TILE.twigs], near: 34, far: 11, size: 1.05, open: 1.45, foot: .15, flat: .95, dome: .25, wide: 1.1}),
+  thyme: () => pad({tiles: [TILE.thyme, TILE.thyme, TILE.spurge], near: 60, far: 16, size: 1.05, open: 1.5, foot: .15, flat: .9, dome: .4, wide: 1.1}),
+  grass: () => pad({tiles: [TILE.grass, TILE.oats], near: 7, far: 3, size: 1, open: .5, foot: .35, bow: .05, sway: 1.6}),
+  oats: () => pad({tiles: [TILE.oats], near: 5, far: 2, size: 1.2, open: .35, foot: .3, sway: 2}),
+  agave: () => pad({tiles: [TILE.agave], near: 26, far: 12, size: 1.2, open: 1.35, foot: .12, bow: -.18, wide: .9, sway: 0}),
+  prickly: () => pad({tiles: [TILE.prickly], near: 12, far: 5, size: 1.3, open: .75, foot: .5, bow: 0, sway: 0}),
+  bougainvillea: () => pad({tiles: [TILE.bougainvillea], near: 40, far: 14, size: 1, open: 1.5, foot: .5, bow: .4}),
+  ivy: () => pad({tiles: [TILE.fig, TILE.eucalyptus], near: 26, far: 9, size: .8, open: 1.4, foot: .4, bow: .35}),
+};
+// Species to models. Each model: {near, far, radius of the crown, height, row on the sheet of flat views}.
+export const models = {}; const SPECIES = {olive: ['olive1', 'olive2'], carob: ['broad'], mastic: ['bush1', 'bush2']};
+let started, ready = false; export const isReady = () => ready;
+/* Loads the scans and grows the rest, once. */
+export function loadModels() {
+  return started ||= (async () => {
+    sheetsOf(); const [doc, bin] = await Promise.all([fetch(BASE + 'trees.json').then(r => r.json()), fetch(BASE + 'trees.bin').then(r => r.arrayBuffer())]); let row = 0;
+    const keep = (k, list) => { (models[k] ||= []).push(...list.map(([near, far]) => { const B = near.boundingBox, S = B.getSize(new THREE.Vector3()); return {near, far, radius: Math.max(.2, (S.x + S.z) / 4), height: B.max.y, row: row++}; })); }, rest = () => new Promise(r => setTimeout(r));
+    for (const k in SPECIES) for (const q of SPECIES[k]) { keep(k, [scanned(q, doc, bin)]); await rest(); }
+    for (const k in GROWN) { keep(k, grown(GROWN[k])); await rest(); } keep('palm', palm()); for (const k in LOW) keep(k, LOW[k]()); ready = true;
+  })();
+}
+
+// --- Material ----------------------------------------------------------------
+const WIND = `
+  #ifdef USE_INSTANCING
+  { vec3 root = (modelMatrix * instanceMatrix[3]).xyz; float gust = 0.55 + 0.45 * sin(uTime * 0.6 + root.x * 0.03 + root.z * 0.021), beat = uTime * 1.9 + root.x * 0.7 + root.z * 0.9;
+    transformed += look.y * gust * (0.012 + 0.012 * position.y) * vec3(sin(beat + position.y * 1.3), 0.35 * sin(beat * 1.7 + position.x * 5.0), cos(beat * 0.83 + position.z * 2.0)) + look.y * 0.006 * sin(uTime * 7.0 + position.x * 23.0 + position.z * 19.0); }
+  #endif
+`;
+// Colour of the wood or the leaf; small far leaves keep their share of the sheet.
+const PICK = `
+  vec4 leafC = texture2D(map, vMapUv); vec3 barkC = texture2D(uBarkC, vMapUv).rgb; bool wood = vLook.x > 0.5;
+  { vec2 q = vMapUv * vec2(2048.0, 2560.0); float lod = 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q)))); leafC.a *= 1.0 + 0.2 * max(0.0, lod); }
+  diffuseColor *= wood ? vec4(barkC, 1.0) : leafC;
+`;
+// Leaves let some of the sun through and shine a little.
+const THROUGH = `
+void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 p, const in vec3 nn, const in vec3 v, const in vec3 cc, const in PhysicalMaterial material, inout ReflectedLight r) {
+  RE_Direct_Physical(directLight, p, nn, v, cc, material, r);
+  float back = saturate(0.35 - 0.65 * dot(nn, directLight.direction)), glow = pow(saturate(dot(-v, directLight.direction)), 4.0); r.directDiffuse += leafy * (0.42 * back + 0.5 * glow) * directLight.color * BRDF_Lambert(material.diffuseColor) * vec3(1.15, 1.2, 0.6);
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Leaf
+`;
+const hook = (m, f, key) => { m.onBeforeCompile = f; m.customProgramCacheKey = () => key; return m; };
+let mats;
+/* Material of the models and the one that casts their shadows. */
+export function plantMaterial() {
+  if (mats) return mats; const {leafC, leafN, barkC, barkN} = sheetsOf(), shared = s => Object.assign(s.uniforms, {uBarkC: {value: barkC}, uBarkN: {value: barkN}, uTime: clock});
+  const vertex = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 look; varying vec3 vLook; uniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLook = look;' + WIND); };
+  const m = hook(new THREE.MeshStandardMaterial({map: leafC, normalMap: leafN, side: THREE.DoubleSide, alphaTest: .42, roughness: .72, metalness: 0}), s => {
+    shared(s); vertex(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLook; uniform sampler2D uBarkC, uBarkN; float leafy = 1.0;').replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + THROUGH)
+      .replace('#include <map_fragment>', PICK + 'leafy = wood ? 0.0 : 1.0;\nif (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) > smoothstep(0.4, 1.3, length(vViewPosition))) discard;')
+      .replace('#include <color_fragment>', '#ifdef USE_COLOR\nif (!wood) diffuseColor.rgb *= vColor;\n#endif')
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal; mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv); vec3 leafN = texture2D(normalMap, vNormalMapUv).xyz, barkN = texture2D(uBarkN, vNormalMapUv).xyz;')
+      .replace('#include <normal_fragment_maps>', '{ vec3 t = (wood ? barkN : leafN) * 2.0 - 1.0; t = vec3(t.x, -t.y, wood ? t.z : 0.75) * vec3(wood ? 1.4 : 0.8, wood ? 1.4 : 0.8, 1.0); normal = normalize(tbn * t); }')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = wood ? 0.95 : roughness;')
+      .replace('#include <aomap_fragment>', '{ float shade = vLook.z * (wood ? 1.0 : 0.45 + 0.55 * leafN.z); reflectedLight.indirectDiffuse *= wood ? shade : 0.5 + shade; reflectedLight.indirectSpecular *= shade * 0.5; reflectedLight.directDiffuse *= 0.35 + 0.65 * shade; reflectedLight.directSpecular *= shade; }');
+  }, 'plant');
+  const d = hook(new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: leafC, alphaTest: .42, side: THREE.DoubleSide}), s => { shared(s); vertex(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLook; uniform sampler2D uBarkC;').replace('#include <map_fragment>', PICK); }, 'plantDepth');
+  return mats = {m, d};
+}
+
+// --- Flat views for the distance ---------------------------------------------
+// Each model seen from eight sides at two heights: colour (square root, times opacity) and normal in the space of the model.
+const VIEWS = 8, LIFT = [.1, .85], CELL = SMALL ? 64 : 128, ROWN = 32;
+let flat;
+const flatSheet = () => { if (flat) return flat; const o = {minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, anisotropy: 4}, W = VIEWS * 2 * CELL, H = ROWN * CELL; return flat = {c: new THREE.WebGLRenderTarget(W, H, o), n: new THREE.WebGLRenderTarget(W, H, o), frames: Array.from({length: ROWN}, () => new THREE.Vector4(1, 0, 0, 0)), drawn: false}; };
+/* Draws the flat views, once the sheets are there. Returns whether they are ready. */
+export function drawFlat(renderer) {
+  const f = flatSheet(); if (f.drawn) return true; const {leafC, leafN, barkC, barkN} = sheetsOf(); if (!ready || ![leafC, leafN, barkC, barkN].every(t => t.image?.complete !== false && t.image)) return false;
+  const m = new THREE.ShaderMaterial({side: THREE.DoubleSide, uniforms: {map: {value: leafC}, uLeafN: {value: leafN}, uBarkC: {value: barkC}, uMode: {value: 0}}, vertexShader: 'attribute vec3 look; varying vec3 vLook, vN; varying vec2 vMapUv; void main() { vLook = look; vN = normal; vMapUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vLook, vN; varying vec2 vMapUv; uniform sampler2D map, uLeafN, uBarkC; uniform int uMode; void main() { vec4 diffuseColor = vec4(1.0);${PICK} if (diffuseColor.a < 0.42) discard; float shade = wood ? vLook.z : vLook.z * (0.45 + 0.55 * texture2D(uLeafN, vMapUv).z); gl_FragColor = uMode == 0 ? vec4(sqrt(diffuseColor.rgb), 1.0) : vec4(normalize(vN) * 0.5 + 0.5, shade); }`});
+  const scene = new THREE.Scene(), mesh = new THREE.Mesh(undefined, m), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100); scene.add(mesh); mesh.frustumCulled = false;
+  const old = renderer.getRenderTarget(), clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate; renderer.setClearColor(0, 0); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
+  for (const [mode, rt] of [[0, f.c], [1, f.n]]) {
+    m.uniforms.uMode.value = mode; renderer.setRenderTarget(rt); rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); renderer.setRenderTarget(rt); renderer.clear();
+    for (const k in models) for (const e of models[k]) {
+      const R = Math.max(e.near.boundingSphere.radius, .1) * 1.02, C0 = e.near.boundingSphere.center; mesh.geometry = e.near; f.frames[e.row].set(R, C0.y, C0.x, C0.z); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = .01; cam.far = 4 * R; cam.updateProjectionMatrix();
+      for (let l = 0; l < 2; l++) for (let v = 0; v < VIEWS; v++) { const A = v / VIEWS * 6.2832; cam.position.set(Math.sin(A) * Math.cos(LIFT[l]), Math.sin(LIFT[l]), Math.cos(A) * Math.cos(LIFT[l])).multiplyScalar(2 * R).add(C0); cam.lookAt(C0); rt.viewport.set((l * VIEWS + v) * CELL, e.row * CELL, CELL, CELL); renderer.setRenderTarget(rt); renderer.render(scene, cam); }
+    }
+    rt.viewport.set(0, 0, rt.width, rt.height);
+  }
+  renderer.setRenderTarget(old); renderer.setClearColor(clear, alpha); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows; m.dispose(); return f.drawn = true;
+}
+const QUAD = new THREE.PlaneGeometry(2, 2); let flatMats;
+/* Material of the flat views: nothing nearer than `uFrom` metres (times the size of the plant), where the models stand. */
+export const FROM = {value: 90};
+export function flatMaterial() {
+  if (flatMats) return flatMats; const f = flatSheet(), shared = s => Object.assign(s.uniforms, {uFlatC: {value: f.c.texture}, uFlatN: {value: f.n.texture}, uFrames: {value: f.frames}, uFrom: FROM, uEyeAt: eye});
+  const vertex = s => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 plant; varying vec2 vFlat; varying vec2 vYaw; uniform vec4 uFrames[${ROWN}]; uniform float uFrom; uniform vec3 uEyeAt;`).replace('#include <begin_vertex>', `
+  vec4 fr = uFrames[int(plant.x + 0.5)]; mat4 inst = instanceMatrix; float sx = length(inst[0].xyz), sy = length(inst[1].xyz); vYaw = vec2(inst[0].x, -inst[0].z) / sx; vec3 mid = inst[3].xyz + inst[1].xyz * fr.y + inst[0].xyz * fr.z + inst[2].xyz * fr.w;
+  vec3 eyeward = isOrthographic ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(cameraPosition - mid); float gap = distance(uEyeAt, inst[3].xyz), lift = asin(clamp(eyeward.y, -1.0, 1.0));
+  float turn = atan(eyeward.x, eyeward.z) - atan(vYaw.y, vYaw.x), side = mod(floor(turn / 6.2832 * ${VIEWS}.0 + 0.5), ${VIEWS}.0), high = lift > ${((LIFT[0] + LIFT[1]) / 2).toFixed(2)} ? 1.0 : 0.0;
+  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), eyeward) + vec3(1e-5, 0.0, 0.0)), over = cross(eyeward, right); float shown = gap > uFrom * plant.y ? 1.0 : 0.0;
+  vFlat = (vec2(high * ${VIEWS}.0 + side, plant.x) + 0.5 + position.xy * 0.496) / vec2(${2 * VIEWS}.0, ${ROWN}.0);
+  vec3 transformed = shown * fr.x * (right * position.x * sx + over * position.y * mix(sy, sx, high * 0.5)); vec3 flatMid = mid;`)
+    .replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * vec4(flatMid + transformed, 1.0); gl_Position = projectionMatrix * mvPosition;').replace('#include <worldpos_vertex>', '#if defined(USE_ENVMAP) || defined(DISTANCE) || defined(USE_SHADOWMAP) || defined(USE_TRANSMISSION) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = modelMatrix * vec4(flatMid + transformed, 1.0);\n#endif'); };
+  const m = hook(new THREE.MeshStandardMaterial({side: THREE.DoubleSide, alphaTest: .4, roughness: .85, metalness: 0}), s => {
+    shared(s); vertex(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFlat, vYaw; uniform sampler2D uFlatC, uFlatN; const float leafy = 1.0;').replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + THROUGH)
+      .replace('#include <map_fragment>', 'vec4 fc = texture2D(uFlatC, vFlat), fn = texture2D(uFlatN, vFlat); { vec2 q = vFlat * ' + `vec2(${2 * VIEWS * CELL}.0, ${ROWN * CELL}.0)` + '; float lod = 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q)))); diffuseColor.a = fc.a * (1.0 + 0.25 * max(0.0, lod)); } fc.rgb /= max(fc.a, 0.05); diffuseColor.rgb = fc.rgb * fc.rgb;')
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 fm = fn.xyz / max(fc.a, 0.05) * 2.0 - 1.0; fm = vec3(vYaw.x * fm.x + vYaw.y * fm.z, fm.y, -vYaw.y * fm.x + vYaw.x * fm.z); vec3 normal = normalize((viewMatrix * vec4(fm, 0.0)).xyz), nonPerturbedNormal = normal;')
+      .replace('#include <aomap_fragment>', '{ float shade = clamp(fn.a / max(fc.a, 0.05), 0.0, 1.0); reflectedLight.indirectDiffuse *= 0.5 + shade; reflectedLight.indirectSpecular *= shade * 0.5; reflectedLight.directDiffuse *= 0.2 + 0.42 * shade; reflectedLight.directSpecular *= 0.5 * shade; }');
+  }, 'flat');
+  const d = hook(new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, alphaTest: .4, side: THREE.DoubleSide}), s => { shared(s); vertex(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFlat; uniform sampler2D uFlatC;').replace('#include <map_fragment>', 'diffuseColor.a = texture2D(uFlatC, vFlat).a;'); }, 'flatDepth');
+  return flatMats = {m, d};
+}
+const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+export const stand = (t, m = M4) => m.compose(P.set(t.x, t.z, -t.y), Q.setFromAxisAngle(up, t.turn), S.set(t.wide, t.tall, t.wide));
+/* Flat views of a list of plants {x, y, z, model, turn, wide, tall, tint, from}, as one mesh. */
+export function flats(list) {
+  const {m, d} = flatMaterial(), g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, QUAD.attributes[k]); g.setIndex(QUAD.index); const plant = new Float32Array(2 * list.length), o = new THREE.InstancedMesh(g, m, list.length), box = new THREE.Box3();
+  list.forEach((t, i) => { o.setMatrixAt(i, stand(t)); o.setColorAt(i, C.set(t.tint)); plant[2 * i] = t.model.row; plant[2 * i + 1] = t.from ?? 1; box.expandByPoint(P.set(t.x, t.z, -t.y)); }); g.setAttribute('plant', new THREE.InstancedBufferAttribute(plant, 2)); box.expandByScalar(9);
+  o.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); o.boundingBox = box; o.customDepthMaterial = d; o.receiveShadow = true; o.name = 'far plants'; return o;
+}
+/* A mesh of up to `most` plants of one model at one level; `fill` sets them. */
+export function crowd(geometry, most, cast) {
+  const {m, d} = plantMaterial(), o = new THREE.InstancedMesh(geometry, m, most); o.setColorAt(0, C.set(1, 1, 1)); o.count = 0; o.frustumCulled = false; o.customDepthMaterial = d; o.castShadow = cast; o.receiveShadow = true; o.name = 'plants';
+  o.fill = list => { o.count = Math.min(most, list.length); for (let i = 0; i < o.count; i++) { o.setMatrixAt(i, stand(list[i])); o.setColorAt(i, C.set(list[i].tint)); } o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = true; o.visible = o.count > 0; }; return o;
+}

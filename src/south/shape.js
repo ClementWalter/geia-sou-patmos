@@ -23,10 +23,10 @@ export const resample = (L, step) => L.flatMap((p, i) => { if (!i) return [p]; c
 export class Heap {
   constructor(name) { this.name = name; this.parts = new Map(); }
   part(m) { if (!this.parts.has(m)) this.parts.set(m, {p: [], n: [], c: [], i: []}); return this.parts.get(m); }
-  // A face, counter-clockwise from outside; N gives a normal for each corner.
+  // A face, counter-clockwise from outside; N gives a normal for each corner, a list of tints a colour for each.
   face(m, pts, tint = 0xffffff, N) {
-    const s = this.part(m), at = s.p.length / 3, n = N ? null : unit(cross(sub(pts[1], pts[0]), sub(pts[pts.length - 1], pts[0]))); C.set(tint);
-    pts.forEach((p, k) => { const v = n || N[k]; s.p.push(p[0], p[2], -p[1]); s.n.push(v[0], v[2], -v[1]); s.c.push(C.r, C.g, C.b); });
+    const s = this.part(m), at = s.p.length / 3, n = N ? null : unit(cross(sub(pts[1], pts[0]), sub(pts[pts.length - 1], pts[0]))); if (!Array.isArray(tint)) C.set(tint);
+    pts.forEach((p, k) => { if (Array.isArray(tint)) C.set(tint[k]); const v = n || N[k]; s.p.push(p[0], p[2], -p[1]); s.n.push(v[0], v[2], -v[1]); s.c.push(C.r, C.g, C.b); });
     for (let k = 2; k < pts.length; k++) s.i.push(at, at + k - 1, at + k);
   }
   // A flat cover over any outline, seen from above or below.
@@ -96,7 +96,7 @@ export function house(h, {pts, foot, roof, par = .3, m = 'limewash', tint = 0xfa
 }
 /* A dry-stone wall under a thick coat of lime, along `line` of [x, y, top].
    The stones go down to the ground; the coat is uneven, as the brush left it. */
-export function limedWall(h, line, w = .45, seed = 1, {closed = false, body = 'fieldstone', tint, stones} = {}) {
+export function limedWall(h, line, w = .45, seed = 1, {closed = false, body = 'fieldstone', tint, stones, coat: [paint, white] = ['plaster_old', 0xfcfaf4]} = {}) {
   const L = resample(line, stones ? .27 : .8), n = L.length, end = i => closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i));
   const ring = L.map(([x, y, z], i) => { const a = L[end(i - 1)], b = L[end(i + 1)], d = unit([b[0] - a[0], b[1] - a[1]]), o = [d[1], -d[0]], k = w / 2 * (.88 + .3 * hash(i, seed)), t = z + (stones ? .1 : .07) * (hash(i, seed, 2) - .5), g = Math.min(ground(x + o[0] * .3, y + o[1] * .3), ground(x - o[0] * .3, y - o[1] * .3)) - .35; return {x, y, o, k, t, g, drip: [.16 + .16 * hash(i, seed, 3), .16 + .16 * hash(i, seed, 4)]}; });
   const pt = (q, s, z) => [q.x + q.o[0] * s, q.y + q.o[1] * s, z];
@@ -104,12 +104,12 @@ export function limedWall(h, line, w = .45, seed = 1, {closed = false, body = 'f
   const coat = q => [[1.1, q.drip[0], 1, 0], [1.12, .1, .95, .3], [.9, .025, .5, .87], [0, 0, 0, 1], [-.9, .025, -.5, .87], [-1.12, .1, -.95, .3], [-1.1, q.drip[1], -1, 0]].map(([s, dz, a, b]) => [pt(q, s * q.k, q.t - dz), [q.o[0] * a, q.o[1] * a, b]]);
   for (let i = 0; i < n - (closed ? 0 : 1); i++) {
     const a = ring[i], b = ring[(i + 1) % n], A = coat(a), B = coat(b), v = .82 + .3 * hash(i, seed, 5), grey = tint ?? new THREE.Color(v, v * .97, v * .92);
-    for (let k = 0; k < 6; k++) h.face('plaster_old', [A[k][0], B[k][0], B[k + 1][0], A[k + 1][0]], 0xfcfaf4, [A[k][1], B[k][1], B[k + 1][1], A[k + 1][1]]);
+    for (let k = 0; k < 6; k++) h.face(paint, [A[k][0], B[k][0], B[k + 1][0], A[k + 1][0]], white, [A[k][1], B[k][1], B[k + 1][1], A[k + 1][1]]);
     h.face(body, [pt(a, a.k, a.g), pt(b, b.k, b.g), pt(b, b.k, b.t - .08), pt(a, a.k, a.t - .08)], grey); h.face(body, [pt(b, -b.k, b.g), pt(a, -a.k, a.g), pt(a, -a.k, a.t - .08), pt(b, -b.k, b.t - .08)], grey);
   }
   // Loose stones laid in rough courses on both faces: [x, y, z, size].
   if (stones) ring.forEach((q, i) => { for (const s of [-1, 1]) { let z = Math.max(q.t - .95, ground(...pt(q, s * q.k, 0).slice(0, 2))) + .02, m = 0; while (z < q.t - .2 && m < 6) { const r = .11 + .1 * hash(i, m, seed + (s > 0 ? 40 : 60)), along = .3 * (hash(i, m, seed + 80) - .5); const [x, y] = pt(q, s * (q.k + .01), 0); stones.push([x - q.o[1] * along, y + q.o[0] * along, z + r * .5, r * .82]); z += r * 1.1; m++; } } });
-  if (!closed) for (const [q, s] of [[ring[0], 1], [ring[n - 1], -1]]) { h.face(body, [pt(q, -q.k * s, q.g), pt(q, q.k * s, q.g), pt(q, q.k * s, q.t - .08), pt(q, -q.k * s, q.t - .08)], tint); const c = coat(q).map(p => p[0]); h.face('plaster_old', s > 0 ? [...c].reverse() : c, 0xfcfaf4); }
+  if (!closed) for (const [q, s] of [[ring[0], 1], [ring[n - 1], -1]]) { h.face(body, [pt(q, -q.k * s, q.g), pt(q, q.k * s, q.g), pt(q, q.k * s, q.t - .08), pt(q, -q.k * s, q.t - .08)], tint); const c = coat(q).map(p => p[0]); h.face(paint, s > 0 ? [...c].reverse() : c, white); }
 }
 // Sand blown against a platform: a skirt from its edge down to the ground, steeper where it stands high.
 export function skirt(h, P, z, m = 'sand', tint = 0xffffff) {
@@ -140,20 +140,19 @@ export function outcrop(scene, name, list, m = 'boulder', tint = 0xffffff) {
     mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.name = name + ' rocks'; scene.add(mesh);
   });
 }
-// Small stones of walls and steps, each at its own height: [x, y, z, size]. Cells of SPLIT metres are culled one by one,
-// simpler from 30 m and gone from 140 m, where the body of the wall is enough; that body casts the shadow.
-const SPLIT = 15;
-export function rubble(scene, name, list, m = 'boulder') {
+// Small stones of walls and steps, each at its own height: [x, y, z, size]. Cells of `split` metres are culled one by one,
+// simpler from `mid` metres and gone from `gone`. Stones of a wall cast no shadow: its body does.
+export function rubble(scene, name, list, {m = 'boulder', split = 15, mid: plain = 30, gone = 140, cast = false, tone = [1.25, 1.2, 1.12]} = {}) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), K = new THREE.Color(), cells = new Map(), mat = matter(m, {world: true, scale: 1.4});
-  for (const s of list) { const k = Math.floor(s[0] / SPLIT) + '_' + Math.floor(s[1] / SPLIT); cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]); }
+  for (const s of list) { const k = Math.floor(s[0] / split) + '_' + Math.floor(s[1] / split); cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]); }
   let c = 0; for (const mine of cells.values()) {
     const lod = new THREE.LOD(), mid = [0, 1, 2].map(i => mine.reduce((t, s) => t + s[i], 0) / mine.length), shape = c++ % 3; lod.position.copy(V(...mid)); lod.name = name + ' stones';
-    for (const [detail, from] of [[1, 0], [0, 30]]) {
+    for (const [detail, from] of [[1, 0], [0, plain]]) {
       const mesh = new THREE.InstancedMesh(rocks(detail)[shape], mat, mine.length);
-      mine.forEach(([x, y, z, r], k) => { const h = i => hash(k, c, i); E.set(.8 * (h(1) - .5), 6.28 * h(2), .8 * (h(3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, z), Q.setFromEuler(E), new THREE.Vector3(r * (1 + .5 * h(4)), r * (.75 + .3 * h(5)), r))); const v = .72 + .4 * h(6); mesh.setColorAt(k, K.setRGB(1.25 * v, 1.2 * v, v * (1.06 + .12 * h(7)))); });
-      mesh.position.copy(lod.position).negate(); mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.name = name + ' stones'; lod.addLevel(mesh, from);
+      mine.forEach(([x, y, z, r], k) => { const h = i => hash(k, c, i); E.set(.8 * (h(1) - .5), 6.28 * h(2), .8 * (h(3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, z), Q.setFromEuler(E), new THREE.Vector3(r * (1 + .5 * h(4)), r * (.75 + .3 * h(5)), r))); const v = .72 + .4 * h(6); mesh.setColorAt(k, K.setRGB(tone[0] * v, tone[1] * v, v * (tone[2] - .06 + .12 * h(7)))); });
+      mesh.position.copy(lod.position).negate(); mesh.receiveShadow = true; mesh.castShadow = cast && detail === 1; mesh.computeBoundingSphere(); mesh.name = name + ' stones'; lod.addLevel(mesh, from);
     }
-    lod.addLevel(new THREE.Object3D(), 140); scene.add(lod);
+    lod.addLevel(new THREE.Object3D(), gone); scene.add(lod);
   }
 }
 // Rocks strewn in a disc, large ones in the middle: [[x, y, size, tall], ...].

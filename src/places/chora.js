@@ -1,8 +1,9 @@
-// Chora: the square of the town hall, with the houses that frame it, against photographs.
+// Chora: the square of the town hall, with the houses that frame it, and that of the taverns, against photographs.
 import * as THREE from 'three';
 import {ground, addSolid} from '../world.js';
 import {lights} from '../parts.js';
 import {Kit, facade, nearby, grow, along, rect} from '../kit.js';
+import * as tavern from '../tavern.js';
 import tex from '../../assets/tex/index.js';
 
 // Footprints, counter-clockwise from above.
@@ -11,8 +12,8 @@ const RUBBLE = [[-1549.6, -1505.2], [-1545.6, -1506.6], [-1536.1, -1509.3], [-15
 const MANSION = [[-1516.9, -1501.9], [-1509.1, -1503.3], [-1505.7, -1491.8], [-1514.6, -1491.5]];
 const QUOINS = [[-1531.7, -1506.9], [-1533, -1513.6], [-1522.4, -1514.2], [-1521.5, -1508.9]];
 const SITES = [[-1538.2, -1499.2], [-1543.4, -1505.5], [-1511.5, -1496.7], [-1512.9, -1502.2], [-1527.2, -1510.9]];
-export const claims = b => SITES.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 1.5);
-export const clear = [[[-1534, -1509], [-1514, -1509], [-1513, -1479], [-1537, -1479]]];
+export const claims = b => SITES.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 1.5) || tavern.claims(b);
+export const clear = [[[-1534, -1509], [-1514, -1509], [-1513, -1479], [-1537, -1479]], ...tavern.clear];
 
 // A wanted colour as the factor on a matter's mean.
 const toned = (name, c) => c.map((v, i) => v / tex[name].mean[i]), lin = hex => new THREE.Color(hex).toArray();
@@ -88,6 +89,6 @@ function quoinHouse(kit, near) {
 function bust(kit) { const [x, y] = [-1519.5, -1483.5], z = ground(x, y); kit.box('ashlar', x, y, z - .3, 1.3, 1.3, .55, .2, SAND); kit.box('ashlar', x, y, z + .25, .66, .66, 1.75, .2, SAND); kit.box('metal', x, y, z + 2, .5, .3, .28, .2, [.16, .15, .13]); kit.geo('metal', new THREE.SphereGeometry(.17, 16, 12), [.16, .15, .13], x, y, z + 2.52, {s: [1, 1.25, 1.05]}); addSolid(rect(x, y, 1.3, 1.3, .2), z + 2.6); }
 
 export function build(scene) {
-  const kit = new Kit(), near = new Kit(); const sign = townHall(kit, near); rubbleHouse(kit, near); mansion(kit, near); quoinHouse(kit, near); bust(near);
-  const far = kit.meshes(); far.name = 'chora'; scene.add(far, sign, nearby(near, -1528, -1499, ground(-1528, -1499) + 4, 110));
+  const kit = new Kit(), near = new Kit(); const sign = townHall(kit, near); rubbleHouse(kit, near); mansion(kit, near); quoinHouse(kit, near); bust(near); const inn = new Kit(); tavern.furnish(inn, inn);
+  const far = kit.meshes(); far.name = 'chora'; scene.add(far, sign, inn.meshes(), tavern.terrace(), nearby(near, -1528, -1499, ground(-1528, -1499) + 4, 110));
 }

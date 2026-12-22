@@ -7,12 +7,12 @@ export const ABBEY = [-1368, -1594];
 const DRESSED = [1, 1.12, 1.42];
 const LIME = [.8, .79, .76], ROOF = [.72, .7, .66], IRON = [.03, .03, .03], DARK = [.24, .15, .1];
 // Honey stone, warmer where lichen grows on the sides that face the sun, greyer to the north.
-const stoneAt = (n, seed, tone = 1) => { const s = Math.max(0, -n[1] * .85 - n[0] * .3), N = ramp(-.1, .8, n[1]), v = (.86 + .12 * hash(seed, 71)) * tone * (1 - .16 * Math.min(1, s)); return [v * (1 + .2 * s) * (1 + .22 * N), v * (.95 + .02 * s) * (1 + .5 * N), v * (.88 - .35 * s) * (1 + .75 * N)]; };
+const stoneAt = (n, seed, tone = 1) => { const s = Math.max(0, -n[1] * .85 - n[0] * .3), N = ramp(-.1, .8, n[1]), v = (.86 + .12 * hash(seed, 71)) * tone * (1 - .16 * Math.min(1, s)); return [v * (1 + .06 * s) * (1 + .22 * N), v * (.95 - .02 * s) * (1 + .5 * N), v * (.88 - .13 * s) * (1 + .75 * N)]; };
 
 // Rubble and dressed blocks brought to one family of tones.
 const TONE = {rubble: [1.12, 1.28, 1.75], sandstone: [1.24, 1.6, 2.3]}, toned = (name, c) => TONE[name] ? c.map((v, k) => v * TONE[name][k]) : c;
 // Battlements along the edges of an outline: small, close, two-horned, some of them limed.
-function merlons(kit, P, z, {step = 1.22, wide = .78, high = .85, deep = .42, limed = 0, tone = 1} = {}) {
+function merlons(kit, P, z, {step = 1.5, wide = .98, high = 1.1, deep = .45, limed = 0, tone = 1} = {}) {
   P.forEach((p, i) => {
     const q = P[(i + 1) % P.length], {l, d, n} = along(p, q), N = Math.max(1, Math.round(l / step)), w = l / N; if (l < .7) return;
     for (let k = 0; k < N; k++) {
@@ -23,10 +23,35 @@ function merlons(kit, P, z, {step = 1.22, wide = .78, high = .85, deep = .42, li
 }
 // Leaning foot between two level lines, laid as a net whose corners carry the lichen: ochre patches where the sun falls.
 const smooth = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = ramp(0, 1, x - i), g = ramp(0, 1, y - j), m = (a, b, t) => a + (b - a) * t; return m(m(hash(i, j, 91), hash(i + 1, j, 91), f), m(hash(i, j + 1, 91), hash(i + 1, j + 1, 91), f), g); };
+// Colour of the masonry at a point: brown, grey and buff stones side by side; `ochre` is the share of lichen.
+const mason = (base, ochre = 0) => p => {
+  const u = p[0] - p[1] * .63, z = p[2], fine = smooth(u / .8, z / .55), brown = ramp(.5, .72, fine), grey = ramp(.5, .75, smooth(u / 1.2 + 20, z / .8 + 7)), m = ramp(.42, .7, .7 * smooth(u / 3.1, z / 2.3) + .3 * fine) * ochre, v = .84 + .3 * smooth(u / 6 + 5, z / 5);
+  return base.map((c, k) => c * v * (1 - brown * [.2, .29, .36][k]) * (1 + grey * [-.05, .02, .14][k]) * (1 + m * [.26, .02, -.4][k]));
+};
+const sunny = n => ramp(.1, .8, -n[1]);
 function slope(kit, A, B, C, D, n, base) {
-  const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / 1.1)), H = 9, sun = ramp(.1, .8, -n[1]);
-  const at = (i, j) => mix(mix(A, B, i / W), mix(D, C, i / W), j / H), tint = p => { const u = p[0] + p[1] * .7, m = ramp(.45, .78, .65 * smooth(u / 3.1, p[2] / 2.3) + .35 * smooth(u / .9 + 9, p[2] / .8)) * sun, g = (.82 + .3 * smooth(u / 5 + 4, p[2] / 4)) * (1 + .3 * sun); return base.map((v, k) => v * g * (1 + sun * [.17, -.02, -.25][k]) * (1 + m * [.34, .06, -.46][k])); };
+  const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / .9)), H = Math.max(2, Math.round(Math.hypot(...D.map((v, k) => v - A[k])) / .8)), tint = mason(base, sunny(n));
+  const at = (i, j) => mix(mix(A, B, i / W), mix(D, C, i / W), j / H);
   for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) { const Q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; kit.poly('sandstone', Q, Q.map(tint)); }
+}
+// Round wall between two outlines, smooth, with its stones mixed.
+function drum(kit, name, P, z0, Q, z1, base) {
+  const N = P.length, H = Math.max(2, Math.round((z1 - Math.min(...z0)) / .9)), s = kit.sheet(name), at = s.p.length / 3;
+  for (let i = 0; i <= N; i++) { const k = i % N, a = along(P[(k + N - 1) % N], P[(k + 1) % N]).n, tint = mason(base, .6 * sunny(a)), out = (P[k][0] - Q[k][0]) * a[0] + (P[k][1] - Q[k][1]) * a[1], rise = z1 - z0[k], l = Math.hypot(rise, out), n = [a[0] * rise / l, a[1] * rise / l, out / l];
+    for (let j = 0; j <= H; j++) { const f = j / H, p = [P[k][0] + (Q[k][0] - P[k][0]) * f, P[k][1] + (Q[k][1] - P[k][1]) * f, z0[k] + rise * f]; kit.vertex(s, ...p, n, tint(p)); } }
+  for (let i = 0; i < N; i++) for (let j = 0; j < H; j++) { const k = at + i * (H + 1) + j, q = k + H + 1; s.i.push(k, q, q + 1, k, q + 1, k + 1); }
+}
+/* Buttress leaning on a wall at c, whose outward side is n: `w` wide, standing `deep` before the wall at its foot, dying into it at `top`. Returns its foot. */
+function buttress(kit, c, n, w, deep, top, base) {
+  const d = [-n[1], n[0]], at = (t, o) => [c[0] + d[0] * t + n[0] * o, c[1] + d[1] * t + n[1] * o], z = Math.min(...[-w, w].map(t => ground(...at(t / 2, deep)))) - 1.2, W = w / 2, V = W * .8, high = top - 1.1;
+  const wall = t => [...at(t, -1), z], foot = t => [...at(t, deep), z], head = t => [...at(t, 1.5), high], back = t => [...at(t, -1), top + .5], e = v => v.map(k => -k);
+  slope(kit, foot(-W), foot(W), head(V), head(-V), n, base); slope(kit, head(-V), head(V), back(V), back(-V), n, base);
+  // Dressed stones, long and short, up both edges.
+  for (const g of [-1, 1]) for (let k = 0, N = Math.round((high - z) / .55); k < N; k++) {
+    const q = (f, i) => { const t = W + (V - W) * f, o = deep + (1.5 - deep) * f + .05; return [...at(g * (t - i), o), z + (high - z) * f]; }, f0 = k / N, f1 = (k + .94) / N, i = k % 2 ? .45 : .85, P = [q(f0, 0), q(f1, 0), q(f1, i), q(f0, i)], tone = DRESSED.map(v => v * (.86 + .22 * hash(k, Math.round(c[0] * 3), g + 5)));
+    kit.poly('ashlar', g > 0 ? P : P.reverse(), tone);
+  }
+  slope(kit, wall(-W), foot(-W), head(-V), back(-V), e(d), base); slope(kit, foot(W), wall(W), back(V), head(V), d, base); return [at(-W, -1), at(-W, deep), at(W, deep), at(W, -1)];
 }
 /* Fortified volume on outline P up to `top`: foot leaning out by `lean` below `knee`, a string course there, windows above, parapet and battlements.
    `soft` smooths round towers; `win(i, l)` gives the openings of side i, heights counted down from the top. */
@@ -35,7 +60,7 @@ function bastion(kit, near, P, top, {lean = 0, knee = 0, course = false, soft = 
   // Each volume has its own age: lighter or darker, warmer or greyer.
   const own = hash(Math.round(P[0][0] * 7), Math.round(P[0][1] * 7), 77), cast = hash(Math.round(P[0][0] * 7), Math.round(P[0][1] * 7), 78) - .5, aged = c => c.map((v, k) => v * (.84 + .3 * own) * (1 + cast * [.1, 0, -.16][k]));
   const colour = i => aged(stoneAt(along(P[i], P[(i + 1) % P.length]).n, Math.round(P[i][0] * 3 + P[i][1]), tone));
-  if (soft) { const c = aged([.93 * tone, .87 * tone, .76 * tone]); if (lean) kit.skin('sandstone', F, foot, P, K, toned('sandstone', c), true); kit.skin(stone, P, K, P, top, toned(stone, c), true); }
+  if (soft) { const c = aged([.86 * tone, .79 * tone, .67 * tone]); if (lean) drum(kit, 'sandstone', F, foot, P, Math.max(...K), toned('sandstone', c)); drum(kit, stone, P, K, P, top, toned(stone, c)); }
   else P.forEach((p, i) => {
     const j = (i + 1) % P.length, q = P[j], c = colour(i), l = along(p, q).l; if (l < .05) return;
     if (lean) {
@@ -44,7 +69,7 @@ function bastion(kit, near, P, top, {lean = 0, knee = 0, course = false, soft = 
       slope(kit, [...F[i], foot[i]], [...F[j], foot[j]], mid(j), mid(i), n, tone0); slope(kit, mid(i), mid(j), [...q, K[j]], [...p, K[i]], n, tone0);
     }
     const holes = win(i, l).filter(o => top - o.down - .3 > Math.max(K[i], K[j]) && o.t > o.w / 2 + .35 && o.t < l - o.w / 2 - .35).map(o => ({kind: 'window', frame: .15, stoneCol: DRESSED, col: DARK, deep: .35, ...o, z: top - o.down}));
-    facade(kit, near, p, q, [K[i], K[j]], top, holes, {wall: stone, col: toned(stone, c), stone: 'ashlar', stoneCol: DRESSED});
+    facade(kit, near, p, q, [K[i], K[j]], top, holes, {wall: stone, col: mason(toned(stone, c), .3 * sunny(along(p, q).n)), stone: 'ashlar', stoneCol: DRESSED});
   });
   if (course) { const G = grow(P, .16), c = DRESSED; const z = Math.max(...K); kit.skin('ashlar', G, z - .14, G, z + .14, c, soft); kit.skin('ashlar', G, z + .14, P, z + .26, c, soft); kit.skin('ashlar', P, z - .3, G, z - .14, c, soft); }
   // Inner face of the parapet and the roof behind it.
@@ -89,7 +114,7 @@ export function build(scene) {
     // The middle step of the skyline, set back behind the northern bastions.
     [[[-1379, -1586], [-1361, -1586], [-1361, -1569.5], [-1379, -1574]], WALL - base + 2.2, {win: some(1200, .3), limed: .4}],
     // The great sloping bastion of the south, between the round tower and the square one.
-    [ccw(south), WALL - base + .6, {lean: 6.5, foot: [[-1385, -1612.3], [-1373, -1615.3], [-1357, -1618.4], [-1355.5, -1606], [-1378, -1598.6]], knee: base + 13.8, stone: 'sandstone', win: some(300, .32, [2.6]), tone: 1.05}],
+    [ccw(south), WALL - base + .6, {lean: 6.5, foot: [[-1381, -1609.2], [-1372.1, -1611.6], [-1357.4, -1615.4], [-1355.5, -1606], [-1378, -1600]], knee: base + 12, stone: 'sandstone', win: some(300, .32, [2.6]), tone: 1.05}],
     [round(-1382.2, -1606.3, 4.1), WALL - base + 2.4, {lean: 1.9, knee: base + 9.5, soft: true, tone: 1.02}],
     [rect(-1391.2, -1604.5, 7.4, 6.4, .25), WALL - base + 1.8, {lean: 1.7, knee: base + 11, course: true, win: some(400, .34, [2.8, 5.2], 2.8), tone: .97}],
     [round(-1399.3, -1600.2, 3.9), WALL - base + 1.6, {lean: 1.6, knee: base + 8, soft: true, tone: .96}],
@@ -101,7 +126,9 @@ export function build(scene) {
     [rect(-1377, -1574, 7.6, 7, .25), WALL - base + 2.8, {lean: 1.6, knee: base + 8, win: some(1000, .34, [3, 6.6]), tone: .93}],
     [rect(-1393.6, -1580.8, 7.6, 6, .2), KEEP - base + .5, {limed: .8, lean: 1.4, knee: base + 8, win: some(1100, .34, [3, 6.6, 10]), tone: .95}]]) { bastion(kit, near, O, base + h, o); const F = o.foot ?? grow(O, o.lean ?? 0); feet.push(F); addSolid(O, base + h); addSolid(grow(F, -Math.min(.35, (o.lean ?? 0) * .3)), Math.max(...F.map(p => ground(...p))) + 2.2); }
   addSolid(Q, KEEP);
-  court(kit, near, WALL - 1.1); kit.box('plaster_old', -1352.5, -1592, WALL - 1.3, 6.6, 2.7, 6.8, .15, LIME); belfry(kit, near, -1352.5, -1592, WALL + 5.4, .15, 1.05);
+  // Buttresses of the southern front, well before the slope between them.
+  for (const [x, y, w, top] of [[-1376.6, -1609.1, 4.4, 13.4], [-1369, -1611.1, 5.6, 14.6], [-1361.2, -1613.2, 4.4, 13.4]]) { const F = buttress(kit, [x, y], [-.26, -.966], w, 4.9, base + top, toned('sandstone', stoneAt([-.26, -.966], x))); feet.push(F); addSolid(grow(F, -.3), ground(x, y) + 3); }
+  court(kit, near, WALL - 1.1); kit.box('plaster_old', -1352.5, -1592, WALL - 1.3, 6.6, 2.7, 8.3, .15, LIME); belfry(kit, near, -1352.5, -1592, WALL + 6.9, .15, 1.05);
   gate(kit, near); garden(kit);
   const far = kit.meshes(), detail = nearby(near, ...ABBEY, base + 8, 220); scene.add(far, detail); return {far, detail, base, wall: WALL, keep: KEEP, feet, triangles: kit.triangles + near.triangles};
 }

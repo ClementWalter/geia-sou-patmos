@@ -42,11 +42,13 @@ function chain(names, wanted) { let above = quat(); names.forEach((n, i) => { av
 // Pose of the figure: strides from the distance covered (`phase`), `run` 0-1, `swim` 0-1, `air` while jumping.
 export function poseAvatar({phase, pace, run, swim, stroke, air, time, ride = 0}) {
   if (!avatar.limbs) return;
-  const J = avatar.joints, walk = Math.min(1, pace / 1.3), crawl = swim * Math.min(1, pace / .5), t = phase / TAU, breath = Math.sin(time * 1.7), still = 1 - walk;
+  const J = avatar.joints, walk = Math.min(1, pace / 1.3), crawl = swim * Math.min(1, pace / .5), t = phase / TAU, breath = Math.sin(time * 1.7), still = 1 - walk, rest = still * (1 - swim) * (air || ride ? 0 : 1) * THREE.MathUtils.clamp(2.2 * Math.sin(time * .19 + 1), -1, 1), roll = .075 * rest;
   let low = 0;
   for (const L of avatar.limbs) {
     const {s, side} = L, own = t + (s > 0 ? 0 : .5), g = gait(own, walk, run), kick = Math.sin(stroke * 3 + (s > 0 ? 0 : Math.PI)), tread = Math.sin(time * 2.6 + (s > 0 ? 0 : Math.PI));
     let hip = g.hip + .03 * still, knee = -g.knee - .05 * still, ankle = g.ankle + .02 * still, out = s * .035 * still;
+    // At rest one leg carries the body, the other is bent and set a little aside.
+    const ease = Math.max(0, -s * rest); hip += .2 * ease; knee -= .33 * ease; ankle += .13 * ease; out += s * .07 * ease - roll;
     if (air) { hip = s > 0 ? .75 : .1; knee = s > 0 ? -1.15 : -.55; ankle = -.35; }
     hip = mix(hip, mix(.35 + .35 * tread, .2 * kick, crawl), swim); knee = mix(knee, mix(-.7 + .3 * tread, -.16 + .14 * kick, crawl), swim); ankle = mix(ankle, -.9, swim);
     if (ride) { hip = 1.28; knee = -1.24; ankle = -.02; out = s * .13; }
@@ -56,7 +58,7 @@ export function poseAvatar({phase, pace, run, swim, stroke, air, time, ride = 0}
     const y = L.thighLength * Math.cos(hip) + L.shinLength * Math.cos(hip + knee); for (const [z, h] of L.sole.slice(0, lift > .1 ? 2 : 3)) low = Math.max(low, y - h * Math.cos(foot) + z * Math.sin(foot));
 
     const back = own + .5, swing = mix(.36, .7, run) * walk * Math.cos(TAU * back) - .06 * run * walk, over = (((stroke + (s > 0 ? 0 : Math.PI)) % TAU) + TAU) % TAU, scull = Math.sin(time * 2.2 + (s > 0 ? 0 : .6));
-    let arm = mix(mix(swing + .02 * breath * still, .5, .6 * air), mix(.75, -over, crawl), swim), side2 = mix(s * (.03 + .05 * run), s * mix(.75 + .25 * scull, .12, crawl), swim), elbow = mix(.2 + walk * mix(.16, 1.3, run) + walk * .22 * Math.max(0, Math.cos(TAU * back)), mix(.35, over < Math.PI ? 1.1 * Math.sin(over) : .25, crawl), swim), inward = s * .22 * run * walk;
+    let arm = mix(mix(swing + .02 * breath * still, .5, .6 * air), mix(.75, -over, crawl), swim), side2 = mix(s * (.03 + .05 * run), s * mix(.75 + .25 * scull, .12, crawl), swim), elbow = mix(.2 + .16 * Math.max(0, s * rest) + walk * mix(.16, 1.3, run) + walk * .22 * Math.max(0, Math.cos(TAU * back)), mix(.35, over < Math.PI ? 1.1 * Math.sin(over) : .25, crawl), swim), inward = s * .22 * run * walk;
     if (ride) { arm = .88; elbow = .42; side2 = s * .2; inward = -s * .1; }
     chain([`clavicle.${side}`, `upperarm.${side}`, `forearm.${side}`], [turn(0, -s * swing * .12, 0), turn(arm, 0, side2).multiply(L.arm), turn(arm, 0, side2).multiply(turn(elbow, inward)).multiply(L.fore)]);
     const close = ride ? 1.15 : mix(mix(.35, .75, run * walk), .05, swim); J[`fingers.${side}`].quaternion.setFromAxisAngle(L.curl, close); J[`tips.${side}`].quaternion.setFromAxisAngle(L.curl, close * 1.1); J[`hand.${side}`].quaternion.setFromAxisAngle(L.curl, ride ? -.35 : .08);
@@ -64,9 +66,9 @@ export function poseAvatar({phase, pace, run, swim, stroke, air, time, ride = 0}
   if (ride) low = .5;
   // Pelvis and shoulders turn against each other; the pelvis drops on the side of the swinging leg; a runner leans forward.
   const sway = walk * (1 - swim) * (1 - ride), c = Math.cos(phase), n = Math.sin(phase), lean = sway * mix(.03, .17, run);
-  J.hips.rotation.set(-lean * .4, sway * .11 * c, sway * .045 * n + .02 * still * Math.sin(time * .35) * (1 - swim)); J.hips.position.x = -sway * .02 * n;
-  J.spine.rotation.set(-lean * .4 - (ride ? .1 : 0), -sway * .09 * c, -sway * .03 * n); J.chest.rotation.set(-lean * .3 - .012 * breath, -sway * .14 * c, -sway * .02 * n);
-  J.neck.rotation.set(lean * .5 + crawl * .3, sway * .06 * c, 0); J.head.rotation.set(lean * .5 + crawl * .35 + .03 * Math.sin(time * .5) * still, sway * .06 * c + still * .18 * Math.sin(time * .23) * (1 - swim) + crawl * .5 * Math.max(0, Math.sin(stroke)), 0);
+  J.hips.rotation.set(-lean * .4, sway * .11 * c, sway * .045 * n + .02 * still * Math.sin(time * .35) * (1 - swim)); J.hips.rotation.z += roll; J.hips.position.x = -sway * .02 * n + .035 * rest;
+  J.spine.rotation.set(-lean * .4 - (ride ? .1 : 0), -sway * .09 * c, -sway * .03 * n - roll * .9); J.chest.rotation.set(-lean * .3 - .012 * breath, -sway * .14 * c, -sway * .02 * n - roll * .55);
+  J.neck.rotation.set(lean * .5 + crawl * .3, sway * .06 * c, 0); J.head.rotation.set(lean * .5 + crawl * .35 + .03 * Math.sin(time * .5) * still, sway * .06 * c + still * .18 * Math.sin(time * .23) * (1 - swim) + crawl * .5 * Math.max(0, Math.sin(stroke)), roll * .45);
   // In the water the body lies along the surface when it moves, stands in it when it rests; a runner leaves the ground between strides.
   tilt.rotation.set(-mix(0, mix(.12, 1.42, crawl), swim), 0, crawl * .32 * Math.sin(stroke), 'YXZ');
   tilt.position.y = mix(low + sway * run * .07 * Math.max(0, Math.cos(2 * TAU * (t - .43))), mix(.86, 1.24, crawl) + .025 * Math.sin(time * 1.9), swim);

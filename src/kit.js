@@ -17,9 +17,9 @@ export function grow(P, o) {
   return P.map((p, i) => { const a = along(P[(i + P.length - 1) % P.length], p).n, b = along(p, P[(i + 1) % P.length]).n, x = a[0] + b[0], y = a[1] + b[1], k = 2 * o / Math.max(.45, x * x + y * y); return [p[0] + x * k, p[1] + y * k]; });
 }
 
-// Glass panes: dark and glossy, some lit at night.
-export const glass = new THREE.MeshStandardMaterial({color: 0x141c22, roughness: .12, metalness: 0});
-export const lit = new THREE.MeshStandardMaterial({color: 0x141c22, roughness: .2, emissive: 0xffb45e, emissiveIntensity: 0});
+// Glass panes: the brown dusk of a room behind glossy glass, some lit at night.
+export const glass = new THREE.MeshStandardMaterial({color: 0x3a2c20, roughness: .12, metalness: 0});
+export const lit = new THREE.MeshStandardMaterial({color: 0x3a2c20, roughness: .2, emissive: 0xffb45e, emissiveIntensity: 0});
 lamps.push(lit);
 const OWN = {glass, lit}, made = new Map();
 // Material of a sheet: triplanar for what stands still, by uv in metres for what moves.
@@ -95,14 +95,25 @@ export function outline({t, z, w, h, arch}, o = 0) {
   const r = w / 2 + o, P = [[t - r, z - o], [t + r, z - o]]; if (!arch) return [...P, [t + r, z + h + o], [t - r, z + h + o]];
   const y = z + h - w / 2, N = w > 2 ? 14 : 8; for (let k = 0; k <= N; k++) P.push([t + r * Math.cos(k * PI / N), y + r * Math.sin(k * PI / N)]); return P;
 }
-/* Wall from a to b between z0 and z1 with real openings.
+// Lines of a grid between two ends: through every given mark, no farther apart than `step`.
+const lines = (from, to, marks, step) => { const M = [from, ...marks.filter(v => v > from + .01 && v < to - .01).sort((a, b) => a - b), to].filter((v, k, A) => !k || v - A[k - 1] > .01), out = [from]; for (let k = 1; k < M.length; k++) { const n = Math.ceil((M[k] - M[k - 1]) / step); for (let i = 1; i <= n; i++) out.push(M[k - 1] + (M[k] - M[k - 1]) * i / n); } return out; };
+// Face of a wall in small pieces, each corner in the colour `tint([x, y, z])`, pierced by `holes`.
+function mosaic(kit, wall, at, l, bottom, z1, holes, tint, step = .9) {
+  const low = Math.max(...bottom), pad = .08, box = holes.map(H => { const t = H.map(p => p[0]), z = H.map(p => p[1]); return [Math.max(0, Math.min(...t) - pad), Math.min(l, Math.max(...t) + pad), Math.max(low, Math.min(...z) - pad), Math.min(z1, Math.max(...z) + pad)]; });
+  const T = lines(0, l, box.flatMap(b => [b[0], b[1]]), step), Z = lines(low, z1, box.flatMap(b => [b[2], b[3]]), step), put = (P, tris) => { const Q = P.map(([t, z]) => at(t, z)); kit.poly(wall, Q, Q.map(tint), tris); };
+  if (Math.min(...bottom) < low - .01) put([[0, bottom[0]], [l, bottom[1]], [l, low], [0, low]]);
+  for (let i = 1; i < T.length; i++) for (let j = 1; j < Z.length; j++) { const t = (T[i] + T[i - 1]) / 2, z = (Z[j] + Z[j - 1]) / 2; if (!box.some(b => t > b[0] && t < b[1] && z > b[2] && z < b[3])) put([[T[i - 1], Z[j - 1]], [T[i], Z[j - 1]], [T[i], Z[j]], [T[i - 1], Z[j]]]); }
+  box.forEach((b, k) => { const C = [[b[0], b[2]], [b[1], b[2]], [b[1], b[3]], [b[0], b[3]]], H = [...holes[k]].reverse(), v = p => new THREE.Vector2(...p); put([...C, ...H], THREE.ShapeUtils.triangulateShape(C.map(v), [H.map(v)])); });
+}
+/* Wall from a to b between z0 and z1 with real openings; `col` is one colour, or a colour for each point [x, y, z].
    openings: {t: middle along the wall, z: sill, w, h, arch, kind: window|shutters|door|slit|open, col: joinery, lit, frame: width of the stone frame, bars}.
    `near` receives the relief of the joinery; `kit` alone reads well from afar. `plain` draws the joinery by its front faces only. */
 export function facade(kit, near, a, b, z0, z1, openings, {wall = 'plaster', col = WHITE, stone = 'sandstone', stoneCol = WHITE, deep = .2, proud = .05, plain = false} = {}) {
   const {l, d, n} = along(a, b), at = (t, z, o = 0) => [a[0] + d[0] * t + n[0] * o, a[1] + d[1] * t + n[1] * o, z], turn = Math.atan2(d[1], d[0]), put = (K, name, P, o, c) => K.poly(name, P.map(([t, z]) => at(t, z, o)), c);
   const slab = (K, name, t0, t1, u0, u1, o0, o1, c) => { const P = [at(t0, 0, o1), at(t1, 0, o1), at(t1, 0, o0), at(t0, 0, o0)].map(p => p.slice(0, 2)); K.prism(name, P, u0, u1, c, {bottom: true}); };
   const bottom = Array.isArray(z0) ? z0 : [z0, z0], C = [[0, bottom[0]], [l, bottom[1]], [l, z1], [0, z1]], holes = openings.map(o => outline(o)), all = [C, ...holes].flat();
-  kit.poly(wall, all.map(([t, z]) => at(t, z)), col, holes.length ? THREE.ShapeUtils.triangulateShape(C.map(p => new THREE.Vector2(...p)), holes.map(H => [...H].reverse().map(p => new THREE.Vector2(...p)))).map(t => t.map(k => { let s = C.length; if (k < s) return k; for (const H of holes) { if (k < s + H.length) return s + H.length - 1 - (k - s); s += H.length; } })) : undefined);
+  const mixed = typeof col === 'function' ? col : null; if (mixed) { mosaic(kit, wall, at, l, bottom, z1, holes, mixed); col = mixed(at(l / 2, z1)); }
+  else kit.poly(wall, all.map(([t, z]) => at(t, z)), col, holes.length ? THREE.ShapeUtils.triangulateShape(C.map(p => new THREE.Vector2(...p)), holes.map(H => [...H].reverse().map(p => new THREE.Vector2(...p)))).map(t => t.map(k => { let s = C.length; if (k < s) return k; for (const H of holes) { if (k < s + H.length) return s + H.length - 1 - (k - s); s += H.length; } })) : undefined);
   openings.forEach((o, i) => {
     const H = holes[i], F = o.frame ?? .16, D = o.deep ?? deep, c = o.col ?? WHITE, sc = o.stoneCol ?? stoneCol;
     // Reveal: the thickness of the wall.

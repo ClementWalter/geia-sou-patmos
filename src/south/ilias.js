@@ -42,14 +42,14 @@ export function build(scene) {
   [at(OUTER, 0, .82), at(INNER, 0, .78)].forEach((L, i) => { limedWall(h, L, .62, i + 1, {stones}); for (const b of barrier(L, .6)) addSolid(b.pts, b.z); }); rubble(scene, 'ilias', stones);
   // Thorn cushions crowd the slope inside the bend of the stair: [x, y, radius, , , , kind].
   const bend = [...INNER, [-2005, -2561]]; world.planted ||= [];
-  for (let i = 0; i < 26; i++) for (let j = 0; j < 22; j++) { const x = -2034 + 1.25 * (i + .9 * hash(i, j, 21)), y = -2586 + 1.25 * (j + .9 * hash(i, j, 22)), q = hash(i, j, 23); if (q < .66 && inPoly(x, y, bend) && !treads.some(t => inPoly(x, y, t.pts))) world.planted.push([x, y, .35 + .5 * q, 0, 0, 0, q < .4 ? 'spurge' : q < .54 ? 'twigs' : 'thyme']); }
+  for (let i = 0; i < 34; i++) for (let j = 0; j < 28; j++) { const x = -2034 + .98 * (i + .9 * hash(i, j, 21)), y = -2586 + .98 * (j + .9 * hash(i, j, 22)), q = hash(i, j, 23); if (q < .74 && inPoly(x, y, bend) && !treads.some(t => inPoly(x, y, t.pts))) world.planted.push([x, y, .35 + .5 * q, 0, 0, 0, q < .4 ? 'spurge' : q < .54 ? 'twigs' : 'thyme']); }
   h.cover('paving', TERRACE, COURT, 0xfff4e4);
   // Limed retaining walls and parapets of the court; the flight opens into it at its north end.
   const para = (L, w = .4) => { const P = L.map(([x, y]) => [x, y, COURT + .95]); limedWall(h, P, w, 7, {body: 'limewash', tint: LIME}); for (const b of barrier(P, w)) addSolid(b.pts, b.z); };
   para([[-2002.75, -2580.9], [-2002.75, -2564]].reverse()); para([[-1999.6, -2568], [-1999.6, -2580.8], [-1986.3, -2580.8], [-1983.4, -2564]]);
   limedWall(h, YARD.map(([x, y]) => [x, y, Math.max(ground(x, y), ground(x + .6, y)) + .85]), .5, 9); for (const b of barrier(YARD.map(([x, y]) => [x, y, ground(x, y) + .9]))) addSolid(b.pts, b.z);
   // Rooms of the monks along the north side.
-  const foot = Math.min(...ROOMS.map(p => ground(...p))) - .8, wood = 0x6b4a33, open = (t, w, hh, z, leaf, tint = 0x3d6f8f) => ({t, w, z: COURT + z, h: hh, leaf, tint, sill: leaf === 'window'});
+  const foot = Math.min(...ROOMS.map(p => ground(...p))) - 2.5, wood = 0x6b4a33, open = (t, w, hh, z, leaf, tint = 0x3d6f8f) => ({t, w, z: COURT + z, h: hh, leaf, tint, sill: leaf === 'window'});
   house(h, {pts: ROOMS, foot, roof: COURT + 2.9, par: .25, tint: LIME, holes: {0: [open(4.6, .95, 2, .02, 'door'), open(6.6, .7, .8, 1.1, 'window'), open(9.6, .95, 2, .02, 'door'), open(15.6, .95, 2, .02, 'door'), open(17.4, .7, .8, 1.1, 'window')], 2: [open(4, .6, .7, 1.2, 'window'), open(10, .6, .7, 1.2, 'window'), open(15, .6, .7, 1.2, 'window')]}}); addSolid(ROOMS, COURT + 3.1);
   chapel(h, wood); addSolid(NAVE, COURT + 4); h.build(scene);
   const around = [...strew(-1992, -2549, 11, 20, 2.1, 21), ...strew(-1976, -2550, 9, 14, 1.8, 22), ...strew(-2010, -2570, 6, 9, 1.1, 23), ...strew(-2027, -2590, 5, 8, 1.7, 24), ...strew(-2016, -2595, 6, 9, 1.9, 25), ...strew(-1990, -2592, 9, 12, 1.5, 26), ...strew(-1968, -2572, 8, 10, 1.4, 27), ...strew(-2038, -2580, 5, 7, 1.2, 28), ...strew(-1985, -2530, 14, 16, 2.2, 29)];

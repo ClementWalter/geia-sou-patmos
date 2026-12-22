@@ -1,18 +1,26 @@
 // Diakofti: the boatyard on the isthmus, its metal sheds and the boats ashore on their stands.
 import * as THREE from 'three';
-import {V, ground, addSolid, hash, inPoly} from '../world.js';
-import {Heap, rect, wall, house, gloss, inset} from './shape.js';
+import {V, ground, world, addSolid, hash, inPoly} from '../world.js';
+import {Heap, rect, wall, house, gloss, inset, resample, soften} from './shape.js';
 
 const WEST = rect(-330, -3793.4, 36, 27, .718), INLAND = rect(-309.3, -3771.5, 24, 18, .718), MID = rect(-282.4, -3779.6, 23, 17.4, .72), EAST = rect(-257, -3783, 9, 19, .1), SOUTH = [[-235.8, -3880], [-227.3, -3902.7], [-209.8, -3896.4], [-218, -3874]], LOW = [[-299, -3897.5], [-290.4, -3908.7], [-271.9, -3900], [-275.6, -3887.9]], OFFICE = rect(-363.3, -3810.6, 6.6, 14, .06);
 const SHEDS = [WEST, INLAND, MID, EAST, SOUTH, LOW];
 const YARD = [[-352, -3822], [-300, -3812], [-318, -3819], [-290, -3862], [-296, -3893], [-270, -3921], [-240, -3916], [-196, -3912], [-206, -3885], [-219, -3850], [-226, -3800], [-226, -3752], [-250, -3748], [-262, -3762], [-292, -3752], [-372, -3796]];
 export const claims = b => b.x > -372 && b.x < -248 && b.y > -3824 && b.y < -3756;
-export const clear = [YARD];
+// The salt lagoon behind the west beach: a pale crust round a grey-green pan.
+const LAGOON = [[-452, -3908], [-436, -3909], [-424, -3917], [-415, -3930], [-413, -3944], [-420, -3958], [-433, -3970], [-446, -3984], [-462, -3994], [-482, -3996], [-494, -3990], [-486, -3976], [-478, -3960], [-472, -3944], [-466, -3926]];
+export const clear = [YARD, LAGOON];
+// Hedges round the yard and trees of the west beach: [from, to, kind, radius, gap].
+const HEDGES = [[[-314, -3826], [-298, -3858], 'oleander', 1.5, 2.2], [[-298, -3862], [-296, -3890], 'mastic', 1.4, 2.2], [[-215, -3843], [-200, -3880], 'oleander', 1.4, 2.4], [[-200, -3884], [-192, -3912], 'mastic', 1.5, 2.2], [[-262, -3902], [-212, -3899], 'mastic', 1.1, 2.6], [[-372, -3792], [-318, -3766], 'oleander', 1.3, 2.2],
+  [[-500, -4014], [-440, -3998], 'tamarisk', 2.4, 3.4], [[-440, -3996], [-392, -3966], 'tamarisk', 2.6, 3.6], [[-496, -4024], [-438, -4030], 'tamarisk', 2.2, 3.6]];
+const BEACH = [[-496, -3836, 3.6], [-500, -3856, 3.4], [-500, -3864, 3], [-501, -3880, 3.8], [-503, -3900, 3], [-506, -3912, 3.2], [-522, -3970, 3.2], [-535, -4030, 3], [-552, -4044, 3.2], [-560, -4050, 2.6]];
 
 // Boats ashore, by rows of the yard: [from, to, how many, heading, kinds]. Heading in radians, 0 to the east.
 const ROWS = [
   [[-307, -3823], [-286, -3856], 11, .45, 'oosms'], [[-291, -3818], [-283, -3853], 9, 1.95, 'ssymk'], [[-274, -3819], [-270, -3851], 5, 1.75, 'yss'], [[-258, -3818], [-254, -3848], 8, .05, 'msymo'], [[-234, -3780], [-233, -3821], 11, -.05, 'msysk'], [[-229, -3832], [-218, -3870], 8, .22, 'ymyky'],
-  [[-281, -3863], [-263, -3882], 7, .28, 'ysmsy'], [[-262, -3895], [-240, -3891], 6, 1.35, 'ksyks'], [[-254, -3911], [-232, -3904], 9, 1.35, 'ooso'], [[-256, -3919], [-200, -3907], 9, .15, 'oskos'], [[-212, -3880], [-202, -3896], 4, 1.95, 'mys'], [[-238, -3761], [-240, -3769], 2, -.1, 'my'], [[-352, -3820], [-330, -3818], 3, .2, 'oso']];
+  [[-281, -3863], [-263, -3882], 7, .28, 'ysmsy'], [[-262, -3895], [-240, -3891], 6, 1.35, 'ksyks'], [[-254, -3911], [-232, -3904], 9, 1.35, 'ooso'], [[-256, -3919], [-200, -3907], 9, .15, 'oskos'], [[-212, -3880], [-202, -3896], 4, 1.95, 'mys'], [[-238, -3761], [-240, -3769], 2, -.1, 'my'], [[-352, -3820], [-330, -3818], 3, .2, 'oso'],
+  [[-277, -3838], [-265, -3838], 5, 1.6, 'soss'], [[-277, -3852], [-265, -3853], 5, 1.6, 'sso'], [[-289, -3864], [-284, -3889], 8, .25, 'syssm'], [[-268, -3862], [-256, -3864], 3, .3, 'my'], [[-250, -3872], [-266, -3899], 9, 1.15, 'soks'], [[-243, -3872], [-243, -3898], 4, 1.5, 'sko'],
+  [[-222, -3778], [-222, -3822], 11, .02, 'osso'], [[-204, -3907], [-196, -3911], 4, .1, 'o'], [[-306, -3820], [-294, -3818], 3, .3, 'os'], [[-248, -3772], [-247, -3812], 8, .1, 'so']];
 const SIZE = {y: [12, 3.7], s: [9.2, 3], m: [11.5, 3.7], k: [9.6, 3.3], o: [6, 2.2]}, KEEL = {y: 1.95, s: 1.5, m: .85, k: 1.05, o: .5};
 export function fleet() {
   const out = []; let id = 0;
@@ -80,7 +88,7 @@ function railing(h, edge, at, z) { for (const y of [1, -1]) { let last; for (con
 const SHEET = 'plaster';
 // A metal shed: posts, ribbed sheets, a low roof of two slopes on a four-sided outline, tall doors.
 function shed(h, P, tall, doors, sheet = 0xe9e8e3, roofs = [0xe7e5df]) {
-  const zs = P.map(p => ground(...p)), z0 = Math.min(...zs) - .5, z = Math.max(...zs) + tall, len = i => Math.hypot(P[(i + 1) % 4][0] - P[i][0], P[(i + 1) % 4][1] - P[i][1]), k = len(0) < len(1) ? 0 : 1, Q = [0, 1, 2, 3].map(i => P[(i + k) % 4]), mid = (a, b, t = .5) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], rise = Math.min(len(0), len(1)) * .1;
+  const zs = P.map(p => ground(...p)), z0 = Math.min(...zs) - 2, z = Math.max(...zs) + tall, len = i => Math.hypot(P[(i + 1) % 4][0] - P[i][0], P[(i + 1) % 4][1] - P[i][1]), k = len(0) < len(1) ? 0 : 1, Q = [0, 1, 2, 3].map(i => P[(i + k) % 4]), mid = (a, b, t = .5) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], rise = Math.min(len(0), len(1)) * .1;
   P.forEach((p, i) => { const q = P[(i + 1) % 4], L = len(i), d = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], D = (doors[i] || []).map(([t, w, hh]) => ({t: t * L, w, z: Math.max(...zs) + .02, h: hh, leaf: 'dark'})); wall(h, SHEET, p, q, z0, z, sheet, D);
     // Ribs of the sheets, clear of the doors.
     for (let s = .25; s < L - .2; s += .5) if (!D.some(o => Math.abs(o.t - s) < o.w / 2 + .1)) { const x = p[0] + d[0] * s + d[1] * .02, y = p[1] + d[1] * s - d[0] * .02; h.block(SHEET, rect(x, y, .09, .05, Math.atan2(d[1], d[0])), z0, z, sheet); } });
@@ -90,13 +98,22 @@ function shed(h, P, tall, doors, sheet = 0xe9e8e3, roofs = [0xe7e5df]) {
   for (let t = .02; t < 1; t += .9 / Math.max(len(0), len(1))) for (const [u, v] of [[E[1], E[2]], [E[0], E[3]]]) h.rod(SHEET, [...mid(u, v, t), z - .02], [...mid(r0, r1, t), z + rise + .02], .03, roofs[Math.min(n - 1, Math.floor(t * n))], 4);
   addSolid(P, z + rise);
 }
+// Colours of the lagoon from its middle to its rim: damp pan, drying mud, salt, the earth around.
+const PAN = [[0, 0x5f7078], [.42, 0x74827f], [.64, 0xa3a59c], [.8, 0xe6e4e0], [.92, 0xc9c1b4], [1, 0x8e8478]].map(([t, c]) => [t, new THREE.Color(c)]);
+function lagoon(h) {
+  const c = LAGOON.reduce(([a, b], [x, y]) => [a + x / LAGOON.length, b + y / LAGOON.length], [0, 0]), loop = soften([...LAGOON].reverse(), 4), rim = resample([...loop, loop[0]], 2.5).slice(0, -1), R = 22, n = rim.length;
+  const wave = (x, y) => .5 * Math.sin(x * .19 + 1.4 * Math.sin(y * .13)) + .3 * Math.sin(y * .31 + 2 * Math.sin(x * .17)) + .2 * Math.sin(x * .61 + y * .53);
+  const rows = Array.from({length: R + 1}, (_, k) => rim.map((p, i) => { const t = k / R, w = 1 + .05 * wave(p[0], p[1]) * 1.5, x = c[0] + (p[0] - c[0]) * t * w, y = c[1] + (p[1] - c[1]) * t * w, u = k === R ? 1 : Math.max(0, Math.min(.97, t + .13 * wave(x, y))), q = Math.max(1, PAN.findIndex(([s]) => s >= u)), [s0, a] = PAN[q - 1], [s1, b] = PAN[q]; return {p: [x, y, ground(x, y) + (k === R ? .01 : .08)], tint: a.clone().lerp(b, (u - s0) / (s1 - s0)).getHex()}; }));
+  const up = [0, 0, 1]; for (let k = 0; k < R; k++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, Q = [rows[k][i], rows[k + 1][i], rows[k + 1][j], rows[k][j]]; h.face('sand', Q.map(v => v.p), Q.map(v => v.tint), [up, up, up, up]); }
+}
 export function build(scene) {
   const h = new Heap('diakofti'), TAN = 0xc9ad8c, PLAIN = 0xeceae4;
-  // Trodden gravel of the yard, a hand above the relief.
-  const S = 5; for (let x = -375; x < -190; x += S) for (let y = -3925; y < -3745; y += S) if ([[0, 0], [S, 0], [S, S], [0, S]].every(([i, j]) => inPoly(x + i, y + j, YARD))) h.face('sand', [[0, 0], [S, 0], [S, S], [0, S]].map(([i, j]) => [x + i, y + j, ground(x + i, y + j) + .07]), 0xc9c8c6, Array(4).fill([0, 0, 1]));
   shed(h, WEST, 6.2, {0: [[.3, 6, 5], [.7, 6, 5]], 3: [[.5, 7, 5]]}, PLAIN, [PLAIN, TAN, PLAIN]); shed(h, INLAND, 5.4, {}, PLAIN, [PLAIN]);
   shed(h, MID, 6.6, {0: [[.3, 6, 5.2], [.7, 6, 5.2]]}, PLAIN, [TAN, PLAIN, TAN, TAN, PLAIN]); shed(h, EAST, 4.4, {1: [[.5, 5, 3.8]]}); shed(h, SOUTH, 6.4, {0: [[.3, 6, 5.2], [.7, 6, 5.2]], 3: [[.5, 7, 5.4]]}); shed(h, LOW, 4, {2: [[.5, 5, 3.2]]}, PLAIN, [PLAIN, TAN]);
-  const f = Math.max(...OFFICE.map(p => ground(...p))) + .1, open = (t, leaf, w = 1.1, z = 1, hh = 1.1) => ({t, w, z: f + z, h: hh, leaf, tint: 0x2f78b8, sill: leaf === 'window'}); house(h, {pts: OFFICE, foot: f - 1.6, roof: f + 3, holes: {1: [open(3, 'window'), open(6, 'door', .95, 0, 2.1), open(9, 'window'), open(11.5, 'window')], 0: [open(3, 'window')], 2: [open(3, 'window')]}}); addSolid(OFFICE, f + 3.3);
+  const f = Math.max(...OFFICE.map(p => ground(...p))) + .1, open = (t, leaf, w = 1.1, z = 1, hh = 1.1) => ({t, w, z: f + z, h: hh, leaf, tint: 0x2f78b8, sill: leaf === 'window'}); house(h, {pts: OFFICE, foot: f - 3, roof: f + 3, holes: {1: [open(3, 'window'), open(6, 'door', .95, 0, 2.1), open(9, 'window'), open(11.5, 'window')], 0: [open(3, 'window')], 2: [open(3, 'window')]}}); addSolid(OFFICE, f + 3.3);
+  lagoon(h);
+  world.planted ||= []; world.planted.push(...BEACH);
+  for (const [a, b, kind, r, gap] of HEDGES) { const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap); for (let i = 0; i <= n; i++) world.planted.push([a[0] + (b[0] - a[0]) * i / n + 1.4 * (hash(i, r, 1) - .5), a[1] + (b[1] - a[1]) * i / n + 1.4 * (hash(i, r, 2) - .5), r * (.75 + .5 * hash(i, r, 3)), 0, 0, 0, kind]); }
   // Drums, baulks and ladders between the boats.
   const boats = fleet(), free = (x, y, r) => inPoly(x, y, YARD) && !boats.some(b => overlap(rect(x, y, r, r), b.P)) && ![...SHEDS, OFFICE].some(S => overlap(rect(x, y, r, r), S));
   for (let i = 0; i < 150; i++) { const x = -370 + 175 * hash(i, 1), y = -3920 + 170 * hash(i, 2), z = ground(x, y), a = 6 * hash(i, 3), k = hash(i, 4); if (!free(x, y, 2.6)) continue; if (k < .35) h.rod('metal', [x, y, z], [x, y, z + .88], .29, [0x2d5f94, 0xa5432f, 0x55584f][i % 3], 14); else if (k < .75) for (let q = 0; q < 6; q++) h.block('wood', rect(x + .04 * q, y + .28 * (q % 3), 2.2, .24, a), z + .22 * Math.floor(q / 3) - .1, z + .22 * Math.floor(q / 3) + .2, 0xb09874, true); else for (const s of [0, 1, 2]) h.rod('metal', [x + s * .5, y, z], [x + s * .5 + .1, y + .2, z + 1.3], .04, 0x9c5a3a, 6); }
@@ -105,7 +122,7 @@ export function build(scene) {
     // Paint, fittings and glass share the varnish material: one draw for each model.
     const one = new Heap('boat'); for (const m of model.parts.keys()) one.geo('gloss', model.geometry(m), null, m === 'glass' ? 0x141b20 : 0xffffff);
     const mesh = new THREE.InstancedMesh(one.geometry('gloss'), gloss, mine.length);
-    mine.forEach((b, i) => { const z = ground(b.x, b.y) + (KEEL[k] + .3) * b.k + .07; mesh.setMatrixAt(i, M.compose(V(b.x, b.y, z), Q.setFromAxisAngle(up, b.a), new THREE.Vector3(b.k, b.k, b.k))); const [L, B] = SIZE[k]; addSolid(rect(b.x, b.y, L * b.k * .92, B * b.k * .8, b.a), z + 1.4); });
+    mine.forEach((b, i) => { const z = ground(b.x, b.y) + (KEEL[k] + .3) * b.k; mesh.setMatrixAt(i, M.compose(V(b.x, b.y, z), Q.setFromAxisAngle(up, b.a), new THREE.Vector3(b.k, b.k, b.k))); const [L, B] = SIZE[k]; addSolid(rect(b.x, b.y, L * b.k * .92, B * b.k * .8, b.a), z + 1.4); });
     mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.name = 'diakofti boats'; scene.add(mesh);
   });
   h.build(scene);

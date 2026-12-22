@@ -1,8 +1,9 @@
-// Northern beaches: Meloi, Agriolivado, Kampos, Lambi, Vagia. Metres, x east, y north.
+// Northern beaches: Meloi, Agriolivado, Kampos, Lambi, Vagia; and the church of Kampos. Metres, x east, y north.
 import * as THREE from 'three';
 import {V, ground, shore, addSolid, blocked, onRoad, inPoly, hash} from '../world.js';
 import {lights} from '../parts.js';
 import {Kit, box, rod, rect, walk, snap, seaward, within, table, parasol, canvas, lounger, taverna, jetty, lowWall, rocks, shingle, boulder} from '../beach.js';
+import {annunciation, plot} from '../annunciation.js';
 
 const BLUE = 0x1b46c8, SEA = 0x2f9fc4, WHITE = 0xf4f3ee, CREAM = 0xe9dfc8;
 // Public houses: left end of the front, bearing along it, width, depth; the generated buildings each replaces.
@@ -22,12 +23,12 @@ export const STRANDS = {
   lambi: [[842, 5045], [852, 5000], [880, 4958], [915, 4918], [950, 4893], [985, 4868], [1030, 4846], [1062, 4840]],
   vagia: [[712, 3014], [745, 3026], [790, 3032], [835, 3032], [862, 3022]],
 };
-const over = Object.values(TAVERNAS).flatMap(t => t.over || []);
+const over = [[-698, 3255], ...Object.values(TAVERNAS).flatMap(t => t.over || [])];
 export const claims = b => over.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 4);
 export const clear = Object.values(TAVERNAS).map(({x, y, a, w, d, deep}) => rect(x, y, a, -1, w + 1, -d - 1, deep + 8));
-clear.push(rect(-776, 2083, .9, -1, 6, -4, 10));
-// Nothing grows on the strands: a band along each drawn shore.
-for (const S of Object.values(STRANDS)) for (let k = 1; k < S.length; k++) { const [p, q] = [S[k - 1], S[k]], l = Math.hypot(q[0] - p[0], q[1] - p[1]); clear.push(rect(...p, Math.atan2(q[1] - p[1], q[0] - p[0]), -2, l + 2, -9, 9)); }
+clear.push(rect(-776, 2083, .9, -1, 6, -4, 10), plot);
+// Nothing grows on the strands: a band along each drawn shore, up to the trees at Agriolivado.
+for (const S of Object.values(STRANDS)) for (let k = 1; k < S.length; k++) { const [p, q] = [S[k - 1], S[k]], l = Math.hypot(q[0] - p[0], q[1] - p[1]); clear.push(rect(...p, Math.atan2(q[1] - p[1], q[0] - p[0]), -2, l + 2, ...(S === STRANDS.agriolivado ? [-24, 24] : [-9, 9]))); }
 
 const floors = [];
 // Height of a terrace or jetty over a point, or null.
@@ -87,7 +88,7 @@ function vagia(kit) {
 
 const LAMBI = [0x8b8680, 0x6f6b68, 0xa59d93, 0x7d5a4c, 0xb9aea1, 0x94806f, 0x5d5a5a], GREY = [0xb8ada0, 0xd2c9bb, 0x968c82, 0xc7b49c, 0x8a7566], PALE = [0xd8d0c2, 0xc2b7a8, 0xa39a90, 0xe4ddd0, 0xb59a80];
 export function build(scene) {
-  for (const [name, f, x, y] of [['meloi', meloi, -760, 930], ['agriolivado', agriolivado, -730, 2110], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010]]) {
+  for (const [name, f, x, y] of [['meloi', meloi, -760, 930], ['agriolivado', agriolivado, -730, 2110], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010], ['church', kit => annunciation(kit, floors, lights), -698, 3256]]) {
     const kit = new Kit('north-' + name), add = Array.prototype.push;
     floors.push = (...list) => { for (const q of list) { const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]); add.call(floors, Object.assign(q, {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)})); } return floors.length; };
     f(kit, scene); scene.add(within(kit.group(), x, y, 1400));

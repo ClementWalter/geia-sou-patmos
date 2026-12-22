@@ -12,6 +12,7 @@ import {levelQuays} from './port.js';
 import {rockBoats} from './boats.js';
 import {buildLife, live} from './life.js';
 import {refresh} from './build.js';
+import {layStones, dressRocks} from './rocks.js';
 import {plantChunk, dressTrees, dressGround, nearTrees, buildFlowers} from './plants.js';
 import {avatar, poseAvatar, loadFigure, scooter, yieldTo} from './figure.js';
 import {t, own, greek, onLanguage, loadLanguage} from './language.js';
@@ -150,7 +151,7 @@ $('#pads').addEventListener('click', ev => { const a = ev.target.dataset?.act; i
 const lamps = Array.from({length: 4}, () => new THREE.PointLight(0xffb566, 0, 14, 1.6));
 function lightLamps() { const near = light.night > .05 ? lights.map(p => [Math.hypot(p[0] - me.x, p[1] - me.y), p]).filter(q => q[0] < 45).sort((a, b) => a[0] - b[0]) : []; lamps.forEach((l, i) => { l.intensity = near[i] ? 14 * light.night * ramp(45, 32, near[i][0]) : 0; if (near[i]) l.position.copy(V(...near[i][1])); }); }
 let last = 0, tick = 0; const facing = new THREE.Vector3();
-function stream() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); plantChunk(c, c.parts).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = null; }); dressRoads(town, chunks, me.x, me.y); dressTrees(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); }
+function stream() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; layStones(c, p).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); dressRoads(town, chunks, me.x, me.y); dressTrees(scene, chunks, me.x, me.y); dressRocks(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); }
 export function frame(dt) {
   clock.value += dt; let pace = 0; const open = $('#map').hidden;
   if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }

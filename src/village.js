@@ -19,7 +19,7 @@ const LIME = [[1, 1, 1], [1, .99, .96], [.97, .985, 1], [1, .975, .93], [.93, .9
 // A wanted colour as the factor on a matter's mean.
 const toned = (name, c) => c.map((v, i) => v / tex[name].mean[i]);
 // Dressed stone of doors, windows and corners: [matter, colour].
-const FRAME = [['ashlar', [.44, .34, .22]], ['ashlar', [.36, .29, .21]], ['trachyte', [.27, .25, .22]], ['trachyte', [.2, .19, .175]], ['ashlar', [.5, .41, .29]], ['trachyte', [.33, .28, .22]]].map(([m, c]) => [m, toned(m, c)]);
+const FRAME = [['ashlar', [.37, .3, .22]], ['ashlar', [.32, .265, .205]], ['trachyte', [.27, .25, .22]], ['trachyte', [.2, .19, .175]], ['ashlar', [.41, .34, .26]], ['trachyte', [.33, .28, .22]]].map(([m, c]) => [m, toned(m, c)]);
 // Roofs by the letter read on the aerial photograph.
 const ROOF = {w: [[.66, .65, .61], [.6, .59, .55]], p: [[.44, .41, .36], [.4, .38, .34], [.47, .43, .36]], c: [[.27, .245, .21], [.23, .215, .19], [.31, .275, .23]], t: [[.44, .2, .12], [.38, .19, .12]], '-': [[.4, .38, .34]]}; for (const k in ROOF) ROOF[k] = ROOF[k].map(c => toned('concrete', c));
 // Clay faded by the sun.
@@ -27,7 +27,7 @@ const CLAY = [[.27, .155, .105], [.31, .19, .13], [.23, .14, .1]].map(c => toned
 const BARE = [[.3, .27, .23], [.24, .22, .2], [.36, .3, .22]].map(c => toned('rubble', c));
 const JOIN = {chora: [0x5b3a26, 0x6b4a2e, 0x7d5a3a, 0x3f7f9c, 0x86a9b4, 0xb9c4b0, 0xe6e3d8, 0x9a8468, 0x7f9a94].map(lin), port: [0x2f6fa8, 0x3f86b8, 0x6b4a2e, 0x7a5a3c, 0xe8e6de, 0x5f7a63, 0x86a9b4, 0x2b5f8c].map(lin)};
 // Facades and frames of the mansions.
-const FACADE = [[.36, .55, .72], [1, .66, .3], [.5, .68, .8], [1, .78, .48], [.96, .66, .52]], TRIM = [['ashlar', toned('ashlar', [.46, .32, .16])], ['ashlar', toned('ashlar', [.5, .38, .22])], ['plaster', toned('plaster', [.12, .27, .42])], ['trachyte', toned('trachyte', [.27, .25, .22])]], SASH = [0x2f6fa8, 0x3f86b8, 0xe6e3d8, 0x86a9b4, 0x5b3a26].map(lin);
+const FACADE = [[.66, .74, .78], [.95, .8, .58]], TRIM = [['ashlar', toned('ashlar', [.36, .28, .2])], ['ashlar', toned('ashlar', [.42, .33, .23])], ['trachyte', toned('trachyte', [.27, .235, .195])], ['trachyte', toned('trachyte', [.22, .2, .175])]], SASH = [0x4a7896, 0x6f97a8, 0xe6e3d8, 0x8fa9ae, 0x5b3a26, 0x6b4a2e].map(lin);
 const BAND = [[1, .98, .92], [.95, .78, .5], [.82, .74, .6], [.55, .7, .8]];
 const IRON = [.05, .052, .058];
 
@@ -60,7 +60,7 @@ export function terrace(b, seed, chance) {
 }
 const middle = b => { b.x = b.pts.reduce((s, p) => s + p[0], 0) / b.pts.length; b.y = b.pts.reduce((s, p) => s + p[1], 0) / b.pts.length; };
 const level = b => { const zs = b.pts.map(p => ground(...p)); b.low = Math.min(...zs); b.high = Math.max(...zs); b.base = b.high + 2.5; b.roof = Math.max(b.low + b.h, b.arch ? b.base + .1 : b.high + 2.65); };
-let courts = [], stairs = [];
+let courts = [], stairs = []; const climbers = [];
 // Mansions read on photographs: [x, y inside the footprint, height].
 const KNOWN = [[-1514, -1507, 6.9]];
 // Slope below the southern walls, whose tall houses hide the gardens.
@@ -114,6 +114,7 @@ function climb(b, s) {
 }
 const LANE = new Set(['path', 'steps', 'footway', 'pedestrian', 'service']);
 // Court walls along the lanes of Chora, wherever no house stands at their edge.
+const THICK = .34;
 const nearRoad = (a, b) => { const N = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .3); return Array.from({length: N + 1}, (_, i) => i / N).some(f => onRoad(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, KEEP)); };
 function wallLanes() {
   world.roads.forEach((r, R) => {
@@ -129,13 +130,15 @@ function wallLanes() {
         // Each end turns back to the nearest house, else after two metres.
         for (const [e, put] of [[run[0], 'unshift'], [run[run.length - 1], 'push']]) { let t = .5; const go = t => [e[0] + s * e[2][0] * t, e[1] + s * e[2][1] * t]; while (t < 6 && !blocked(...go(t), ground(...go(t)) + .3, .05, 1)) t += .5; const q = go(t < 6 ? t + .1 : 2); if (!onRoad(...q, .3)) line[put](q); }
         if (s < 0) line.reverse();
-        for (let k = 1; k < line.length; k++) { const [a, b] = [line[k - 1], line[k]], {l, n} = along(a, b); if (l < .15 || nearRoad(a, b)) continue; const gate = l > 2.2 && hash(R, from + k, 94 + s) < .16, T = .34, P = [a, b, [b[0] - n[0] * T, b[1] - n[1] * T], [a[0] - n[0] * T, a[1] - n[1] * T]], za = ground(...a), zb = ground(...b); courts.push({a, b, P, h: gate ? 2.75 : h, za, zb, gate, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, id: R * 131 + from + k}); addSolid(P, Math.max(za, zb) + (gate ? 2.75 : h)); }
+        // Shift from the lane face to the back of the wall at each point, mitred so that stretches meet.
+        const back = line.map((p, k) => { const N = [k && along(line[k - 1], p).n, k < line.length - 1 && along(p, line[k + 1]).n].filter(Boolean), m = N.length > 1 ? [N[0][0] + N[1][0], N[0][1] + N[1][1]] : [2 * N[0][0], 2 * N[0][1]], f = -2 * THICK / Math.max(1, m[0] * m[0] + m[1] * m[1]); return [m[0] * f, m[1] * f]; });
+        for (let k = 1; k < line.length; k++) { const [a, b] = [line[k - 1], line[k]], {l, n} = along(a, b); if (l < .15 || nearRoad(a, b)) continue; const gate = l > 2.2 && hash(R, from + k, 94 + s) < .16, P = [a, b, [b[0] + back[k][0], b[1] + back[k][1]], [a[0] + back[k - 1][0], a[1] + back[k - 1][1]]], za = ground(...a), zb = ground(...b); courts.push({a, b, P, h: gate ? 2.75 : h, za, zb, gate, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, id: R * 131 + from + k}); addSolid(P, Math.max(za, zb) + (gate ? 2.75 : h)); }
       }
     }
   });
 }
 // Squares and the foot of the monuments keep their open ground: [x, y, radius].
-export const OPEN = [[-1529, -1496, 17], [-1295, -1571, 12], [-1250, -1656, 11]];
+export const OPEN = [[-1529, -1496, 17], [-1295, -1571, 12], [-1244, -1656, 14]];
 const open = (x, y) => OPEN.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);
 
 // --- Far meshes -----------------------------------------------------------------
@@ -152,8 +155,8 @@ class FarKit extends Kit {
    `found` receives the lanterns and climbing plants once, from the far pass. */
 function drawBlock(kit, b, s, fine, found) {
   const {low, roof, id: seed, chora} = b, size = area(b.pts), style = chora ? 'chora' : 'port', far = !fine;
-  const coatOf = hash(seed, 28), plain = b.church ? 'limewash' : chora ? coatOf < .62 ? 'limewash' : coatOf < .8 ? 'plaster_old' : 'plaster' : coatOf < .35 ? 'limewash' : 'plaster', bare = chora && !b.church && !b.arch && !b.part && hash(seed, 10) < .025, wall = bare ? 'rubble' : plain;
-  const tint = b.church ? LIME[0] : b.grand && hash(seed, 72) < .42 ? pick(FACADE, hash(seed, 73)) : hash(seed, 4) < (chora ? .06 : .08) ? pick(WASH, hash(seed, 6)) : pick(LIME, hash(seed, 5)), coat = bare ? pick(BARE, hash(seed, 11)) : tint;
+  const coatOf = hash(seed, 28), plain = b.church ? 'limewash' : chora ? coatOf < .62 ? 'limewash' : coatOf < .8 ? 'plaster_old' : 'plaster' : coatOf < .35 ? 'limewash' : 'plaster', bare = chora && !b.church && !b.arch && !b.part && hash(seed, 10) < .008, wall = bare ? 'rubble' : plain;
+  const tint = b.church ? LIME[0] : b.grand && hash(seed, 72) < 1 / 15 ? pick(FACADE, hash(seed, 73)) : hash(seed, 4) < (chora ? .02 : .08) ? pick(chora ? FACADE : WASH, hash(seed, 6)) : pick(LIME, hash(seed, 5)), coat = bare ? pick(BARE, hash(seed, 11)) : tint;
   const [dressed, rock] = b.grand ? pick(TRIM, hash(seed, 7)) : chora ? pick(FRAME, hash(seed, 7)) : ['plaster', pick(BAND, hash(seed, 7))], join = pick(b.grand ? SASH : JOIN[style], hash(seed, 12)), quoins = chora && !b.church && !b.arch && hash(seed, 8) < .2, course = chora && !b.church && (b.grand ? hash(seed, 9) < .7 : hash(seed, 9) < .2);
   const hip = !b.church && !b.under && !b.arch && b.pts.length === 4 && size > 30 && b.cover === 't' && hash(seed, 60) < (b.grand ? 1 : .6), PAR = b.church || hip ? .12 : b.under ? .55 + .35 * hash(seed, 61) : (chora ? .22 : .4) + .5 * hash(seed, 61), top = roof + PAR, storeys = Math.max(1, Math.round((roof - low) / STOREY - .15)), H = (roof - low) / storeys;
   const N = b.pts.length, E = b.pts.map((p, k) => along(p, b.pts[(k + 1) % N])), at = (k, t, o = 0) => [b.pts[k][0] + E[k].d[0] * t + E[k].n[0] * o, b.pts[k][1] + E[k].d[1] * t + E[k].n[1] * o];
@@ -169,7 +172,7 @@ function drawBlock(kit, b, s, fine, found) {
     if (hidden[k] || l < .1) return; const p = b.pts[k], j = (k + 1) % N, a = round[k] ? at(k, round[k].cut) : p, e = round[j] ? at(k, l - round[j].cut) : b.pts[j], from = round[k]?.cut ?? 0;
     const g = foot[k] > Math.max(zs[k], zs[j]) + .5 ? foot[k] - .1 : Math.min(zs[k], zs[j], foot[k]) - 1, base = b.arch ? b.base : g, O = [];
     if (!b.arch && !b.church && l > 1.6) {
-      const bays = Math.max(1, Math.floor(l / (b.grand ? 2.15 : chora ? 2.35 : 2.6))), pitch = l / bays, wide = b.grand ? 1 : chora ? .72 + .14 * hash(seed, 13) : .9 + .15 * hash(seed, 13), tall = b.grand ? 1.75 : chora ? 1.1 + .3 * hash(seed, 14) : 1.25, doorBay = k === front || hash(s, k, 41) < .22 ? Math.floor(hash(s, k, 42) * bays) : -1, blind = !b.grand && k !== front && hash(s, k, 50) < (chora ? .25 : .1); let taken = [-1, 0];
+      const bays = Math.max(1, Math.floor(l / (b.grand ? 2.15 : chora ? 2.35 : 2.6))), pitch = l / bays, wide = b.grand ? 1 : chora ? .72 + .14 * hash(seed, 13) : 1.05 + .2 * hash(seed, 13), tall = b.grand ? 1.75 : chora ? 1.1 + .3 * hash(seed, 14) : 1.45, doorBay = k === front || hash(s, k, 41) < .22 ? Math.floor(hash(s, k, 42) * bays) : -1, blind = !b.grand && k !== front && hash(s, k, 50) < (chora ? .25 : .1); let taken = [-1, 0];
       const add = o => O.push({col: join, stoneCol: rock, frame: b.grand ? .2 : chora ? .15 : hash(seed, 15) < .5 ? .1 : 0, ...o});
       for (let m = 0; m < bays; m++) {
         const t = (m + .5) * pitch + (chora && !b.grand ? .5 * (hash(s, k * 31 + m, 16) - .5) * Math.max(0, pitch - 1.7) : 0), f = floorAt(...at(k, t, .55), top, b.pts), roofed = f > ground(...at(k, t, .55)) + 1; if (t < .85 || t > l - .85) continue;
@@ -198,10 +201,14 @@ function drawBlock(kit, b, s, fine, found) {
     if (course && (!far || b.grand)) for (let q = 1; q <= storeys; q++) { const z = low + q * H; if (z > foot[k] + 1 && !O.some(o => o.z < z + .1 && o.z + o.h > z - .2)) kit.prism(dressed, [at(k, 0, .06), at(k, l, .06), at(k, l, 0), at(k, 0, 0)], z - .06, z + .07, rock, {bottom: true}); }
     if (quoins && l > 2.2) for (const side of [0, 1]) { if (far) { const [u, v] = side ? [l - .36, l] : [0, .36]; kit.poly(dressed, [[...at(k, u, .04), g], [...at(k, v, .04), g], [...at(k, v, .04), roof], [...at(k, u, .04), roof]], rock); continue; } let m = 0; for (let z = Math.max(foot[k], zs[k] - .5); z < roof - .3; m++) { const h = .24 + .2 * hash(s, k + 9 * side, m), w = (m + side) % 2 ? .3 + .1 * hash(s, m, k) : .5 + .16 * hash(s, m, k), c = rock.map(v => v * (.8 + .4 * hash(s, m, 26 + side))), [u, v] = side ? [l - w, l + .015] : [-.015, w]; kit.poly(dressed, [[...at(k, u, .018), z], [...at(k, v, .018), z], [...at(k, v, .018), z + h], [...at(k, u, .018), z + h]], c); z += h + .02; } }
     if (chora && fine && !b.arch && foot[k] < zs[k] + 1) skirt(kit, at.bind(null, k), l, tint, s, k);
+    // Black cables pinned along the walls of the lanes, above the doors and clear of the windows.
+    if (fine && chora && !b.arch && !b.church && l > 2.5 && foot[k] < zs[k] + 1 && hash(seed, k, 38) < .45) { const z = Math.max(zs[k], zs[j]) + 2.7 + .5 * hash(seed, k, 39); if (z < roof - .3 && !O.some(o => o.z - .3 < z && o.z + o.h + .35 > z)) for (const u of [0, .06]) { const Q = [[0, .035], [l, .035]].map(([t, o]) => at(k, t, o)); kit.poly('metal', [[...Q[0], z + u], [...Q[1], z + u - .05], [...Q[1], z + u - .025], [...Q[0], z + u + .025]], IRON); } }
     if (found && l > 3.2 && !b.arch) {
       const t = l * (.3 + .4 * hash(s, k, 30)), mid = at(k, t, .02), T = town(...mid), z = ground(...at(k, t, .6)); if (foot[k] > z + 1) return;
-      if (T > .5 && hash(s, k, 31) < (chora ? .24 : .1) && !O.some(o => Math.abs(o.t - t) < 1 && o.z + o.h > z + 2)) { found.lanterns.push([...mid, z + 2.7, Math.atan2(n[1], n[0])]); lights.push([mid[0] + n[0] * .5, mid[1] + n[1] * .5, z + 2.6]); }
-      const R = .55 + .3 * hash(s, k, 34), up = z + 1.9 + .8 * hash(s, k, 33); if (T > .2 && hash(s, k, 32) < .09 && l * .3 > R + .2 && up < top && [-R, 0, R].every(v => !blocked(...at(k, l * .7 + v, .4 + 2 * R), z + 1, .1, 1.5) && !blocked(...at(k, l * .7 + v, .4 + R), z + 1, .1, 1.5))) found.flowers.push([...at(k, l * .7, .4), up, R, hash(s, k, 35)]);
+      if (T > .5 && hash(s, k, 31) < (chora ? .34 : .1) && !O.some(o => Math.abs(o.t - t) < 1 && o.z + o.h > z + 2)) { found.lanterns.push([...mid, z + 2.7, Math.atan2(n[1], n[0])]); lights.push([mid[0] + n[0] * .5, mid[1] + n[1] * .5, z + 2.6]); }
+      // Climbing plant, clear of the doors and windows, where the lane leaves it room.
+      const R = .55 + .3 * hash(s, k, 34), up = z + 1.9 + .8 * hash(s, k, 33), m = [.7, .3, .5, .85, .15].map(f => f * l).find(m => m > R + .1 && m < l - R - .1 && O.every(o => Math.abs(o.t - m) > o.w / 2 + .55));
+      if (m && T > .2 && hash(s, k, 32) < .12 && up < top && [-R, 0, R].every(e => !blocked(...at(k, m + e, .4 + 2 * R), z + 1, .1, 1.5) && !blocked(...at(k, m + e, .4 + R), z + 1, .1, 1.5))) { found.flowers.push([...at(k, m, .4), up, R, hash(s, k, 35)]); climbers.push(Math.min(9, ...O.map(o => Math.abs(o.t - m) - o.w / 2))); }
       if (T > .4 && hash(s, k, 36) < .14) found.pots.push([...at(k, l * .88, .42), hash(s, k, 37)]);
     }
   });
@@ -273,8 +280,10 @@ function roofLife(kit, b, s, roof, PAR, tint, plain, style, fine) {
   }
 }
 // Chapel: vaulted nave, dome on its drum, apse to the east, bell gable over the west door.
+// Churches whose dome is tiled on photographs: a point inside each.
+const TILED = [[-1255, -1653], [-1216, -1689]];
 function church(kit, b, roof, fine) {
-  const u = lengthwise(b.pts), a = Math.atan2(u[1], u[0]) + (Math.abs(u[0]) < .5 ? Math.PI / 2 * 0 : 0), size = area(b.pts), L = Math.hypot(...[0, 1].map(i => (span(b.pts, u)[1] - span(b.pts, u)[0]) * u[i])), W = Math.min(L, size / L), r = Math.min(3.1, .36 * W), ea = u[0] >= 0 ? 1 : -1, on = (i, j) => [b.x + u[0] * i * ea - u[1] * j, b.y + u[1] * i * ea + u[0] * j], WHITE = LIME[0], clad = hash(b.id, 27) < .5, n = fine ? 28 : 16, PI = Math.PI;
+  const u = lengthwise(b.pts), a = Math.atan2(u[1], u[0]) + (Math.abs(u[0]) < .5 ? Math.PI / 2 * 0 : 0), size = area(b.pts), L = Math.hypot(...[0, 1].map(i => (span(b.pts, u)[1] - span(b.pts, u)[0]) * u[i])), W = Math.min(L, size / L), r = Math.min(3.1, .36 * W), ea = u[0] >= 0 ? 1 : -1, on = (i, j) => [b.x + u[0] * i * ea - u[1] * j, b.y + u[1] * i * ea + u[0] * j], WHITE = LIME[0], clad = hash(b.id, 27) < .5 || TILED.some(p => inPoly(...p, b.pts)), n = fine ? 28 : 16, PI = Math.PI;
   // Barrel over the nave.
   const R = W * .4, len = L * .92, S = fine ? 12 : 7, arc = i => [R * Math.cos(i * PI / S), .75 * R * Math.sin(i * PI / S)]; for (let i = 0; i < S; i++) { const [p, z] = arc(i), [q, y] = arc(i + 1); const Q = [[...on(-len / 2, p), roof + z], [...on(len / 2, p), roof + z], [...on(len / 2, q), roof + y], [...on(-len / 2, q), roof + y]]; kit.poly('limewash', ea > 0 ? Q.reverse() : Q, WHITE); for (const e of [-1, 1]) { const T = [[...on(e * len / 2, 0), roof], [...on(e * len / 2, p), roof + z], [...on(e * len / 2, q), roof + y]]; kit.poly('limewash', e * ea > 0 ? T : T.reverse(), WHITE); } }
   const h = r * .95, z = roof + .55 * R; kit.drum('limewash', ...on(0, 0), z, r, r, h, WHITE, n); kit.drum('limewash', ...on(0, 0), z + h - .02, r * 1.07, r * 1.07, .16, WHITE, n, false);
@@ -290,7 +299,7 @@ function church(kit, b, roof, fine) {
 
 // Court wall with a soft crest, or its gate.
 function drawCourt(kit, c, fine) {
-  const {l, d, n} = along(c.a, c.b), T = .34, low = Math.min(c.za, c.zb) - .8, bare = hash(c.id >> 4, 96) < .1, tint = bare ? pick(BARE, hash(c.id >> 4, 95)) : pick(LIME, hash(c.id >> 4, 95)), wall = bare ? 'rubble' : hash(c.id >> 4, 94) < .5 ? 'plaster_old' : 'limewash', at = (t, o) => [c.a[0] + d[0] * t + n[0] * o, c.a[1] + d[1] * t + n[1] * o], za = c.za + c.h, zb = c.zb + c.h;
+  const {l, d, n} = along(c.a, c.b), T = THICK, low = Math.min(c.za, c.zb) - .8, bare = hash(c.id >> 4, 96) < .03, tint = bare ? pick(BARE, hash(c.id >> 4, 95)) : pick(LIME.slice(0, 4), hash(c.id >> 4, 95)), wall = bare ? 'rubble' : hash(c.id >> 4, 94) < .12 ? 'plaster_old' : 'limewash', at = (t, o) => { const f = t / l, k = -o / T, i = o > 0 || c.gate ? [n[0] * o, n[1] * o] : [0, 1].map(e => k * ((c.P[3][e] - c.a[e]) * (1 - f) + (c.P[2][e] - c.b[e]) * f)); return [c.a[0] + d[0] * t + i[0], c.a[1] + d[1] * t + i[1]]; }, za = c.za + c.h, zb = c.zb + c.h;
   if (c.gate) { const z = Math.max(c.za, c.zb), top = z + 2.72, [dressed, rock] = pick(FRAME, hash(c.id, 97)), o = {t: l / 2, z: z + .1, w: .98, h: 2.02, kind: 'door', frame: .17, col: pick(JOIN.chora, hash(c.id, 98)), cornice: true, arch: hash(c.id, 99) < .3}; if (fine) { facade(kit, kit, c.a, c.b, low, top, [o], {wall, col: tint, stone: dressed, stoneCol: rock, plain: true}); kit.prism(dressed, [at(l / 2 - .8, .36), at(l / 2 + .8, .36), at(l / 2 + .8, 0), at(l / 2 - .8, 0)], Math.min(c.za, c.zb) - .4, z + .08, rock); } else { kit.poly(wall, [[...c.a, low], [...c.b, low], [...c.b, top], [...c.a, top]], tint); flatOpening(kit, (t, z, u) => [...at(t, u), z], {...o, stoneCol: rock}, dressed, o.col); } kit.poly(wall, [[...c.P[2], low], [...c.P[3], low], [...c.P[3], top], [...c.P[2], top]], tint); for (const t of [0, l]) { const Q = [[...at(t, 0), low], [...at(t, -T), low], [...at(t, -T), top], [...at(t, 0), top]]; kit.poly(wall, t ? Q : Q.reverse(), tint); } kit.flat(wall, c.P, top, tint); return; }
   // Section of the wall: foot, shoulders, crest.
   const S = [[0, null], [0, -.12], [-.07, -.02], [-T / 2, .03], [-T + .07, -.02], [-T, -.12], [-T, null]], z = (h, u) => h === null ? low : u + h; for (let k = 1; k < S.length; k++) { if (!fine && k > 1 && k < 6 && k !== 3) continue; const [[o0, h0], [o1, h1]] = fine || k !== 3 ? [S[k - 1], S[k]] : [S[1], S[5]]; kit.poly(wall, [[...at(0, o0), z(h0, za)], [...at(l, o0), z(h0, zb)], [...at(l, o1), z(h1, zb)], [...at(0, o1), z(h1, za)]], tint); }
@@ -314,6 +323,7 @@ function sortCells() { if (sorted) return; sorted = true; world.houses.forEach((
 // Everything of a cell in a kit.
 function drawCell(kit, c, fine) {
   for (const [b, s] of c.blocks) drawBlock(kit, b, s, fine, fine ? null : c); for (const w of c.courts) drawCourt(kit, w, fine); for (const S of c.stairs) drawStair(kit, S, fine);
+  if (!fine) for (const w of c.courts) if (!w.gate && hash(w.id, 89) < .05) { const [i, j] = [2, 3].map(k => w.P[k]); c.flowers.push([(i[0] + j[0]) / 2, (i[1] + j[1]) / 2, Math.max(w.za, w.zb) + w.h + .35, .75 + .35 * hash(w.id, 85), hash(w.id, 84)]); }
   if (fine) { for (const l of c.lanterns) lamp(kit, l); for (const p of c.pots) potted(kit, p); }
 }
 let parent;
@@ -321,13 +331,13 @@ let parent;
 export function buildHouses(c) {
   sortCells(); parent ||= new THREE.Group(); const group = new THREE.Group(), X = c.cx * world.chunk, Y = c.cy * world.chunk; c.flowers = []; if (!parent.parent) group.add(parent);
   for (let x = X; x < X + world.chunk; x += FAR) for (let y = Y; y < Y + world.chunk; y += FAR) {
-    const kit = new FarKit(), ranges = []; for (let i = x + CELL / 2; i < x + FAR; i += CELL) for (let j = y + CELL / 2; j < y + FAR; j += CELL) { const q = nearCells.get(key(i, j)); if (!q) continue; const from = kit.all.i.length; drawCell(kit, q, false); ranges.push([q, from, kit.all.i.length]); c.flowers.push(...q.flowers, ...q.pots.map(([a, b, k]) => [a, b, ground(a, b) + .85 * (.8 + .5 * k), .33 + .2 * k, .6 + k * .4])); }
-    if (!ranges.length) continue; const g = new THREE.Group(); g.userData.houses = "far"; kit.meshes(g); group.add(g); const m = g.children.find(o => o.name === 'plaster'), f = {m, ranges, index: m.geometry.index.array.slice()}; m.geometry.setDrawRange(0, f.index.length); farCells.push(f); for (const [q] of ranges) q.far = f;
+    const kit = new FarKit(), ranges = []; for (let i = x + CELL / 2; i < x + FAR; i += CELL) for (let j = y + CELL / 2; j < y + FAR; j += CELL) { const q = nearCells.get(key(i, j)); if (!q) continue; const night = kit.sheet('lit').i, from = [kit.all.i.length, night.length]; drawCell(kit, q, false); ranges.push([q, from, [kit.all.i.length, night.length]]); c.flowers.push(...q.flowers, ...q.pots.map(([a, b, k]) => [a, b, ground(a, b) + .85 * (.8 + .5 * k), .33 + .2 * k, .6 + k * .4])); }
+    if (!ranges.length) continue; const g = new THREE.Group(); g.userData.houses = "far"; kit.meshes(g); group.add(g); const f = {ranges, parts: ['plaster', 'lit'].map((name, k) => ({k, m: g.children.find(o => o.name === name)})).filter(p => p.m)}; for (const p of f.parts) { p.index = p.m.geometry.index.array.slice(); p.m.geometry.setDrawRange(0, p.index.length); } farCells.push(f); for (const [q] of ranges) q.far = f;
   }
   return group;
 }
 // Leaves the cells drawn in full out of their far mesh.
-function mask(f) { const I = f.m.geometry.index; let n = 0; for (const [c, a, z] of f.ranges) if (!c.group) { I.array.set(f.index.subarray(a, z), n); n += z - a; } I.needsUpdate = true; f.m.geometry.setDrawRange(0, n); }
+function mask(f) { for (const {k, m, index} of f.parts) { const I = m.geometry.index; let n = 0; for (const [c, a, z] of f.ranges) if (!c.group) { I.array.set(index.subarray(a[k], z[k]), n); n += z[k] - a[k]; } I.needsUpdate = true; m.geometry.setDrawRange(0, n); } }
 const gap = (c, x, y) => Math.hypot(Math.max(0, Math.abs(x - c.x) - CELL / 2), Math.max(0, Math.abs(y - c.y) - CELL / 2));
 // Builds the nearest missing cell around a spot, gives back those left behind; true when something changed.
 export function streamHouses(x, y, all = false) {
@@ -342,5 +352,7 @@ export function nightWindows() {
   const on = ramp(.25, .8, light.night); lit.emissiveIntensity = 1.6 * on; for (const m of lamps) m.emissiveIntensity = 1.4 * on; glow.emissiveIntensity = 3 * ramp(.1, .6, light.night);
   if (parent && ++tick % 3 === 0) streamHouses(eye.value.x, -eye.value.z);
 }
+// Distance of each climbing plant to the nearest opening of its wall.
+export const climberGaps = () => climbers;
 export const courtWalls = () => courts, outsideStairs = () => stairs;
-export const houseStats = () => { const on = [...nearCells.values()].filter(c => c.group); return {near: on.length, triangles: on.reduce((s, c) => s + c.group.children.reduce((t, m) => t + m.geometry.index.count / 3, 0), 0), far: farCells.reduce((s, f) => s + f.m.geometry.drawRange.count, 0), courts: courts.length, stairs: stairs.length, blocks: [...nearCells.values()].reduce((s, c) => s + c.blocks.length, 0)}; };
+export const houseStats = () => { const on = [...nearCells.values()].filter(c => c.group); return {near: on.length, triangles: on.reduce((s, c) => s + c.group.children.reduce((t, m) => t + m.geometry.index.count / 3, 0), 0), far: farCells.reduce((s, f) => s + f.parts[0].m.geometry.drawRange.count, 0), panes: farCells.reduce((s, f) => s + (f.parts[1]?.m.geometry.drawRange.count ?? 0), 0), courts: courts.length, stairs: stairs.length, blocks: [...nearCells.values()].reduce((s, c) => s + c.blocks.length, 0)}; };

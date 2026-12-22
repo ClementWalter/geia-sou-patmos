@@ -9,8 +9,8 @@ export const block = (pts, w) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.m
 export const bar = (a, b, r, color, n = 5) => { const u = new THREE.Vector3(...a), v = new THREE.Vector3(...b), g = CY(r, r, u.distanceTo(v), n); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().sub(u).normalize())); const m = u.add(v).multiplyScalar(.5); return [g, color, m.x, m.y, m.z]; };
 export const net = (x, y, z, r, c) => [ball(r, 9, 6).scale(1, .45, .8), c, x, y, z];
 
-// Finishes: roughness, metalness, share of the instance colour, wear (0 clean to 1 weathered; 2 caulked planks along x, 3 painted strakes of a wooden hull).
-export const FINISH = {fur: [.95, 0, 1, .9], matte: [.8, 0, 0, .3], enamel: [.26, 0, 0, .06], shell: [.24, 0, 1, .05], hull: [.42, 0, 0, .7], strakes: [.46, 0, 0, 3], chrome: [.16, 1, 0, 0], steel: [.42, .9, 0, .2], rubber: [.88, 0, 0, .3], glass: [.05, 0, 0, 0], leather: [.55, 0, 0, .25], cloth: [.95, 0, 0, .4], wood: [.62, 0, 0, .8], deck: [.72, 0, 0, 2], gelcoat: [.22, 0, 0, .08]};
+// Finishes: roughness, metalness, share of the instance colour, wear (-1 a car window, 0 clean to 1 weathered; 2 caulked planks along x, 3 painted strakes of a wooden hull).
+export const FINISH = {fur: [.95, 0, 1, .9], matte: [.8, 0, 0, .3], enamel: [.26, 0, 0, .06], shell: [.1, .14, 1, 0], hull: [.42, 0, 0, .7], strakes: [.46, 0, 0, 3], chrome: [.16, 1, 0, 0], steel: [.42, .9, 0, .2], rubber: [.88, 0, 0, .3], glass: [.05, 0, 0, 0], pane: [.06, 0, 0, -1], leather: [.55, 0, 0, .25], cloth: [.95, 0, 0, .4], wood: [.62, 0, 0, .8], deck: [.72, 0, 0, 2], gelcoat: [.22, 0, 0, .08]};
 // Turns the faces of a solid outwards and those of a near flat sheet downwards, so that shadows are cast by the faces away from the sun.
 function orient(g) {
   const p = g.attributes.position, idx = g.index ? g.index.array : Uint32Array.from({length: p.count}, (_, k) => k), [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()), n = new THREE.Vector3(), sum = new THREE.Vector3(); let area = 0, volume = 0; g.computeBoundingBox(); const mid = g.boundingBox.getCenter(new THREE.Vector3());
@@ -40,9 +40,11 @@ coat.onBeforeCompile = s => {
 float chash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float cnoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0, 1); return mix(mix(mix(chash(i), chash(i + e.yxx), f.x), mix(chash(i + e.xyx), chash(i + e.yyx), f.x), f.y), mix(mix(chash(i + e.xxy), chash(i + e.yxy), f.x), mix(chash(i + e.xyy), chash(i + e.yyy), f.x), f.y), f.z); }
 float wearAt, seam;\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-  float far = 1.0 / (1.0 + 14.0 * length(fwidth(vBody))), worn = min(vFinish.w, 1.0);
+  float far = 1.0 / (1.0 + 14.0 * length(fwidth(vBody))), worn = clamp(vFinish.w, 0.0, 1.0);
   wearAt = cnoise(vBody * vec3(2.3, 5.0, 2.3)) * .55 + cnoise(vBody * vec3(9.0, 31.0, 9.0)) * .3 + cnoise(vBody * vec3(60.0, 14.0, 60.0)) * .15 * far; seam = 0.0;
   diffuseColor.rgb *= 1.0 + worn * (wearAt - .52) * .55;
+  // Seats and pillars half seen behind a car window.
+  if (vFinish.w < -.5) diffuseColor.rgb *= mix(.3, 1.5, smoothstep(.35, .65, cnoise(vec3(vBody.x * 2.6, vBody.y * 3.4, vBody.z * 2.2)) * .6 + .5 * smoothstep(.9, 1.5, vBody.y)));
   if (vFinish.w > 2.5) { float strake = vBody.y / .13 - .035 * vBody.x * vBody.x; seam = smoothstep(.44, .5, abs(fract(strake) - .5)) * smoothstep(.09, .02, fwidth(vBody.y)); float slime = smoothstep(.34, .06, vBody.y + .16 * (wearAt - .5)); diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .42 * seam), vec3(.09, .1, .06), .45 * slime); float chip = smoothstep(.74, .8, cnoise(vBody * vec3(14.0, 40.0, 14.0)) * .6 + wearAt * .5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .36, .29), .55 * chip * far); }
   else if (vFinish.w > 1.5) { float board = vBody.z / .09, id = floor(board); seam = smoothstep(.43, .5, abs(fract(board) - .5)) * smoothstep(.06, .015, fwidth(vBody.z)); diffuseColor.rgb *= (.86 + .28 * chash(vec3(id, 3.0, 7.0))) * mix(1.0, .28, seam); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFinish.x + worn * (wearAt - .45) * .5, .04, 1.0);')

@@ -95,17 +95,28 @@ export function rocky(m) {
   };
   return m;
 }
+// Colour of the rock by the water.
+const rockAt = (x, y) => world.rocks.find(([a, b, r]) => Math.hypot(a - x, b - y) < r) || [0, 0, 0, OCHRE, 0];
+export const shoreRock = (x, y) => rockAt(x, y)[3], ledged = (x, y) => !!rockAt(x, y)[4];
 export const steep = (x, y) => Math.hypot(ground(x + 7, y) - ground(x - 7, y), ground(x, y + 7) - ground(x, y - 7)) / 14;
 // Strand at a point: [width in metres, pebbles 0 to 1, colour]; none under a steep shore.
-const PLAIN = 0xa58c70;
+const PLAIN = 0xa58c70, OCHRE = 0xb98f5c;
 export function beach(x, y) {
-  if (shore(x, y) > 250) return [0, 0, PLAIN]; const flat = 1 - ramp(.15, .32, steep(x, y));
+  for (const [outline, p, c] of world.sands) if (inPoly(x, y, outline)) return [30 + 1.5 * Math.max(0, shore(x, y)), p, c];
+  if (shore(x, y) > 250 || ledged(x, y)) return [0, 0, PLAIN]; const flat = 1 - ramp(.15, .32, steep(x, y));
   for (const [a, b, r, w, p, c] of world.beaches) if (Math.hypot(a - x, b - y) < r) return [w * flat, p, c];
   return [7 * (1 - ramp(.08, .2, steep(x, y))), .6, PLAIN];
 }
 // Old terraces: where hills carry them (above zero), and their level; a dry-stone wall stands at each whole level.
 export const terraced = (x, y) => Math.min(Math.sin(x * .0091 + 1.3 * Math.sin(y * .0047)) + Math.sin(y * .0083 + 1.1 * Math.sin(x * .0053) + 2), .55 + Math.sin(x * .043 + 1.6 * Math.sin(y * .029)) + Math.sin(y * .037 + 1.4 * Math.sin(x * .023)));
 export const RISE = 3.4, level = (x, y, z) => z / RISE + .18 * Math.sin(x * .05) + .16 * Math.sin(y * .061);
+// Where rock breaks through: crests and knolls standing out of their surroundings, on slopes; 0 to 1.
+export function craggy(x, y) {
+  const s = steep(x, y); if (s < .1) return 0;
+  const out = ground(x, y) - (ground(x + 9, y) + ground(x - 9, y) + ground(x, y + 9) + ground(x, y - 9)) / 4, patch = .5 + .5 * Math.sin(x * .013 + 2 * Math.sin(y * .008)) * Math.sin(y * .011 + 1.7 * Math.sin(x * .009));
+  let wild = 0; for (const [a, b, r] of world.rugged) wild = Math.max(wild, ramp(r, r * .6, Math.hypot(a - x, b - y)));
+  return ramp(.1, .3, s) * Math.max(wild * (.3 + .4 * patch), ramp(.15, .9, out), .75 * ramp(.55, .85, patch));
+}
 // Matter of the ground, by its rank in the array textures.
 const SOIL = 0, GRASS = 1, CLIFF = 2, COAST = 3, SAND = 4, PEBBLES = 5, PAVE = 6; let stuff;
 const RANKS = `const float SOIL = ${SOIL}.0, GRASS = ${GRASS}.0, CLIFF = ${CLIFF}.0, COAST = ${COAST}.0, SAND = ${SAND}.0, PEBBLES = ${PEBBLES}.0, PAVE = ${PAVE}.0;`;
@@ -117,8 +128,8 @@ function groundMaterial(map, box) {
   m.onBeforeRender = () => stuff.load(); m.customProgramCacheKey = () => 'ground';
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, m.userData.u);
-    sh.vertexShader = 'attribute vec4 town; attribute vec3 strand; varying vec4 vTown; varying vec3 vP, vN, vStrand;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vTown = town; vN = normal; vStrand = strand * strand;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray; varying vec4 vTown; varying vec3 vP, vN, vStrand;\nuniform sampler2D uMap; uniform sampler2DArray tc, tn; uniform vec4 uBox; uniform vec3 uEye; uniform float uSize[7]; uniform vec3 uMean[7];\n' + RANKS + NOISE + MATTER + LAYERS + `
+    sh.vertexShader = 'attribute vec4 town; attribute vec4 strand; varying vec4 vTown; varying vec3 vP, vN, vStrand; varying float vCrag;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vTown = town; vN = normal; vStrand = strand.rgb * strand.rgb; vCrag = strand.a;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray; varying vec4 vTown; varying vec3 vP, vN, vStrand; varying float vCrag;\nuniform sampler2D uMap; uniform sampler2DArray tc, tn; uniform vec4 uBox; uniform vec3 uEye; uniform float uSize[7]; uniform vec3 uMean[7];\n' + RANKS + NOISE + MATTER + LAYERS + `
   // A matter with its colour as a share of its mean, so that any tint can be laid on; normal in world axes.
   Matter laid(float k, vec2 p, vec2 dx, vec2 dy, vec3 T, vec3 B, vec3 N, float relief) { int i = int(k); float s = uSize[i]; Matter r = layerAt(tc, tn, k, p / s, dx / s, dy / s); r.c /= uMean[i]; r.n = normalize(relief * (T * r.n.x + B * r.n.y) + N * max(r.n.z, 0.1)); return r; }
   Matter blend(Matter a, Matter b, float t) { return Matter(mix(a.c, b.c, t), normalize(mix(a.n, b.n, t)), mix(a.m, b.m, t)); }
@@ -140,36 +151,42 @@ function groundMaterial(map, box) {
   float n0 = nn(q1 * 0.045), n1 = nn(q1 * 0.31), n2 = mix(0.5, nn(q2 * 1.3), SEEN(0.8)), lum = dot(photo, vec3(0.3, 0.59, 0.11)), open = 1.0 - vTown.x, hill = open * smoothstep(8.0, 22.0, vTown.y);
   const vec3 X = vec3(1.0, 0.0, 0.0), Z = vec3(0.0, 0.0, -1.0);
   // Hills of the dry season: brown scrub, pinkish earth, pale gold grass, kept near the photo.
-  vec3 dry = mix(vec3(0.05, 0.04, 0.02), vec3(0.16, 0.105, 0.06), smoothstep(0.025, 0.13, lum)); dry = mix(dry, vec3(0.34, 0.245, 0.15), smoothstep(0.12, 0.36, lum)) * mix(vec3(1.04, 0.97, 0.95), vec3(1.05, 1.0, 0.82), nn(q * 0.007) * 0.6 + n0 * 0.4);
+  vec3 dry = mix(vec3(0.05, 0.04, 0.02), vec3(0.155, 0.11, 0.07), smoothstep(0.025, 0.13, lum)); dry = mix(dry, vec3(0.33, 0.255, 0.175), smoothstep(0.12, 0.36, lum)) * mix(vec3(1.04, 0.97, 0.95), vec3(1.05, 1.0, 0.82), nn(q * 0.007) * 0.6 + n0 * 0.4);
   vec3 land = mix(photo * vec3(0.8, 0.72, 0.6), dry, (0.8 - 0.3 * smoothstep(0.35, 0.6, lum)) * open);
   // Earth and stones, or dead grass, in patches some metres wide.
   float grassy = smoothstep(0.42, 0.62, 0.55 * n0 + 0.35 * n1 + 0.5 * smoothstep(0.1, 0.3, lum) - 0.35 * smoothstep(0.35, 0.6, slope)); Matter mt;
   if (grassy < 0.99) mt = laid(SOIL, q, g1, g2, X, Z, N, 1.2); if (grassy > 0.01) { Matter t = laid(GRASS, q1, mat2(0.8, 0.6, -0.6, 0.8) * g1, mat2(0.8, 0.6, -0.6, 0.8) * g2, X, Z, N, 1.0); if (grassy > 0.99) mt = t; else mt = blend(mt, t, grassy); }
-  vec3 c = land * mt.c * (0.86 + 0.28 * n1);
+  vec3 c = land * mt.c * (0.86 + 0.28 * n1) * mix(vec3(1.0), vec3(0.72, 0.7, 0.62), hill * smoothstep(0.1, 0.3, slope) * smoothstep(20.0, 120.0, d));
   // Cushions of scrub seen from afar, thicker where the photo is dark.
-  float thick = clamp(0.38 + 0.6 * smoothstep(0.2, 0.05, lum) + 0.7 * (n0 - 0.5), 0.08, 0.95) * (1.0 - 0.55 * smoothstep(0.55, 1.0, slope));
+  float thick = clamp(0.52 + 0.6 * smoothstep(0.2, 0.05, lum) + 0.7 * (n0 - 0.5), 0.08, 0.95) * (1.0 - 0.55 * smoothstep(0.55, 1.0, slope));
   for (int k = 0; k < 2; k++) { float s = k == 0 ? 2.3 : 5.2, a = SEEN(s * 0.5) * (k == 0 ? smoothstep(26.0, 58.0, d) : 0.8 * smoothstep(40.0, 90.0, d)); if (a * hill < 0.01) continue;
     vec3 b = discs(k == 0 ? q1 : q2, s, thick), t = b.z < 0.35 ? vec3(0.1, 0.075, 0.018) : b.z < 0.5 ? vec3(0.085, 0.045, 0.018) : b.z < 0.6 ? vec3(0.08, 0.068, 0.05) : vec3(0.04, 0.046, 0.014); c = mix(c, t * (0.5 + 0.8 * b.y) * (0.7 + 0.6 * n2), a * hill * b.x); }
+  // Broken stone lying between the cushions, seen from afar.
+  for (int k = 0; k < 2; k++) { float s = k == 0 ? 1.7 : 4.1, a = SEEN(s * 0.5) * smoothstep(20.0, 50.0, d) * hill * smoothstep(0.14, 0.28, slope); if (a < 0.01) continue;
+    vec3 b = discs((k == 0 ? q2 : q1) + 31.0, s, 0.7 * vCrag); c = mix(c, mix(vec3(0.32, 0.24, 0.18), vec3(0.25, 0.22, 0.2), b.z) * (0.45 + 0.9 * smoothstep(0.0, 0.5, b.y)) * (0.75 + 0.5 * n2), 0.9 * a * smoothstep(0.1, 0.5, b.x)); }
   // Dry-stone walls along the contours.
   float zone = min(sin(q.x * 0.0091 + 1.3 * sin(q.y * 0.0047)) + sin(q.y * 0.0083 + 1.1 * sin(q.x * 0.0053) + 2.0), 0.55 + sin(q.x * 0.043 + 1.6 * sin(q.y * 0.029)) + sin(q.y * 0.037 + 1.4 * sin(q.x * 0.023))), lv = vP.y / ${RISE.toFixed(1)} + 0.18 * sin(q.x * 0.05) + 0.16 * sin(q.y * 0.061), off = (fract(lv + 0.5) - 0.5) * ${RISE.toFixed(1)} / max(slope, 0.12);
   float held = smoothstep(0.0, 0.25, zone) * smoothstep(0.1, 0.16, slope) * hill * (1.0 - smoothstep(900.0, 2600.0, d)), wide = max(0.42, px * 0.55);
   c = mix(c, vec3(0.2, 0.155, 0.11) * (0.6 + 0.9 * n2), held * smoothstep(20.0, 60.0, d) * (1.0 - smoothstep(wide * 0.6, wide, abs(off))) * min(1.0, 0.75 / max(px, 0.01)));
   // Bare rock on steep ground and along the water: ochre by the sea, grey-pink above.
-  float sea = 1.0 - smoothstep(25.0, 80.0, vTown.y + 40.0 * (n0 - 0.5)), rocky = open * max(smoothstep(0.5, 0.72, slope + 0.4 * (n1 - 0.5) + 0.75 * smoothstep(0.55, 0.8, 0.5 * nn(q1 * 0.021) + 0.3 * n0 + 0.3 * n2) * smoothstep(0.12, 0.22, slope)), sea * smoothstep(0.3, 0.5, slope + 0.3 * (n1 - 0.5)));
+  float sea = 1.0 - smoothstep(25.0, 80.0, vTown.y + 40.0 * (n0 - 0.5)), rocky = open * max(smoothstep(0.5, 0.72, slope + 0.4 * (n1 - 0.5) + 0.9 * vCrag * smoothstep(0.42, 0.62, n1 * 0.45 + n2 * 0.55)), sea * smoothstep(0.3, 0.5, slope + 0.3 * (n1 - 0.5)));
   rocky = max(rocky, open * (1.0 - smoothstep(3.0, 9.0, vTown.y + 5.0 * n1)) * (1.0 - smoothstep(2.0, 5.0, vTown.w)));
   if (rocky > 0.01) {
     // The same rock at two sizes: joints a hand wide close by, faces as tall as a house from afar.
     float far = smoothstep(25.0, 160.0, d), big = 7.0; Matter r = Matter(vec3(1.0), N, vec3(0.9, 0.85, 0.0));
-    if (far < 0.99) r = rock(sea > 0.5 ? COAST : CLIFF, vP, P1, P2, N, 1.5); { Matter t = rock(CLIFF, vP / big, P1 / big, P2 / big, N, 1.8); r = Matter(r.c * mix(vec3(1.0), t.c, 0.5 + 0.5 * far), normalize(r.n + 0.8 * t.n), vec3(r.m.r * t.m.r, r.m.g, 0.0)); }
-    vec3 stone = mix(mix(vec3(0.25, 0.175, 0.12), land * 1.15, 0.4), mix(vec3(0.46, 0.31, 0.16), vec3(0.32, 0.16, 0.08), smoothstep(0.55, 0.75, n0 * 0.6 + n1 * 0.4)), sea * 0.75); stone = mix(stone, vec3(0.3, 0.26, 0.215), 0.7 * sea * (1.0 - smoothstep(0.8, 3.0, vP.y)));
-    float t = smoothstep(0.25, 0.75, rocky + 0.5 * (dot(r.c, vec3(0.333)) - 1.0) * (1.0 - rocky)); mt = blend(mt, r, t); c = mix(c, stone * mix(vec3(dot(r.c, vec3(0.333))), r.c, 0.4), t);
+    if (far < 0.99) r = rock(sea > 0.5 ? COAST : CLIFF, vP, P1, P2, N, 1.5); { Matter t = rock(CLIFF, vP / big, P1 / big, P2 / big, N, 1.8); r = Matter(r.c * mix(vec3(1.0), t.c, 0.5 + 0.5 * far), normalize(r.n + 1.5 * t.n), vec3(r.m.r * t.m.r, r.m.g, 0.0)); }
+    vec3 stone = mix(mix(vec3(0.2, 0.165, 0.135), land, 0.25), mix(vStrand, vStrand * vec3(0.72, 0.52, 0.45), smoothstep(0.55, 0.75, n0 * 0.6 + n1 * 0.4)), sea * 0.75); stone = mix(stone, vec3(0.3, 0.26, 0.215), 0.7 * sea * (1.0 - smoothstep(0.8, 3.0, vP.y)) * smoothstep(0.15, 0.3, vStrand.r));
+    float t = smoothstep(0.25, 0.75, rocky + 0.5 * (dot(r.c, vec3(0.333)) - 1.0) * (1.0 - rocky)); mt = blend(mt, r, t); r.c = pow(r.c, vec3(1.9));
+    // Beds dipping through the face, some rusty, and gullies running down it.
+    float bed = nn(vec2(vP.y * 0.9 + 0.22 * q.x + 0.12 * q.y + 2.5 * n0, 0.06 * q.y)), gully = nn(vec2(0.2 * (q.x + q.y) + n1, 0.03 * vP.y)) * 0.6 + 0.4 * nn(vec2(0.55 * (q.x - q.y), 0.08 * vP.y));
+    stone *= mix(1.0, (0.68 + 0.5 * smoothstep(0.3, 0.6, bed)) * (0.6 + 0.5 * smoothstep(0.3, 0.55, gully)), smoothstep(0.35, 0.7, slope)); stone = mix(stone, stone * vec3(1.05, 0.72, 0.5), 0.6 * sea * smoothstep(0.55, 0.75, n0 * 0.7 + bed * 0.3)); c = mix(c, stone * mix(vec3(dot(r.c, vec3(0.333))), r.c, 0.4), t);
   }
   // Strand: trodden sand or pebbles in the colour of that beach, a band of wet brown shingle at the water, a line of dry seaweed.
-  float strand = (vTown.w > 1.0 ? 1.0 - smoothstep(vTown.w * 0.75, vTown.w * 1.1, vTown.y + 3.0 * (n1 - 0.5)) : 0.0) * smoothstep(0.1, 0.2, lum + (vTown.w > 9.0 ? 1.0 : 0.4) * (1.0 - smoothstep(4.0, 14.0, vTown.y))) * open * (1.0 - rocky); if (vTown.w > 60.0) strand = max(strand, smoothstep(0.27, 0.34, lum) * open * (1.0 - smoothstep(150.0, 230.0, vTown.y))) * (1.0 - smoothstep(0.14, 0.24, slope));
+  float strand = (vTown.w > 1.0 ? 1.0 - smoothstep(vTown.w * 0.75, vTown.w * 1.1, vTown.y + 3.0 * (n1 - 0.5)) : 0.0) * smoothstep(0.1, 0.2, lum + (vTown.w > 9.0 ? 1.0 : 0.4) * (1.0 - smoothstep(4.0, 14.0, vTown.y))) * open * (1.0 - rocky); strand *= 1.0 - smoothstep(0.2, 0.34, slope);
   if (strand > 0.01) {
     float stones = smoothstep(0.35, 0.65, vTown.z + 0.5 * (n1 - 0.5)); Matter s; if (stones < 0.99) s = laid(SAND, q, g1, g2, X, Z, N, 1.0); if (stones > 0.01) { Matter t = laid(PEBBLES, q, g1, g2, X, Z, N, 1.4); if (stones > 0.99) s = t; else s = blend(s, t, stones); }
     float line = vTown.y - 4.6 - 1.6 * n0 - 1.2 * n1, weed = (1.0 - smoothstep(0.1, 0.5, abs(line))) * smoothstep(0.46, 0.62, nn(q2 * 0.9) * 0.6 + n2 * 0.4), brown = 1.0 - smoothstep(0.8, 2.6, vTown.y + 1.2 * n1);
-    vec3 bed = vStrand * mix(vec3(1.0), vec3(0.95, 0.68, 0.45), 0.8 * brown); c = mix(c, mix(bed * s.c * (0.88 + 0.24 * n1), vec3(0.085, 0.055, 0.03), 0.7 * weed), strand); mt = blend(mt, s, strand);
+    vec3 bed = vStrand * mix(vec3(1.0), vec3(0.86, 0.68, 0.5), 0.7 * brown); c = mix(c, mix(bed * s.c * (0.88 + 0.24 * n1), vec3(0.085, 0.055, 0.03), 0.7 * weed), strand); mt = blend(mt, s, strand);
   }
   // Worn paving between the houses of a village.
   float paved = vTown.x * (1.0 - smoothstep(60.0, 260.0, d)) * smoothstep(0.35, 0.55, vTown.x * 0.7 + 0.3 * n1); if (paved > 0.01) { Matter t = laid(PAVE, q, g1, g2, X, Z, N, 1.0); c = mix(c, uMean[int(PAVE)] * t.c, paved); mt = blend(mt, t, paved); }
@@ -201,16 +218,16 @@ export function tilePlan(W, tile, i, j, s) {
 // Give a chunk its vertices, one node in `s`; near chunks (s = 1) are then cut into tiles by `refine`.
 function mould(c, s) {
   const [x0, , y0] = world.bounds, n = world.chunk / world.step / s, W = n + 1, tile = s === 1 ? TILE : n, lines = n / tile + 1, count = W * W + 2 * lines * W, X = c.cx * world.chunk, Y = c.cy * world.chunk, i0 = (X - x0) / world.step, j0 = (Y - y0) / world.step, unit = world.step * s;
-  const pos = new Float32Array(3 * count), nor = new Float32Array(3 * count), tw = new Float32Array(4 * count), st = new Uint8Array(3 * count), far = 1 + Math.ceil(20 / unit), built = [];
+  const pos = new Float32Array(3 * count), nor = new Float32Array(3 * count), tw = new Float32Array(4 * count), st = new Uint8Array(4 * count), far = 1 + Math.ceil(20 / unit), built = [];
   for (let j = 0; j * far <= n + far; j++) for (let i = 0; i * far <= n + far; i++) built.push(town(X + i * far * unit, Y + j * far * unit));
   const wide = Math.floor((n + far) / far) + 1, homes = (i, j) => { const u = i / far, v = j / far, a = Math.floor(u), b = Math.floor(v), k = b * wide + a, f = u - a, g = v - b; return (built[k] * (1 - f) + built[k + 1] * f) * (1 - g) + ((built[k + wide] ?? 0) * (1 - f) + (built[k + wide + 1] ?? 0) * f) * g; };
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-    const k = j * W + i, I = i0 + i * s, J = j0 + j * s, dx = (node(I - s, J) - node(I + s, J)) / (2 * unit), dy = (node(I, J - s) - node(I, J + s)) / (2 * unit), l = Math.hypot(dx, dy, 1), x = X + i * unit, y = Y + j * unit, off = world.shore[Math.min(world.ny - 1, J) * world.nx + Math.min(world.nx - 1, I)], [w, pebbles, tone] = off > -20 ? beach(x, y) : [0, 0, PLAIN];
-    pos.set([x, node(I, J), -y], 3 * k); nor.set([dx / l, 1 / l, -dy / l], 3 * k); tw.set([homes(i, j), off, pebbles, w], 4 * k); st.set([tone >> 16, tone >> 8 & 255, tone & 255], 3 * k);
+    const k = j * W + i, I = i0 + i * s, J = j0 + j * s, dx = (node(I - s, J) - node(I + s, J)) / (2 * unit), dy = (node(I, J - s) - node(I, J + s)) / (2 * unit), l = Math.hypot(dx, dy, 1), x = X + i * unit, y = Y + j * unit, off = world.shore[Math.min(world.ny - 1, J) * world.nx + Math.min(world.nx - 1, I)], [w, pebbles, sand] = beach(x, y), tone = w > 1 ? sand : shoreRock(x, y);
+    pos.set([x, node(I, J), -y], 3 * k); nor.set([dx / l, 1 / l, -dy / l], 3 * k); tw.set([homes(i, j), off, pebbles, w], 4 * k); st.set([tone >> 16, tone >> 8 & 255, tone & 255, off > 4 ? 255 * craggy(x, y) : 0], 4 * k);
   }
-  const hem = (to, from) => { for (let q = 0; q < 3; q++) { pos[3 * to + q] = pos[3 * from + q] - (q === 1 ? SKIRT : 0); nor[3 * to + q] = nor[3 * from + q]; st[3 * to + q] = st[3 * from + q]; } for (let q = 0; q < 4; q++) tw[4 * to + q] = tw[4 * from + q]; };
+  const hem = (to, from) => { for (let q = 0; q < 3; q++) { pos[3 * to + q] = pos[3 * from + q] - (q === 1 ? SKIRT : 0); nor[3 * to + q] = nor[3 * from + q]; } for (let q = 0; q < 4; q++) { tw[4 * to + q] = tw[4 * from + q]; st[4 * to + q] = st[4 * from + q]; } };
   for (let a = 0; a < lines; a++) for (let u = 0; u < W; u++) { hem(W * W + a * W + u, a * tile * W + u); hem(W * W + (lines + a) * W + u, u * W + a * tile); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('town', new THREE.BufferAttribute(tw, 4)); g.setAttribute('strand', new THREE.BufferAttribute(st, 3, true)); g.computeBoundingSphere();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('town', new THREE.BufferAttribute(tw, 4)); g.setAttribute('strand', new THREE.BufferAttribute(st, 4, true)); g.computeBoundingSphere();
   if (s > 1) g.setIndex(new THREE.BufferAttribute(tilePlan(W, tile, 0, 0, 1), 1));
   // Tiles lying wholly on the deep bed are left to the sea.
   c.dry = []; if (s === 1) for (let b = 0; b < n / tile; b++) for (let a = 0; a < n / tile; a++) { let top = -99; for (let v = 0; v <= tile; v++) for (let u = 0; u <= tile; u++) top = Math.max(top, pos[3 * ((b * tile + v) * W + a * tile + u) + 1]); if (top > -2.5) c.dry.push([a, b]); }
@@ -237,10 +254,11 @@ export function buildTerrain(scene) {
 const chunkDist = (c, x, y) => { const s = world.chunk / 2; return Math.hypot(Math.max(0, Math.abs(x - c.x) - s), Math.max(0, Math.abs(y - c.y) - s)); };
 // Chunks coming near get their photo and `fill` adds their trees and roads; those left behind give them back.
 export function streamChunks(x, y, fill, drop) {
-  refine(x, y);
-  for (const c of chunks.values()) {
-    const d = chunkDist(c, x, y);
+  refine(x, y); let turn = true;
+  // Those underfoot at once, the others one at each call, nearest first, so that no frame waits for all.
+  for (const [d, c] of [...chunks.values()].map(c => [chunkDist(c, x, y), c]).sort((a, b) => a[0] - b[0])) {
     if (d < NEAR && !c.near) {
+      if (d > 150) { if (!turn) continue; turn = false; }
       c.near = true; mould(c, 1);
       loader.load(`world/chunks/${c.cx}_${c.cy}.jpg`, t => {
         if (!c.near) return t.dispose();

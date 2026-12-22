@@ -1,5 +1,6 @@
 // Modelling kit: walls with real openings, joinery, arcades, roofs, balconies; merged per matter and per cell of land.
 import * as THREE from 'three';
+import {lights} from './parts.js';
 import {world, addSolid, hash, ground, eye} from './world.js';
 import {matter} from './materials.js';
 import {light} from './sky.js';
@@ -16,11 +17,19 @@ export const area = P => P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]
 export const LIME = 0xffffff, OCHRE = 0xbfa683, BROWN = 0x5a3823, IRON = 0x17191b;
 // Surfaces without a grain of their own.
 const plain = {
+  room: {roughness: .9, emissive: 0xff9f4a, emissiveIntensity: 0},
+  stain: {roughness: .7, transparent: true, opacity: .42, alphaMap: null, depthWrite: false},
   paint: {roughness: .55}, gloss: {roughness: .24}, cloth: {roughness: .95, side: THREE.DoubleSide}, chrome: {roughness: .3, metalness: .9},
   glass: {roughness: .06, metalness: .1, emissive: 0xffb566, emissiveIntensity: 0},
 };
-const made = {};
-export const surface = name => made[name] ||= plain[name] ? new THREE.MeshStandardMaterial({color: 0xffffff, vertexColors: true, ...plain[name]}) : matter(name, {world: true, vertexColors: true});
+// Blot fading towards its rim: oil and tyre marks on the ground.
+function blot(n = 64) {
+  const px = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = 2 * i / (n - 1) - 1, y = 2 * j / (n - 1) - 1, r = Math.hypot(x, y) + .16 * Math.sin(5 * Math.atan2(y, x) + 2) + .3 * (hash(i >> 2, j >> 2, 7) - .5); px.fill(Math.round(255 * Math.max(0, Math.min(1, 1.25 - 1.5 * r))), 4 * (j * n + i), 4 * (j * n + i) + 4); }
+  const t = new THREE.DataTexture(px, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+const RELIEF = {concrete: .18}, SCALE = {paving: 2.32}, made = {};
+plain.stain.alphaMap = blot();
+export const surface = name => made[name] ||= plain[name] ? new THREE.MeshStandardMaterial({color: 0xffffff, vertexColors: true, ...plain[name]}) : matter(name, {world: true, vertexColors: true, scale: SCALE[name] || 0, relief: RELIEF[name] ?? 1});
 // Outline of an opening from its lower left corner over its head to the lower right one.
 export function gate(u, h, w, H, arch) {
   const l = u - w / 2, r = u + w / 2; if (!arch) return [[l, h], [l, h + H], [r, h + H], [r, h]];
@@ -51,7 +60,7 @@ export class Kit {
 }
 const details = [];
 // Joinery and trinkets show within a couple of hundred metres; rooms light up behind the glass once the night falls.
-export function refresh(reach = 260) { for (const d of details) d.m.visible = Math.hypot(d.x - eye.value.x, d.y + eye.value.z) < reach; surface('glass').emissiveIntensity = .55 * Math.max(0, Math.min(1, (light.night - .25) / .5)); }
+export function refresh(reach = 260) { for (const d of details) d.m.visible = Math.hypot(d.x - eye.value.x, d.y + eye.value.z) < reach; const dusk = Math.max(0, Math.min(1, (light.night - .25) / .5)); surface('glass').emissiveIntensity = .55 * dusk; surface('room').emissiveIntensity = .34 * dusk; }
 
 // One geometry from [geometry, matrix, tint].
 export function merge(parts) {
@@ -91,6 +100,19 @@ export function door(k, o, {paint = BROWN, stone = OCHRE, deep = .22, glazed = f
   for (const s of [-1, 1]) for (const [y, v] of [[.32, .4], [.78, .32]]) k.add('wood_paint', box(w * .32, leaf * v, .04), paint, u + s * w * .23, h + leaf * (y - (y > .5 ? .03 : 0)), -deep + .07, near);
   k.add('wood_paint', box(w, .09, .12), paint, u, h + leaf, -deep + .03, near); if (stone !== null) k.add('plaster', rim(w, H, arch, .2, .14), stone, u, h, -.06);
 }
+// Open shop behind a bay: limed recess, shelves of goods, a counter, hangings on the jambs.
+const GOODS = [0xe9e2d2, 0x3f7fb5, 0xc2563f, 0xe3c579, 0x4f8a86, 0xf4f2ea, 0x8a5a34, 0x2b4f78, 0xb98a55];
+export function shop(k, o, {paint = BROWN, stone = OCHRE, seed = 1} = {}) {
+  const {u, h, w, H, arch} = o, near = {fine: true}, D = 2.1, pick = (...n) => GOODS[Math.floor(hash(seed, ...n) * GOODS.length)];
+  lights.push(k.spot(u, h + H - .4, .5));
+  k.sub(u - w / 2, h, 0, 0, () => {
+    k.add('room', box(w + .5, H + .1, .06), 0xe6dcc8, w / 2, H / 2, -D); for (const x of [-.22, w + .22]) k.add('room', box(.06, H + .1, D - .3), 0xe6dcc8, x, H / 2, -D / 2 - .15); k.add('room', box(w + .5, .06, D - .3), 0xe6dcc8, w / 2, H + .03, -D / 2 - .15); k.add('terracotta', box(w + .5, .06, D), 0xffffff, w / 2, -.02, -D / 2);
+    for (const y of [.55, 1.05, 1.55, 2.05]) { k.add('wood_paint', box(w, .04, .36), 0x9a7648, w / 2, y, -D + .24); for (let x = .1, q = 0; x < w - .12; q++) { const b = .1 + .16 * hash(seed, y * 20, q), t = .14 + .24 * hash(seed, y * 20, q + 50); if (hash(seed, y * 20, q + 90) > .14) k.add('gloss', box(b, t, .22), pick(y * 20, q + 7), x + b / 2, y + .02 + t / 2, -D + .26, near); x += b + .03; } }
+    k.add('wood_paint', box(w * .5, .85, .5), paint, w * (hash(seed, 3) < .5 ? .28 : .72), .42, -1); k.add('glass', ball(.09, 10, 7), 0xffe6b8, w / 2, H - .3, -1.1);
+    for (const x of [.14, w - .14]) for (let q = 0; q < 4; q++) k.add('cloth', box(.2, .3 + .2 * hash(seed, x * 9, q), .03), pick(x * 9, q), x, H - .55 - q * .42, -.3 + .02 * q, near);
+  });
+  k.add('wood_paint', rim(w - .16, H - .08, arch, .08, .08), paint, u, h, -.2, near); if (stone !== null) k.add('plaster', rim(w, H, arch, .2, .14), stone, u, h, -.06);
+}
 // Iron railing from u0 to u1 at a distance d, its foot at height h.
 export function railing(k, u0, u1, h, d, {H = .95, tint = IRON, step = .13} = {}) {
   const L = u1 - u0; for (const y of [H, .1]) k.add('paint', box(L, .04, .04), tint, (u0 + u1) / 2, h + y, d); const n = Math.max(2, Math.round(L / step)); for (let i = 0; i <= n; i++) k.add('paint', box(.018, H, .018), tint, u0 + i * L / n, h + H / 2, d, {fine: true});
@@ -122,21 +144,23 @@ export function roofTop(k, L, D, h, seed) {
 }
 
 // House on a polygon (counter-clockwise on the map). `style`: levels, storey, parapet, stone, paint, shutters, shop (edges with shop fronts), balconies, seed, front (heading its main fronts look to).
+// Floors of the terraces: mostly limed, some of bare screed or red tiles.
+const TERRACE = [['plaster', 0xf2f3f4], ['plaster', 0xe6e8ea], ['plaster', 0xf6f6f4], ['concrete', 0xc4cfe2], ['plaster', 0xeceeef], ['plaster', 0xd8a78f], ['concrete', 0xb4bed0]];
 export function house(k, pts, style = {}) {
-  const P = area(pts) < 0 ? [...pts].reverse() : pts, {levels = 2, storey = 3.15, par = .55, seed = 1, paint = BROWN, stone = OCHRE, shutters = 0, front = null, shops = false, balconies = false, tint = LIME, mat = 'plaster', roof = 'flat', cornice = true, base = Math.max(...P.map(p => ground(...p))), tilt = 0} = style;
+  const P = area(pts) < 0 ? [...pts].reverse() : pts, {levels = 2, storey = 3.15, par = .55, seed = 1, paint = BROWN, stone = OCHRE, shutters = 0, front = null, shops = false, balconies = false, tint = LIME, mat = 'plaster', roof = 'flat', cornice = true, arched = false, base = Math.max(...P.map(p => ground(...p))), tilt = 0} = style;
   const H = levels * storey + .25, low = Math.min(...P.map(p => ground(...p))) - .6 - base, edges = P.map((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return {p, l, a: Math.atan2(q[1] - p[1], q[0] - p[0])}; });
   edges.forEach(({p, l, a}, e) => k.at(...p, base, a, () => {
     if (l < .3) return; const facing = front === null ? 1 : Math.cos(a - Math.PI / 2 - front), main = facing > .6, n = Math.max(1, Math.round(l / (main && shops ? 3.6 : 3))), bay = l / n, holes = [], after = [];
     if (l > 2) for (let f = 0; f < levels; f++) for (let i = 0; i < n; i++) {
       const u = (i + .5) * bay, r = hash(seed, e * 40 + i, f), z = f * storey; if (!main && r < .16) continue;
-      if (!f && main && shops) { const o = {u, h: .02, w: Math.min(2.5, bay - .9), H: 2.6, arch: shops === 'arch' ? 'round' : 0}; holes.push(o); after.push(() => { door(k, o, {paint, stone, glazed: r > .35}); if (r < .7) awning(k, u, 3.05, bay - .3, {deep: 1.5 + r, tint: [0xe5dcc6, 0xf0eee6, 0x355f8a, 0xc9b48c][Math.floor(r * 40) % 4]}); }); }
+      if (!f && main && shops) { const o = {u, h: .02, w: Math.min(2.5, bay - .9), H: 2.6, arch: shops === 'arch' ? 'round' : 0}; holes.push(o); after.push(() => { if (r > .3) shop(k, o, {paint, stone, seed: seed * 100 + i}); else door(k, o, {paint, stone}); if (r < .7) awning(k, u, 3.05, bay - .3, {deep: 1.5 + r, tint: [0xe5dcc6, 0xf0eee6, 0x355f8a, 0xc9b48c][Math.floor(r * 40) % 4]}); }); }
       else if (!f && main && i === Math.floor(hash(seed, e) * n)) { const o = {u, h: .02, w: 1.15, H: 2.3}; holes.push(o); after.push(() => door(k, o, {paint, stone})); }
       else if (f && main && balconies && (i + f) % balconies === 0) { const o = {u, h: z + .18, w: 1.15, H: 2.2}; holes.push({...o, h: Math.max(.31, o.h)}); after.push(() => { sash(k, o, {paint, stone, shutters}); balcony(k, u, z + .16, Math.min(2.5, bay - .3)); }); }
-      else { const o = {u, h: z + 1 + .15 * (f > 0), w: .95, H: 1.35}; holes.push(o); after.push(() => sash(k, o, {paint, stone: r < .12 ? null : stone, shutters: r < .8 ? shutters : 0})); }
+      else { const o = {u, h: z + 1 + .15 * (f > 0), w: .95, H: arched ? 1.6 : 1.35, arch: arched ? 'round' : 0}; holes.push(o); after.push(() => sash(k, o, {paint, stone: r < .12 ? null : stone, shutters: r < .8 ? shutters : 0})); }
     }
     wall(k, l, low, H + (roof === 'flat' ? par : 0), holes, {mat, tint}); after.forEach(f => f()); if (cornice && roof === 'flat') k.add('plaster', box(l + .16, .14, .44), stone ?? LIME, l / 2, H + par, -.12);
   }));
-  k.at(0, 0, base, 0, () => k.add(roof === 'flat' ? 'concrete' : 'plaster', new THREE.ExtrudeGeometry(shape(P), {depth: .2, bevelEnabled: false}).rotateX(-Math.PI / 2), 0xd8d4c8, 0, H - .2)); addSolid(P, base + H + (roof === 'flat' ? par : 0));
+  k.at(0, 0, base, 0, () => k.add(roof !== 'flat' ? 'plaster' : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][0], new THREE.ExtrudeGeometry(shape(P), {depth: .2, bevelEnabled: false}).rotateX(-Math.PI / 2), roof !== 'flat' ? 0xd8d4c8 : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][1], 0, H - .2)); addSolid(P, base + H + (roof === 'flat' ? par : 0));
   const e = edges.reduce((m, q) => q.l > m.l ? q : m), far = Math.max(...P.map(([x, y]) => -(x - e.p[0]) * Math.sin(e.a) + (y - e.p[1]) * Math.cos(e.a)));
   k.at(...e.p, base, e.a, () => { if (roof === 'hip') hip(k, e.l, far, H + tilt); else if (area(P) > 30) roofTop(k, e.l, far * .7, H, seed); }); return {base, H};
 }

@@ -54,6 +54,9 @@ export function levelQuays() {
   }
 }
 
+// Rows of parked cars on the quay, from and to, after the aerial view.
+export const ROWS = [[-1743, 56, -1718.5, 42], [-1749, 51, -1720, 31], [-1744, 43.5, -1720, 27], [-1737, 34, -1722, 23], [-1714, 24, -1705, 34], [-1763, 23.6, -1723, 13]], PLACE = 2.6;
+
 // --- Furniture ---------------------------------------------------------------
 const spin = (parts, a, x, y, z) => { const c = Math.cos(a), s = Math.sin(a); return parts.map(([g, color, u = 0, v = 0, w = 0, rx = 0, ry = 0, rz = 0]) => [rx || rz ? g.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz, 'YXZ'))) : g, color, x + u * c + w * s, z + v, -y - u * s + w * c, 0, ry + a, 0]); };
 const chair = (c, a, x, z) => spin([[B3(.42, .05, .42), 0xd8bd84, 0, .45, 0], [B3(.05, .46, .42), c, -.2, .7, 0], ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [B3(.045, .46, .045), c, i * .19, .22, j * .19])], a, x, z, 0);
@@ -90,6 +93,8 @@ export function buildPort({scene, painted, bake, glow, lights, slab, flags, tar,
   berth([[-1599, 651], [-1583, 706]], ['blue', 'speed', 'white', 'rib'], {seed: 11, gap: 2}); berth(flip([[-1599, 651], [-1583, 706]]), ['sloop', 'speed', 'trawler'], {seed: 12, gap: 1.6});
   for (const {jetty} of quays.filter(q => q.jetty)) { const [a, b] = jetty; for (const [s, t, n] of [[1, .62, 1], [-1, .95, 2]]) { const x = lerp(a[0], b[0], t) + s * 2.1, y = lerp(a[1], b[1], t); if (hash(Math.round(x), n) < .8) moor(['blue', 'white', 'aqua', 'yellow', 'white', 'rib'][Math.floor(hash(Math.round(x), n, 5) * 6)], x, y, -1.35); } }
   moor('launch', -1690, 413.5, .33);
+  // Caiques stern to the fishing quay.
+  berth([[-1604, -67], [-1575, -20]], ['trawler', 'navy', 'blue', 'red', 'white', 'trawler'], {seed: 21, from: 3, to: 34, gap: 1.6, skip: 0});
   anchorFleet(quays);
 
   // Lamps, bollards, nets and crates along the edges.
@@ -107,12 +112,16 @@ export function buildPort({scene, painted, bake, glow, lights, slab, flags, tar,
 
   // The square: customs house, taxis, parked cars, mopeds.
   const co = Math.cos(house.a), si = Math.sin(house.a);
-  for (let k = 0; k < 16; k++) for (const row of [0, 1]) { const x = -1742 + k * 2.75 + row * 5, y = 62 - k * 1.62 + row * 9; if (Math.hypot(x + 1690, y - 20) < 14 || hash(k, 61 + row) < .22 || blocked(x, y, DECK, 1.8) || !inPoly(x, y, platform)) continue; park('car', x, y, DECK, 1.05, PAINT[Math.floor(hash(k, 63 + row) * PAINT.length)]); }
+  // Parked cars in the rows of the aerial view: from, to, nose turned from the row.
+  for (const [x0, y0, x1, y1] of ROWS) { const l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0); for (let d = 0; d < l; d += PLACE) { const h = Math.round((x0 + (x1 - x0) * d / l) * 7), out = .9 * (hash(h, 66) - .5), x = x0 + (x1 - x0) * d / l - out * Math.sin(a), y = y0 + (y1 - y0) * d / l + out * Math.cos(a); if (hash(h, 61) < .12 || blocked(x, y, DECK, 1.4)) continue; park('car', x, y, Math.max(DECK, ground(x, y) + .13), a + Math.PI / 2 + .17 * (hash(h, 62) - .5) + (hash(h, 64) < .3 ? Math.PI : 0), PAINT[Math.floor(hash(h, 63) * PAINT.length)]); } }
+  // Scooters left along the north wall of the customs house.
+  for (let u = 8.5; u < 30; u += 2.15) { const x = house.x + u * co - 1.05 * si, y = house.y + u * si + 1.05 * co; if (hash(Math.round(u * 9), 73) > .25 && !blocked(x, y, ground(x, y) + .1, .45)) park('moped', x, y, ground(x, y) + .13, house.a + .3 * (hash(Math.round(u * 9), 74) - .5), [0x33363a, 0xf2f0ea, 0x2b4f78, 0x7a1f1c][Math.floor(4 * hash(Math.round(u * 9), 75))]); }
   for (const [x, y, a] of [[-1757, 38.6, -.48], [-1751.5, 35.8, -.48], [-1746, 33, -.48]]) { park('taxi', x, y, DECK, a); }
   // Cars and lorries waiting for the boat, hatched yellow along its berth.
   for (let k = 0; k < 9; k++) { const x = -1672 + k * 3, y = 31 - k * 1.8; if (hash(k, 67) < .2 || blocked(x, y, DECK, 1.9) || !inPoly(x, y, platform)) continue; park('car', x, y, DECK, .98, PAINT[Math.floor(hash(k, 68) * PAINT.length)]); }
+  for (const [kind, x, y, a, paint] of [['lorry', -1693, 37, -.58, 0x2f5f9c], ['lorry', -1682, 30, -.58, 0xf4f3ef], ['van', -1701, 42, -.58, 0xf2f0ea], ['van', -1671, 23, -.58, 0xf2f0ea], ['pickup', -1727, 66, .9, 0xb8342c], ['van', -1690, 27, 2.56, 0x2b4f78]]) if (!blocked(x, y, DECK, 1.6)) park(kind, x, y, DECK, a, paint);
   for (const [x, y, cab] of [[-1626, 1, 0xf4f3ef], [-1621.5, -2, 0xb8342c], [-1617, -5, 0x2f5f9c]]) if (!blocked(x, y, DECK, 2.6)) park('lorry', x, y, DECK, .98, cab);
-  for (let k = 0; k < 26; k++) { const x = -1668 + k * 3, y = 38.2 - k * 2.02; put('square', [[B3(2.2, .012, .35), 0xe3b52a, 0, .008, 0]], x, y, DECK, .2); }
+  for (let k = 0; k < 26; k++) { const x = -1668 + k * 3, y = 38.2 - k * 2.02; put('square', [[B3(2.2, .012, .35), 0xe3b52a, 0, .05, 0]], x, y, DECK, .2); }
   // Mopeds nose to the arcade of the post office.
   for (let k = 0; k < 19; k++) { const v = .8 + k * .95, x = house.x - 1.5 * co + v * si, y = house.y - 1.5 * si - v * co; if (hash(k, 69) > .15 && !blocked(x, y, ground(x, y), .3)) park('moped', x, y, ground(x, y) + .13, house.a + .12 * (hash(k, 70) - .5), [0x33363a, 0x7fb3b8, 0xf2f0ea, 0x2b4f78, 0xb8342c][Math.floor(5 * hash(k, 72))]); }
   for (const [x, y] of [[-1734, 76], [-1712, 62], [-1690, 47], [-1700, 24], [-1722, 37], [-1745, 58]]) light('square', x, y, .5); if (platform) walk([[-1740, 87], [-1676, 45], [-1615, 5]], 8, (x, y, d) => put('square', bollard, x + d[1] * .8, y - d[0] * .8, DECK));
@@ -130,7 +139,6 @@ export function buildPort({scene, painted, bake, glow, lights, slab, flags, tar,
   const beach = (area, bx, cy, rad, near, far, step, f) => { const taken = []; for (let y = cy - rad; y <= cy + rad; y += 1.5) for (let x = bx - rad; x <= bx + rad; x += 1.5) { const s = shore(x, y); if (s < near || s > far || Math.hypot(x - bx, y - cy) > rad || taken.some(p => Math.hypot(p[0] - x, p[1] - y) < step)) continue; const z = ground(x, y); if (z > 4 || onRoad(x, y, 1.6) || blocked(x, y, z, 1.5)) continue; taken.push([x, y]); const e = 3, a = Math.atan2(shore(x, y - e) - shore(x, y + e), shore(x - e, y) - shore(x + e, y)); f(x, y, z, a, taken.length); } };
   const shade = (area, bx, cy, rad, near = 6, far = 9) => beach(area, bx, cy, rad, near, far, 5, (x, y, z, a) => { put(area, straw(), x, y, z, a); solid(x, y, .08, 2.2); for (const s of [-1, 1]) put(area, lounger, x - .4 * Math.cos(a) - s * .95 * Math.sin(a), y - .4 * Math.sin(a) + s * .95 * Math.cos(a), z, a); });
   const taverna = (area, bx, cy, rad, near, far, seats, cloth) => beach(area, bx, cy, rad, near, far, 3.3, (x, y, z, a, k) => { put(area, table(seats[k % seats.length], cloth), x, y, z, a); solid(x, y, .5, .8); if (k % 2) put(area, straw(1.9), x + 1.6 * Math.sin(a), y - 1.6 * Math.cos(a), z, a); if (k % 4 === 0) lights.push([x, y, z + 2.2]); });
-  taverna('psili', -1455, -4850, 24, 20, 34, SEA, 0xf4f2ea);
 
   for (const k in areas) { const m = new THREE.Mesh(bake(areas[k]), painted); m.castShadow = m.receiveShadow = true; m.name = 'port-' + k; scene.add(m); }
   const globe = new THREE.InstancedMesh(ball(.19, 10, 8), glow, bulbs.length); bulbs.forEach((p, i) => globe.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p[0], p[2], -p[1]))); globe.computeBoundingSphere(); scene.add(globe);

@@ -1,6 +1,6 @@
 // The picture: tiers of quality, sun shadows in cascades, ambient occlusion, haze of the air, bloom, tone and smooth edges.
 import * as THREE from 'three';
-import {SKY, uLut, uDir, uHills, uGround, full, pass, bakeSky, buildSky} from './sky.js';
+import {SKY, uLut, uMist, uDir, uHills, uGround, full, pass, bakeSky, buildSky} from './sky.js';
 
 const {ShaderChunk: C, ShaderLib: L} = THREE;
 // One sun, whose shadow comes from the narrowest cascade that holds the point.
@@ -69,7 +69,7 @@ export function pickTier(search, coarse, gpu) {
 export const nextScale = (scale, ms) => ms > 24 ? Math.max(.75, scale * .9) : ms < 14 ? Math.min(1, scale * 1.08) : scale;
 
 // What the water needs of the scene behind it: colour in linear light, depth, size of a pixel, and the way from a pixel to a point.
-export const behind = {tScene: {value: null}, tDepth: {value: null}, uSpan: {value: new THREE.Vector2()}, uRange: {value: new THREE.Vector2()}, uPx: {value: new THREE.Vector2()}, uTurn: {value: new THREE.Matrix3()}, uEye: {value: new THREE.Vector3()}};
+export const behind = {tScene: {value: null}, tDepth: {value: null}, uSpan: {value: new THREE.Vector2()}, uRange: {value: new THREE.Vector2()}, uPx: {value: new THREE.Vector2()}, uTurn: {value: new THREE.Matrix3()}, uEye: {value: new THREE.Vector3()}, uMist};
 // Set to REVERSED in the materials that read depth, when the buffer runs that way.
 export const depthDefines = {};
 // far(uv): distance along the view axis in metres; at(uv, z): the point in view space.
@@ -85,7 +85,8 @@ export const DEPTH = `uniform sampler2D tDepth; uniform vec2 uSpan; uniform vec2
 `;
 // Air between the eye and a thing `m` metres away along `d`: it takes blue away first and gives back the light of the sky beside it.
 export const HAZE = `
-  vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + 1.3e-5 * exp(-h / 900.0), gone = exp(-k * m); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone); }
+  uniform float uMist;
+  vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + uMist * exp(-h / 900.0), gone = exp(-k * m); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone); }
 `;
 // Red: openness to the sky; green: depth; blue: sun let through by what stands close by.
 const occlusion = (n, defines) => full(`varying vec2 vUv; uniform vec2 uPx; uniform vec3 uDir; uniform mat3 uTurn; ` + DEPTH + `

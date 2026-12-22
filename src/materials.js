@@ -79,32 +79,34 @@ Matter layerAt(sampler2DArray tc, sampler2DArray tn, float layer, vec2 uv, vec2 
 `;
 // World place and normal of a fragment, for `matterWorld`.
 export const PLACE = '#include <project_vertex>\n{ vec4 mp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nmp = instanceMatrix * mp;\n#endif\nvPlace = (modelMatrix * mp).xyz; }';
+// Matters nearly flat to the eye: share of their photographed relief shown unless asked otherwise.
+const CALM = {concrete: .22};
 const PALE = new Set(['plaster', 'plaster_old', 'limewash']);
-// Trodden and built edges of a road: attribute `worn` = metres left to the rim, lime 0..1, width of the ragged rim; past the rim nothing is drawn.
+// Trodden and built edges of a road: attribute `worn` = metres left to the rim, lime 0..1 (below 0: a line trodden in sand, paler, dissolving in grains), width of the ragged rim; past the rim nothing is drawn.
 const WORN = `
-  { float wn = mnoise(vPlace.xz * 0.9) * 0.5 + mnoise(vPlace.xz * 3.7) * 0.3 + mnoise(vPlace.xz * 13.0) * 0.2, rim = vWorn.x + vWorn.z * (wn - 0.62); if (rim < 0.0) discard;
-  float dust = (1.0 - smoothstep(0.0, 0.12 + vWorn.z, rim)) * step(0.02, vWorn.z); dust = smoothstep(0.0, 0.35, dust + (wn - 0.5) * 1.5 - 0.4); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.31, 0.23, 0.15) * (0.75 + 0.5 * wn), dust * 0.75);
+  { float wn = mnoise(vPlace.xz * 0.9) * 0.5 + mnoise(vPlace.xz * 3.7) * 0.3 + mnoise(vPlace.xz * 13.0) * 0.2, rim = vWorn.x + vWorn.z * (wn - 0.62); if (rim < 0.0) discard; bool trodden = vWorn.y < -0.01; if (trodden && mhash(floor(vPlace.xz * 45.0)) > smoothstep(0.0, 0.5, rim)) discard;
+  float dust = (1.0 - smoothstep(0.0, 0.12 + vWorn.z, rim)) * step(0.02, vWorn.z); dust = trodden ? 0.0 : smoothstep(0.0, 0.35, dust + (wn - 0.5) * 1.5 - 0.4); if (trodden) diffuseColor.rgb = min(diffuseColor.rgb * vec3(1.2, 1.24, 1.24), vec3(0.75)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.31, 0.23, 0.15) * (0.75 + 0.5 * wn), dust * 0.75);
   float lime = smoothstep(0.45, 0.62, vWorn.y * (0.75 + 0.5 * wn)); lime = max(lime, smoothstep(0.1, 0.4, vWorn.y) * (1.0 - smoothstep(0.35, 0.6, mt.m.r)) * 0.8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.73, 0.7), lime); }`;
-function byPlace(m, size, loose, pale, worn) {
+function byPlace(m, size, loose, pale, worn, pull = 0) {
   m.onBeforeCompile = s => {
     s.uniforms.uSize = {value: size};
-    s.vertexShader = `varying vec3 vPlace;${worn ? 'attribute vec3 worn; varying vec3 vWorn;' : ''}\n` + s.vertexShader.replace('#include <project_vertex>', PLACE + (worn ? '\nvWorn = worn;' : ''));
+    s.vertexShader = `varying vec3 vPlace;${worn ? 'attribute vec3 worn; varying vec3 vWorn;' : ''}\n` + s.vertexShader.replace('#include <project_vertex>', PLACE + (worn ? '\nvWorn = worn;' : '') + (pull ? `\nmvPosition.xyz *= ${(1 - pull).toFixed(4)}; gl_Position = projectionMatrix * mvPosition;` : ''));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace; uniform float uSize;${worn ? 'varying vec3 vWorn;' : ''}\n` + MATTER)
       .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.09' : '0.3'})${pale ? ' * streaks(vPlace, worldN)' : ''};${worn ? WORN : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mt.m.g;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * mt.m.b;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(normal, (viewMatrix * vec4(mt.n, 0.0)).xyz, normalScale.x));')
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace(/texture2D\( aoMap, vAoMapUv \)\.r/, 'mt.m.r'));
   };
-  m.customProgramCacheKey = () => `place${loose}${pale}${worn}${m.side}`;
+  m.customProgramCacheKey = () => `place${loose}${pale}${worn}${m.side}${pull}`;
 }
 /* A cached material of real matter.
    tint: colour multiplied in; scale: metres per tile; vertexColors: colours of the geometry multiplied in;
-   world: laid by place, no uv needed, else the uv are read as metres; side, relief (strength of the normals) and rough as in three; worn: laid by place and cut along the rim given by the attribute `worn`. */
-export function matter(name, {tint = 0xffffff, scale = 0, world = false, vertexColors = false, side = THREE.FrontSide, relief = 1, rough = 1, worn = false} = {}) {
-  const s = sheet(name), size = scale || s.size, key = [name, new THREE.Color(tint).getHex(), size, world, vertexColors, side, relief, rough, worn].join();
+   world: laid by place, no uv needed, else the uv are read as metres; side, relief (strength of the normals) and rough as in three; worn: laid by place and cut along the rim given by the attribute `worn`; pull: share of the distance by which it is drawn nearer the eye, in place on the screen, to stay over coarser ground. */
+export function matter(name, {tint = 0xffffff, scale = 0, world = false, vertexColors = false, side = THREE.FrontSide, relief = CALM[name] ?? 1, rough = 1, worn = false, pull = 0} = {}) {
+  const s = sheet(name), size = scale || s.size, key = [name, new THREE.Color(tint).getHex(), size, world, vertexColors, side, relief, rough, worn, pull].join();
   if (cache.has(key)) return cache.get(key);
   const m = new THREE.MeshStandardMaterial({color: tint, map: s.c, normalMap: s.n, roughnessMap: s.m, metalnessMap: s.m, aoMap: s.m, roughness: rough, metalness: 1, vertexColors, side}); m.normalScale.set(relief, relief); m.name = name; m.userData.matter = {name, size, world};
-  if (world) byPlace(m, size, LOOSE.has(name), PALE.has(name), worn);
+  if (world) byPlace(m, size, LOOSE.has(name), PALE.has(name), worn, pull);
   else m.onBeforeCompile = sh => { sh.uniforms.uSize = {value: size}; sh.vertexShader = 'uniform float uSize;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv /= uSize; vNormalMapUv /= uSize; vRoughnessMapUv /= uSize; vMetalnessMapUv /= uSize; vAoMapUv /= uSize;'); };
   m.onBeforeRender = s.load; cache.set(key, m); return m;
 }

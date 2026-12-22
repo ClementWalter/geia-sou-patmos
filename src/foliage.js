@@ -68,6 +68,11 @@ function grow(o, seed) {
     }
   };
   for (let q = 0; q < (o.trunks || 1); q++) { const t = q * 2.4 + seed, l = o.lean || .06; limb(new THREE.Vector3(.12 * Math.cos(t) * (o.trunks > 1), -.15, .12 * Math.sin(t) * (o.trunks > 1)), new THREE.Vector3(l * Math.cos(t), 1, l * Math.sin(t)).normalize(), o.height * r(.85, 1.1), o.radius * r(.8, 1.1), 0); }
+  // A dome: tufts all over a rounded crown, those outside it left out.
+  if (o.dome) {
+    const {n, y, wide, tall, clump} = o.dome, inside = clumps.filter(([p]) => Math.hypot(p.x / wide, (p.y - y) / tall, p.z / wide) < .9); clumps.length = 0; clumps.push(...inside);
+    for (let q = 0; q < n; q++) { const v = 1 - 1.72 * (q + .5) / n, w = Math.sqrt(1 - v * v), t = q * 2.39996, f = .8 + .14 * hash(q, seed, 89), d = new THREE.Vector3(w * Math.cos(t), v, w * Math.sin(t)); clumps.push([new THREE.Vector3(d.x * wide * f, y + d.y * tall * f, d.z * wide * f), d.clone().add(new THREE.Vector3(0, .55, 0)).normalize(), clump * r(.8, 1.2)]); }
+  }
   return {limbs, clumps};
 }
 const GROWN = {
@@ -79,10 +84,12 @@ const GROWN = {
   // An old tamarisk of the beaches: branches above the head of a walker, a broad crown over the sand.
   tamariskTall: {o: {height: 3.4, radius: .17, lean: .4, trunks: 2, levels: [{wander: .12, steps: 6, lift: .3, taper: .5}, {n: 8, from: .62, open: 1.05, len: .75, lift: .35, wander: .2, thick: .6}, {n: 6, from: .25, open: .85, len: .5, lift: .1, clump: .32, clumps: 5}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 2.5, droop: .15, bow: .2, sway: 1.5}, seeds: [10]},
   // A sheltered tamarisk: a dense round crown that hides most of its trunks.
-  tamariskRound: {o: {height: 2.7, radius: .15, lean: .5, trunks: 4, levels: [{wander: .14, steps: 6, lift: .4, taper: .45}, {n: 7, from: .3, open: 1.05, len: .62, lift: .25, wander: .2, thick: .6}, {n: 5, from: .2, open: .9, len: .5, lift: .1, clump: .3, clumps: 3}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 2.5, droop: .1, bow: .25, sway: 1.3, rough: .14}, seeds: [11]},
+  tamariskRound: {o: {height: 2, radius: .16, lean: .5, trunks: 4, dome: {n: 190, y: 2.55, wide: 2.2, tall: 2.05, clump: .36}, levels: [{wander: .14, steps: 6, lift: .4, taper: .45}, {n: 6, from: .35, open: .95, len: .7, lift: .3, wander: .2, thick: .6}, {n: 3, from: .3, open: .8, len: .4, lift: .2, clump: .3, clumps: 1}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 2.3, droop: .05, bow: .35, sway: 1.3, rough: .12, wide: 1.15}, seeds: [11]},
   cypress: {o: {height: 7.6, radius: .13, lean: .01, levels: [{wander: .015, steps: 8, taper: .12}, {n: 64, from: .05, open: .5, len: .15, lift: 1.2, wander: .1, thick: .3, steps: 3, shape: f => 1.15 * Math.min(1, 6 * f) * (1.08 - f * .85), clump: .3, clumps: 2}]}, tiles: ['cypress'], bark: 3, more: {reach: 3.2, bow: 0, sway: .6}, seeds: [6]},
   fig: {o: {height: 1.7, radius: .12, lean: .45, trunks: 3, levels: [{wander: .2, steps: 5, lift: .2}, {n: 5, from: .35, open: .9, len: .7, lift: .4, thick: .6}, {n: 4, from: .3, open: .8, len: .5, lift: .3, clump: .3, clumps: 2}]}, tiles: ['fig'], bark: 2, more: {reach: 2.6}, seeds: [7]},
   eucalyptus: {o: {height: 9, radius: .25, lean: .07, levels: [{wander: .07, steps: 8, taper: .3}, {n: 10, from: .3, open: .65, len: .42, lift: .5, thick: .5, shape: f => 1.2 - .5 * f}, {n: 6, from: .3, open: .7, len: .42, lift: -.1, clump: .5, clumps: 3}]}, tiles: ['eucalyptus'], bark: 2, more: {reach: 2.8, droop: .8, bow: .3, sway: 1.6}, seeds: [8]},
+  // The shade tree of the square: one stout trunk under a dense round crown.
+  ficus: {o: {height: 2.6, radius: .24, lean: .05, dome: {n: 260, y: 4.1, wide: 2.55, tall: 2.1, clump: .36}, levels: [{wander: .06, steps: 6, taper: .7}, {n: 9, from: .7, open: .8, len: .75, lift: .5, wander: .2, thick: .55}, {n: 4, from: .3, open: .8, len: .5, lift: .3, clump: .3, clumps: 1}]}, tiles: ['carob'], bark: 2, more: {reach: 2.3, bow: .3, rough: .15, wide: 1.15}, seeds: [12]},
   oleander: {o: {height: .9, radius: .04, lean: .5, trunks: 6, levels: [{wander: .1, steps: 4, lift: .4}, {n: 4, from: .3, open: .5, len: .8, lift: .5, thick: .6, clump: .3, clumps: 3}]}, tiles: ['oleander'], bark: 2, more: {reach: 2.7}, seeds: [9]},
 };
 const SCANNED = {olive1: ['olive', 'olive2'], olive2: ['olive', 'olive2'], broad: ['carob'], bush1: ['carob'], bush2: ['carob']};
@@ -103,6 +110,23 @@ const palm = () => [[0, 1].map(far => {
   const s = sheaf(), H = 5.2, m = far ? 16 : 46; s.limb(Array.from({length: far ? 3 : 9}, (_, k, q = k / (far ? 2 : 8)) => [new THREE.Vector3(.25 * q * q, -.1 + H * q, 0), .2 - .05 * q + .02 * (k % 2)]), far ? 5 : 9, 0);
   for (let k = 0; k < m; k++) { const t = 1.35 - 2.35 * k / m, A = k * 2.4, d = new THREE.Vector3(Math.cos(A) * Math.cos(t), Math.sin(t), Math.sin(A) * Math.cos(t)), side = new THREE.Vector3(-Math.sin(A), 0, Math.cos(A)), at = new THREE.Vector3(.25, H, 0), norm = d.clone().multiplyScalar(.5).add(up).normalize(); s.card(at, d, side.negate(), 2.6, TILE.frond, norm, .8, .55 + .45 * ramp(-1, .8, t), .55 * Math.cos(t), .62); }
   return s.done();
+})];
+// A bougainvillea on a wall, 2.6 m high: bare stems from the ground, a flat crown hanging from its top. The wall is behind, towards -z.
+const climber = () => [[0, 1].map(far => {
+  const s = sheaf(), clumps = [];
+  for (let k = 0; k < 3; k++) s.limb(Array.from({length: far ? 4 : 10}, (_, i, q = i / (far ? 3 : 9)) => [new THREE.Vector3((k - 1) * .5 * q * q + .07 * Math.sin(q * 7 + k * 2.1), -.15 + (2.45 - .3 * (k % 2)) * q, .05 * Math.cos(q * 8 + k * 2.1)), .045 - .024 * q - .006 * k]), far ? 4 : 6, 0);
+  for (let k = 0; k < 64; k++) { const A = k * 2.39996, f = Math.sqrt((k + .5) / 64), x = .8 * f * Math.cos(A), y = 2.2 + (Math.sin(A) > 0 ? .4 : .62 * (.45 + .55 * hash(k, 91))) * f * Math.sin(A), z = .06 + .26 * Math.sqrt(1 - f * f) * (.6 + .4 * hash(k, 92)); clumps.push([new THREE.Vector3(x, y, z), new THREE.Vector3(.5 * x, -.35 + .5 * hash(k, 93), .75).normalize(), .13]); }
+  dress(s, clumps, [TILE.bougainvillea, TILE.bougainvillea, TILE.fig], {reach: 2.7, droop: .35, bow: .3, sway: .7, ...(far ? {every: 3, grow: 1.6, faces: 1} : {})}); return s.done();
+})];
+// The same behind a low wall whose crest is 1.9 m high, .1 to .5 m in front of the stems: its crown lies on the crest and hangs over, towards +z.
+const spill = () => [[0, 1].map(far => {
+  const s = sheaf(), clumps = [];
+  for (let k = 0; k < 3; k++) s.limb(Array.from({length: far ? 4 : 8}, (_, i, q = i / (far ? 3 : 7)) => [new THREE.Vector3((k - 1) * .4 * q * q, -.15 + 2.35 * q, .3 * q * q * q), .05 - .025 * q]), far ? 4 : 6, 0);
+  for (let k = 0; k < 130; k++) {
+    const x = .95 * (2 * ((k * .618034) % 1) - 1), rim = Math.sqrt(1 - .8 * x * x), f = hash(k, 95), hang = k % 5 > 2, y = hang ? 1.95 - .75 * rim * f : 2.02 + .42 * rim * Math.sin(3.1416 * f), z = hang ? .66 + .12 * hash(k, 96) : -.2 + .95 * f;
+    clumps.push([new THREE.Vector3(x, y, z), new THREE.Vector3(.4 * x, hang ? -.5 : .5, hang ? .6 : .9 * f - .1).normalize(), .13]);
+  }
+  dress(s, clumps, [TILE.bougainvillea, TILE.bougainvillea, TILE.fig], {reach: 2.7, droop: .3, bow: .3, sway: .8, ...(far ? {every: 3, grow: 1.6, faces: 1} : {})}); return s.done();
 })];
 // Cushions, tufts and succulents: cards standing on the ground around a middle; `open` is how far they lean outwards.
 // `dome` closes a cushion: most cards lie on it like shingles, the others stand out of it.
@@ -136,7 +160,7 @@ export function loadModels() {
     sheetsOf(); const [doc, bin] = await Promise.all([fetch(BASE + 'trees.json').then(r => r.json()), fetch(BASE + 'trees.bin').then(r => r.arrayBuffer())]); let row = 0;
     const keep = (k, list) => { (models[k] ||= []).push(...list.map(([near, far]) => { const B = near.boundingBox, S = B.getSize(new THREE.Vector3()); return {near, far, radius: Math.max(.2, (S.x + S.z) / 4), height: B.max.y, row: row++}; })); }, rest = () => new Promise(r => setTimeout(r));
     for (const k in SPECIES) for (const q of SPECIES[k]) { keep(k, [scanned(q, doc, bin)]); await rest(); }
-    for (const k in GROWN) { keep(k, grown(GROWN[k])); await rest(); } keep('palm', palm()); for (const k in LOW) keep(k, LOW[k]()); ready = true;
+    for (const k in GROWN) { keep(k, grown(GROWN[k])); await rest(); } keep('palm', palm()); keep('climber', climber()); keep('spill', spill()); for (const k in LOW) keep(k, LOW[k]()); ready = true;
   })();
 }
 

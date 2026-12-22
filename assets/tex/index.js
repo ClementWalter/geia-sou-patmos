@@ -11,9 +11,9 @@ export default {
  "asphalt": {
   "size": 3.0,
   "mean": [
-   0.122,
-   0.121,
-   0.107
+   0.199,
+   0.188,
+   0.18
   ]
  },
  "bark": {
@@ -113,7 +113,7 @@ export default {
   ]
  },
  "pebbles": {
-  "size": 1.2,
+  "size": 2.16,
   "mean": [
    0.232,
    0.195,
@@ -166,6 +166,14 @@ export default {
    0.377,
    0.244,
    0.137
+  ]
+ },
+ "setts": {
+  "size": 2.4,
+  "mean": [
+   0.311,
+   0.299,
+   0.276
   ]
  },
  "shingles": {

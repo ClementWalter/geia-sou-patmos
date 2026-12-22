@@ -7,7 +7,7 @@ const TWO = THREE.DoubleSide;
 const MATTER = {
   paint: () => matter('wood_paint', {world: true, vertexColors: true}), wood: () => matter('wood', {world: true, vertexColors: true}), lime: () => matter('limewash', {world: true, vertexColors: true}),
   cloth: () => matter('plaster', {world: true, vertexColors: true, side: TWO, relief: .3}), straw: () => matter('dry_grass', {world: true, vertexColors: true, side: TWO, scale: .9}), stone: () => matter('fieldstone', {world: true, vertexColors: true}),
-  concrete: () => matter('concrete', {world: true, vertexColors: true}), paving: () => matter('paving', {world: true, vertexColors: true}), metal: () => matter('metal', {world: true, vertexColors: true}), rock: () => matter('coast_rock', {world: true, vertexColors: true}),
+  concrete: () => matter('concrete', {world: true, vertexColors: true}), paving: () => matter('paving', {world: true, vertexColors: true}), metal: () => matter('metal', {world: true, vertexColors: true}), rock: () => matter('coast_rock', {world: true, vertexColors: true}), buff: () => matter('ashlar', {world: true, vertexColors: true}), cobble: () => matter('kalderimi', {world: true, vertexColors: true}),
 };
 let glass; const pane = () => glass ||= new THREE.MeshStandardMaterial({color: 0x10181c, roughness: .08, metalness: 0});
 
@@ -197,11 +197,13 @@ export function rocks(kit, line, every, big = 1.5, seed = 1) {
 }
 // Loose pebbles along a strand, in cells drawn only near the walker. `tones`: colours to draw from.
 export function shingle(name, line, wide, tones, {each = 1500, size = [.025, .085], far = 46, seed = 1} = {}) {
-  const out = new THREE.Group(), g = new THREE.IcosahedronGeometry(1, 1), P = g.attributes.position, c = new THREE.Color(); out.name = name; g.setAttribute('normal', P.clone()); g.scale(1, .55, .8); const mat = matter('plaster', {world: true, relief: .3});
+  const out = new THREE.Group(), c = new THREE.Color(), mat = matter('plaster', {world: true, relief: .3}); out.name = name;
+  // Small stones have few faces and show only close by; one in five is large, rounder and seen from farther.
+  const [small, large] = [0, 1].map(fine => { const g = new THREE.IcosahedronGeometry(1, fine); g.setAttribute('normal', g.attributes.position.clone()); return g.scale(1, .55, .8); }), LARGE = .8;
   walk(line, 22).forEach(([x, y], cell) => {
-    const m = new THREE.InstancedMesh(g, mat, each), at = snap(x, y, wide / 2), a = seaward(...at), s = Math.sin(a), k = Math.cos(a); let n = 0;
-    for (let i = 0; i < each; i++) { const u = 24 * (hash(i, cell, seed) - .5), v = wide * (hash(i, cell, seed + 1) - .5), X = at[0] + u * -s + v * k, Y = at[1] + u * k + v * s, d = shore(X, Y); if (d < -2.5 || d > wide) continue; const r = size[0] + (size[1] - size[0]) * hash(i, cell, seed + 2) ** 3; O.position.copy(V(X, Y, ground(X, Y) + .12 * r)); O.rotation.set(.5 * (hash(i, cell, 5) - .5), 6.28 * hash(i, cell, 6), .5 * (hash(i, cell, 7) - .5)); O.scale.setScalar(r); O.updateMatrix(); m.setMatrixAt(n, O.matrix); m.setColorAt(n++, c.set(tones[Math.floor(hash(i, cell, 8) * tones.length)]).multiplyScalar(.8 + .45 * hash(i, cell, 9))); }
-    if (!n) return; m.count = n; m.receiveShadow = true; m.name = name; const l = new THREE.LOD(); l.position.copy(V(...at, 0)); m.position.copy(V(...at, 0)).negate(); m.computeBoundingSphere(); l.addLevel(m, 0); l.addLevel(new THREE.Object3D(), far); out.add(l);
+    const at = snap(x, y, wide / 2), a = seaward(...at), s = Math.sin(a), k = Math.cos(a), kinds = [[small, Math.min(far, 30)], [large, far]].map(([g, reach]) => ({m: new THREE.InstancedMesh(g, mat, each), reach, n: 0}));
+    for (let i = 0; i < each; i++) { const u = 24 * (hash(i, cell, seed) - .5), v = wide * (hash(i, cell, seed + 1) - .5), X = at[0] + u * -s + v * k, Y = at[1] + u * k + v * s, d = shore(X, Y); if (d < -2.5 || d > wide) continue; const big = hash(i, cell, seed + 2), kind = kinds[big > LARGE ? 1 : 0], r = size[0] + (size[1] - size[0]) * big ** 3; O.position.copy(V(X, Y, ground(X, Y) + .12 * r)); O.rotation.set(.5 * (hash(i, cell, 5) - .5), 6.28 * hash(i, cell, 6), .5 * (hash(i, cell, 7) - .5)); O.scale.setScalar(r); O.updateMatrix(); kind.m.setMatrixAt(kind.n, O.matrix); kind.m.setColorAt(kind.n++, c.set(tones[Math.floor(hash(i, cell, 8) * tones.length)]).multiplyScalar(.8 + .45 * hash(i, cell, 9))); }
+    for (const {m, reach, n} of kinds) { if (!n) continue; m.count = n; m.receiveShadow = true; m.name = name; const l = new THREE.LOD(); l.position.copy(V(...at, 0)); m.position.copy(V(...at, 0)).negate(); m.computeBoundingSphere(); l.addLevel(m, 0); l.addLevel(new THREE.Object3D(), reach); out.add(l); }
   });
   return out;
 }

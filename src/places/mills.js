@@ -1,10 +1,10 @@
 // The three windmills on the ridge of Chora: rubble towers in ochre mortar, low cones of grey boards,
-// wheels of twelve bare spars on red beams stayed by ropes to a bowsprit, a kerbed yard, field walls, the stump of a fourth mill.
+// wheels of twelve bare spars on red beams stayed by ropes to a bowsprit, a kerbed yard of pale gravel, field walls, the stump of a fourth mill.
 import * as THREE from 'three';
 import {Kit, rgb, along, round} from '../kit.js';
 import {nearby} from '../blocks.js';
 import {matter} from '../materials.js';
-import {ground, addSolid, hash} from '../world.js';
+import {world, ground, addSolid, hash, inPoly, segDist, ramp} from '../world.js';
 
 const PI = Math.PI, TAU = 2 * PI;
 // Bearings, radians clockwise from north: the wheels face the summer wind, the doors are in the lee.
@@ -13,7 +13,7 @@ export const WIND = 300 * PI / 180, DOOR = 232 * PI / 180, SPARS = 12, REACH = 5
 export const MILLS = [[-1077.7, -1448], [-1086, -1462.5], [-1093, -1474]];
 export const SIZES = [{r: 2.85, h: 5.6}, {r: 3.05, h: 6.1}, {r: 3.35, h: 7.2}];
 const STUMP = [-1113.4, -1491.6];
-export const WALLS = [[[-1066, -1436], [-1065.2, -1459.6], [-1079, -1462]], [[-1080, -1466], [-1082, -1476.5], [-1081, -1490]]];
+export const WALLS = [[[-1066, -1436], [-1065.2, -1459.6], [-1079, -1462]], [[-1080, -1466], [-1082, -1476.5], [-1081, -1490], [-1084, -1503]], [[-1107.5, -1481.5], [-1120, -1483.5], [-1122.5, -1494]], [[-1119, -1498], [-1106, -1498.5], [-1103.5, -1489]]];
 export const claims = b => MILLS.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 8);
 // The hilltop is bare gravel, trodden round the mills.
 export const clear = [[[-1121, -1487], [-1098, -1496], [-1083, -1492], [-1080, -1463], [-1067, -1459], [-1068, -1440], [-1084, -1440], [-1101, -1452], [-1118, -1470]], ...MILLS.map(([x, y]) => round(x, y, 7.5, 16)), round(...STUMP, 3.2, 12)];
@@ -34,6 +34,29 @@ export function tower(sheet, x, y, z, r0, r1, h, holes = [], seed = 0) {
     const a = (A[i] + A[i + 1]) / 2, v = (Z[j] + Z[j + 1]) / 2; if (holes.some(o => Math.abs(Math.atan2(Math.sin(a - o.b), Math.cos(a - o.b))) * mid < o.w / 2 && v > o.z && v < o.z + o.h)) continue;
     const p = at + j * n + i; sheet.i.push(p, p + n, p + 1, p + 1, p + n, p + n + 1);
   }
+}
+
+// Rubble drowned in mortar: the photographed wall, quietened, with scattered dark field stones of a hand to a foot across.
+export function masonry() {
+  // A strength of relief of its own keeps this material apart from the shared rubble.
+  const m = matter('rubble', {vertexColors: true, scale: 4.4, relief: 1.22}), laid = m.onBeforeCompile; if (m.userData.stones) return m; m.userData.stones = true;
+  m.onBeforeCompile = (s, r) => {
+    laid(s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      vec3 dice(vec2 c) { return fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))) * 43758.5453); }
+      // Cover (x) and tone (y) of the stones at q, in cells; \`rag\` frays their outline.
+      vec2 stones(vec2 q, float rag) {
+        vec2 best = vec2(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+          vec2 c = floor(q) + vec2(i, j); vec3 h = dice(c), k = dice(c + 57.0); if (k.x > 0.62) continue; float r = 0.17 + 0.3 * h.z * h.z, t = (k.y - 0.5) * 1.2; vec2 d = q - c - 0.25 - 0.5 * h.xy; d = mat2(cos(t), -sin(t), sin(t), cos(t)) * d; d.y *= 1.1 + 0.6 * k.z;
+          float l = pow(pow(abs(d.x), 2.6) + pow(abs(d.y), 2.6), 1.0 / 2.6) + rag, w = fwidth(q.x) + 0.035, s = 1.0 - smoothstep(r - w, r + w, l); if (s > best.x) best = vec2(s, k.z); }
+        return best; }`)
+      .replace('#include <map_fragment>', `vec3 grain = texture2D(map, vMapUv).rgb, mean = textureLod(map, vMapUv, 12.0).rgb; float light = dot(grain, vec3(0.333)) / dot(mean, vec3(0.333)); vec2 metres = vMapUv * 4.4;
+        vec2 st = stones(metres / vec2(0.44, 0.36), 0.05 * (light - 1.0) + 0.03 * sin(metres.x * 23.0 + 3.0 * sin(metres.y * 17.0)));
+        vec3 mortar = mean * mix(vec3(1.0), grain / mean, 0.34) * 1.12, stone = mean * mix(vec3(0.5, 0.46, 0.44), vec3(0.86, 0.72, 0.58), st.y * st.y) * (0.55 + 0.45 * light);
+        diffuseColor.rgb *= mix(mortar, stone, 0.88 * st.x);`)
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * mix(0.3, 0.75, st.x);'));
+  };
+  m.customProgramCacheKey = () => 'masonry'; return m;
 }
 
 // Straight round bar between two points {x east, y north, z up}.
@@ -116,6 +139,35 @@ function fence(kit, line, seed, high = .95) {
   }
 }
 
+// The trodden top of the hill: outline of the bare gravel.
+export const YARD = [[-1124, -1491], [-1112, -1500], [-1097, -1502], [-1083, -1497], [-1080, -1463], [-1067, -1459], [-1067, -1437], [-1084, -1436], [-1101, -1445], [-1116, -1460], [-1127, -1476]];
+// How bare a point is: 1 on the yard, fading over some metres beyond its uneven edge.
+export function bare(x, y) {
+  const out = inPoly(x, y, YARD) ? 0 : Math.min(...YARD.map((p, i) => segDist(x, y, p, YARD[(i + 1) % YARD.length])));
+  return ramp(9, 1, out + 2.2 * Math.sin(x * .55 + 1.7 * Math.sin(y * .31)) * Math.sin(y * .47 + x * .13));
+}
+// Pale gravel laid on the triangles of the relief, a finger above it, transparent towards its edge.
+export function gravel() {
+  const CUT = 4, d = world.step / CUT, [x0, , y0] = world.bounds, X = YARD.map(p => p[0]), Y = YARD.map(p => p[1]), snap = (v, o, up) => o + (up ? Math.ceil : Math.floor)((v - o) / world.step) * world.step;
+  const a = snap(Math.min(...X) - 12, x0), b = snap(Math.max(...X) + 12, x0, 1), c = snap(Math.min(...Y) - 12, y0), e = snap(Math.max(...Y) + 12, y0, 1), W = Math.round((b - a) / d) + 1, H = Math.round((e - c) / d) + 1, p = [], n = [], col = [], i = [];
+  for (let j = 0; j < H; j++) for (let k = 0; k < W; k++) {
+    const x = a + k * d, y = c + j * d, N = new THREE.Vector3(ground(x - 2, y) - ground(x + 2, y), 4, ground(x, y + 2) - ground(x, y - 2)).normalize(), patch = .5 + .5 * Math.sin(x * .23 + 2 * Math.sin(y * .17)) * Math.sin(y * .29 + 1.3 * Math.sin(x * .11)), t = .74 + .3 * patch;
+    p.push(x, ground(x, y) + .03, -y); n.push(N.x, N.y, N.z); col.push(t * 1.1, t * 1.03, t, bare(x, y));
+    if (k + 1 < W && j + 1 < H) { const q = j * W + k; if (Math.max(bare(x, y), bare(x + d, y), bare(x, y + d), bare(x + d, y + d)) > 0) i.push(q, q + 1, q + W, q + 1, q + W + 1, q + W); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(i);
+  // A strength of relief of its own keeps this transparent material apart from the shared sand.
+  const m = matter('sand', {vertexColors: true, world: true, relief: 1.21}); m.transparent = true; m.depthWrite = false;
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'gravel'; mesh.receiveShadow = true; return mesh;
+}
+// Loose stones over the yard.
+function litter(kit) {
+  for (let k = 0; k < 1300; k++) {
+    const x = -1130 + 66 * hash(k, 1, 71), y = -1506 + 74 * hash(k, 2, 71), b = bare(x, y), h = hash(k, 3, 71); if (b < .05 || MILLS.some(([u, v]) => Math.hypot(x - u, y - v) < 4.4) || Math.hypot(x - STUMP[0], y - STUMP[1]) < 3) continue;
+    const z = ground(x, y); const r = .04 + .15 * hash(k, 4, 71) ** 3, t = .8 + .5 * hash(k, 5, 71); kit.geo('boulder', new THREE.IcosahedronGeometry(r, 0), [t, t * .95, t * .88], x, y, z + r * .25, {ry: 6 * h, rx: h / 2, s: [1.3, .7, 1]});
+  }
+}
+
 export function build(scene) {
   const kit = new Kit(), thin = new Kit(), sheet = {p: [], n: [], c: [], uv: [], i: []}; MILLS.forEach((_, i) => mill(kit, thin, sheet, i));
   kerb(kit, thin, MILLS[2], 5.4, 2.2, 3.85, 1); kerb(kit, thin, MILLS[2], 5.4, 4.35, 5.1, 2); kerb(kit, thin, MILLS[1], 4.8, 2.9, 3.8, 3); kerb(kit, thin, MILLS[1], 4.8, 4.35, 5.1, 4); kerb(kit, thin, MILLS[0], 4.7, 4.35, 5.6, 5);
@@ -123,6 +175,6 @@ export function build(scene) {
   // The stump: a ring of wall round a dark floor.
   { const [x, y] = STUMP, z = ground(x, y) - .8; tower(sheet, x, y, z, 2.6, 2.5, 3, [{b: DOOR, z: .8, w: .9, h: 1.7}], 60); kit.skin('fieldstone', round(x, y, 1.85, 24).reverse(), z, round(x, y, 1.85, 24).reverse(), z + 3); const I = round(x, y, 1.85, 24), O = round(x, y, 2.52, 24); I.forEach((p, k) => { const j = (k + 1) % 24; kit.poly('fieldstone', [[...O[k], z + 3], [...O[j], z + 3], [...I[j], z + 3], [...p, z + 3]]); }); addSolid(round(x, y, 2.6, 12), z + 3); }
   const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', sheet.p, 3], ['normal', sheet.n, 3], ['color', sheet.c.map((v, i) => v * [1.1, 1.18, 1.5][i % 3]), 3], ['uv', sheet.uv, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setIndex(sheet.i);
-  const rubble = new THREE.Mesh(g, matter('rubble', {vertexColors: true, scale: 4.4})); rubble.castShadow = rubble.receiveShadow = true;
-  const group = kit.meshes(); group.add(rubble, nearby(thin, [-1086, -1462, 208], 220)); group.name = 'mills'; scene.add(group); return group;
+  const rubble = new THREE.Mesh(g, masonry()); rubble.castShadow = rubble.receiveShadow = true;
+  const small = new Kit(); litter(small); const group = kit.meshes(); group.add(gravel(), nearby(small, [-1095, -1470, 204], 130), rubble, nearby(thin, [-1086, -1462, 208], 220)); group.name = 'mills'; scene.add(group); return group;
 }

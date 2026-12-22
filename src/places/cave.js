@@ -25,19 +25,29 @@ export const claims = b => inPoly(b.x, b.y, corners(L, {a: [-8, 34], b: [-2, 29]
 const BARE = [L(-7, -9.5), L(-7, .3), L(18, .3), L(18, -9.5)].reverse();
 export const clear = [BARE, corners(L, {a: [-6, 34], b: [-1.5, 28]}), corners(L, {a: [-22, -11], b: [-4, 6]})];
 
+// Depth (m) of the two joints that run across the rock, at (a, b).
+export function joints(a, b) {
+  const cut = d => .16 * Math.max(0, 1 - Math.abs(d) / .13); return cut(b + 3.2 + .6 * Math.sin(a * .9) + .2 * Math.sin(a * 3.7)) + cut(a - 6.4 - .5 * Math.sin(b * 1.1) - .15 * Math.sin(b * 4.1));
+}
+// Colour of the rock: warm buff with ochre and grey patches, dark in the joints and pits.
+export function tint(a, b) {
+  const f = (u, v, k) => .5 + .5 * Math.sin(a * u + 1.7 * Math.sin(b * v + k)) * Math.sin(b * u * 1.2 + 1.3 * Math.sin(a * v - k)), warm = f(.9, .7, 1), grey = f(.6, 1.1, 4), fine = f(5.3, 3.1, 2), l = (.74 + .16 * f(1.9, 1.4, 3) + .14 * fine) * (1 - .8 * Math.min(1, joints(a, b) / .1));
+  return [l * (1.14 + .1 * warm - .1 * grey), l * (.99 + .02 * warm), l * (.82 - .12 * warm + .16 * grey)];
+}
+
 // The rock before the door: level at the threshold, humped to the north, falling away behind; null outside it.
 export function top(x, y) {
   const u = x + 1646.9, v = y + 1007.9, a = -.37 * u + .929 * v, b = .929 * u + .37 * v; if (a < -7 || a > 18 || b < -9.5 || b > .3) return null;
   const g = ground(x, y), edge = ramp(-7, -3, a) * ramp(18, 14.5, a) * ramp(-9.5, -6.5, b), clear = ramp(-.3, -1.6, b);
   // Broad humps with rounded shoulders, a ledge, weathered pits, and two joints running across the rock.
   const w = a + .7 * Math.sin(b * .9) + .3 * Math.sin(b * 2.3), hump = .95 * ramp(6.8, 8.8, w) * ramp(15.5, 12.5, w) * ramp(-9, -6.6, b) * ramp(-.6, -2.6, b), ledge = .32 * ramp(-4.1, -4.5, b + .5 * Math.sin(a * .8)) * ramp(7.5, 6, a), pit = Math.abs(Math.sin(a * 1.7 + 1.1 * Math.sin(b * 1.9))) * Math.abs(Math.sin(b * 2.1 + .8 * Math.sin(a * 2.3)));
-  const joint = d => .16 * Math.max(0, 1 - Math.abs(d) / .13), cracks = joint(b + 3.2 + .6 * Math.sin(a * .9) + .2 * Math.sin(a * 3.7)) + joint(a - 6.4 - .5 * Math.sin(b * 1.1) - .15 * Math.sin(b * 4.1)), z = SILL - .1 + hump - ledge - 1.4 * ramp(13, 17, a) + clear * (.16 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) - cracks);
+  const cracks = joints(a, b), z = SILL - .1 + hump - ledge - 1.4 * ramp(13, 17, a) + clear * (.16 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) - cracks);
   return g + edge * Math.max(.04, z - g) - .25 * (1 - ramp(0, .12, edge));
 }
 function rock(kit) {
-  const A = 190, B = 76, p = [], n = [], i = [], P = (k, j) => { const [x, y] = L(-7 + 25 * k / A, -9.5 + 9.8 * j / B); return [x, y, top(x, y) ?? ground(x, y) - .25]; };
-  for (let j = 0; j <= B; j++) for (let k = 0; k <= A; k++) { const [x, y, z] = P(k, j), e = .07, h = (u, v) => top(x + u, y + v) ?? z, m = new THREE.Vector3(h(-e, 0) - h(e, 0), 2 * e, h(0, e) - h(0, -e)).normalize(); p.push(x, z, -y); n.push(m.x, m.y, m.z); if (k < A && j < B) { const q = j * (A + 1) + k; i.push(q, q + A + 1, q + 1, q + 1, q + A + 1, q + A + 2); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); kit.geo('boulder', g, [1.18, 1.05, .9]);
+  const A = 240, B = 94, p = [], n = [], i = [], c = [], P = (k, j) => { const [x, y] = L(-7 + 25 * k / A, -9.5 + 9.8 * j / B); return [x, y, top(x, y) ?? ground(x, y) - .25]; };
+  for (let j = 0; j <= B; j++) for (let k = 0; k <= A; k++) { const [x, y, z] = P(k, j), e = .07, h = (u, v) => top(x + u, y + v) ?? z, m = new THREE.Vector3(h(-e, 0) - h(e, 0), 2 * e, h(0, e) - h(0, -e)).normalize(); p.push(x, z, -y); n.push(m.x, m.y, m.z); c.push(...tint(-7 + 25 * k / A, -9.5 + 9.8 * j / B)); if (k < A && j < B) { const q = j * (A + 1) + k; i.push(q, q + A + 1, q + 1, q + 1, q + A + 1, q + A + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); const S = kit.sheet('boulder'), from = S.c.length; kit.geo('boulder', g); c.forEach((v, k) => { S.c[from + k] = v; });
 }
 
 // Mosaic over the door: Saint John dictating to Prochoros among blue rocks, on gold, in small tesserae.
@@ -52,9 +62,29 @@ export function mosaic() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
+// Height of the hand-laid crest above the wall, along `t` metres.
+export const crest = t => .07 + .035 * Math.sin(t * 1.1) + .025 * Math.sin(t * 2.7 + 1) + .02 * Math.sin(t * 6.1 + 2);
+// One uneven band of lime closing the top of a wall from a0 to a1, its outer face flush with the wall.
+function coping(kit, b, a0, a1, z) {
+  const n = Math.ceil((a1 - a0) / .22), P = k => { const t = a0 + (a1 - a0) * k / n, h = crest(t); return [[...L(t, b), z - .02], [...L(t, b), z + h * .7], [...L(t, b + .09), z + h], [...L(t, b + .3), z + h * .8], [...L(t, b + .3), z - .02]]; };
+  for (let k = 0; k < n; k++) { const p = P(k), q = P(k + 1); for (let e = 0; e < 4; e++) kit.poly('limewash', [q[e], p[e], p[e + 1], q[e + 1]]); }
+  kit.poly('limewash', P(0)); kit.poly('limewash', P(n).reverse());
+}
+// Rain stains under the crest: [a, width, length], clear of the openings, the lantern and the plaque.
+export const STAINS = [[1.8, .4, 1.5], [2.35, .16, 2.3], [3.3, .5, .8], [4.0, .2, 1.3], [6.9, .22, .7], [7.9, .5, 1.1], [8.6, .18, 1.9], [10.05, .3, 1.7], [10.6, .4, 1], [11.6, .5, 1.3], [12.5, .25, 1.9], [13.3, .45, 1], [14.7, .4, 1.2], [15.9, .3, 1.6], [17.3, .4, .9], [19.7, .4, 1.2]];
+function stains() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'), d = g.createImageData(64, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const u = x / 63, v = y / 127, run = .45 + .55 * hash(x >> 2, 0, 81) * (.7 + .3 * hash(x, 1, 81)), k = 4 * (y * 64 + x); d.data.set([92, 84, 70, 255 * .85 * run * Math.sin(Math.PI * u) * ramp(run * 1.15, 0, v)], k); } g.putImageData(d, 0, 0);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; const p = [], n = [], uv = [], i = [];
+  for (const [a, w, l] of STAINS) { const v = VOLUMES.find(o => o.b[0] < 1 && o.b[0] >= 0 && a >= o.a[0] && a < o.a[1]), z = v.roof + (v.parapet ?? .4), q = p.length / 3; for (const [s, h] of [[-1, 0], [1, 0], [1, l], [-1, l]]) { const [x, y] = L(a + s * w / 2, v.b[0] - .02); p.push(x, z - h, -y); n.push(-.929, 0, .37); uv.push((s + 1) / 2, 1 - h / l); } i.push(q, q + 1, q + 2, q, q + 2, q + 3); }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); G.setIndex(i);
+  const m = new THREE.Mesh(G, new THREE.MeshStandardMaterial({map, transparent: true, depthWrite: false, roughness: 1, side: THREE.DoubleSide})); m.name = 'stains'; m.receiveShadow = true; return m;
+}
+
 export function build(scene) {
   const kit = new Kit(), near = new Kit(), group = new THREE.Group(); group.name = 'cave';
-  raise(kit, near, L, VOLUMES, {wall: 'limewash', stone: 'trachyte'}); for (const v of VOLUMES) addSolid(v.pts, v.roof + (v.parapet ?? .4)); rock(kit);
+  raise(kit, near, L, VOLUMES, {wall: 'limewash', stone: 'trachyte'}); for (const v of VOLUMES) addSolid(v.pts, v.roof + (v.parapet ?? .4)); rock(kit); group.add(stains());
+  for (const v of VOLUMES.slice(0, 5)) coping(kit, v.b[0], ...v.a, v.roof + (v.parapet ?? .4));
   const wall = (a, o, z) => [...L(a, -o), z], slab = (K, name, a, w, z, h, o, t, col) => K.box(name, ...L(a, -(o + t / 2)), z, w, t, h, TURN, col);
   // Passage behind the door: whitewashed, flagged, its dark leaf standing open.
   { const [l, r, f, c] = [5.3 + .575, 5.3 - .575, SILL, SILL + 2.3], P = (a, b, z) => [...L(a, b), z], W = [.85, .84, .8]; const inside = (name, col, ...pts) => { kit.poly(name, pts, col); kit.poly(name, [...pts].reverse(), col); };

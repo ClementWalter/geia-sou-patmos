@@ -15,8 +15,8 @@ function shell({top, wide, belt, sill, wheels, glass, screens, tumble = .16, doo
   const x0 = top[0][0], x1 = top.at(-1)[0], roof = soft(top), half = soft(wide), waist = curve(belt), stops = new Set([x0, x1]);
   // Above the belt the columns lean as the pillars do.
   const pillars = [[x0, x0], ...glass.flat(), [x1, x1]], lean = curve(pillars), upright = curve(pillars.map(([a, b]) => [b, a]));
-  const bays = 64, bends = 12; for (let k = 0; k <= bays; k++) stops.add(x0 + (x1 - x0) * k / bays); for (const [x, r] of wheels) for (let k = 0; k <= bends; k++) stops.add(x - r * Math.cos(k * Math.PI / bends)); for (const g of [...glass.flat().map(p => p[0]), ...screens.flat().map(upright)]) stops.add(g); for (const d of doors) { stops.add(d - .006); stops.add(d + .006); }
-  const xs = [...stops].filter(x => x >= x0 && x <= x1).sort((a, b) => a - b).filter((x, i, a) => !i || x - a[i - 1] > .003 || doors.some(d => Math.abs(Math.abs(x - d) - .006) < 1e-6)), SIDE = 9, PANE = 5, LID = 8, rows = SIDE + PANE + LID, P = [], C = [];
+  const bays = 36, bends = 10; for (let k = 0; k <= bays; k++) stops.add(x0 + (x1 - x0) * k / bays); for (const [x, r] of wheels) for (let k = 0; k <= bends; k++) stops.add(x - r * Math.cos(k * Math.PI / bends)); for (const g of [...glass.flat().map(p => p[0]), ...screens.flat().map(upright)]) stops.add(g); for (const d of doors) { stops.add(d - .006); stops.add(d + .006); }
+  const xs = [...stops].filter(x => x >= x0 && x <= x1).sort((a, b) => a - b).filter((x, i, a) => !i || x - a[i - 1] > .003 || doors.some(d => Math.abs(Math.abs(x - d) - .006) < 1e-6)), SIDE = 8, PANE = 3, LID = 5, rows = SIDE + PANE + LID, P = [], C = [];
   const low = x => { let z = sill + .1 * Math.max(0, 1 - Math.min(x - x0, x1 - x) / .35); for (const [w, r] of wheels) if (Math.abs(x - w) < r) z = Math.max(z, .3 + Math.sqrt(r * r - (x - w) ** 2)); return z; };
   xs.forEach(x => {
     const u = lean(x), z1 = Math.max(roof(u), .4), b = Math.min(waist(x), z1 - .012), z0 = Math.min(low(x), b - .02), w = half(x), above = Math.max(0, z1 - b);
@@ -37,20 +37,21 @@ function shell({top, wide, belt, sill, wheels, glass, screens, tumble = .16, doo
   const N = g.attributes.normal; for (let i = 0; i < xs.length; i++) { const k = i * n + rows; const v = new THREE.Vector3(N.getX(k), N.getY(k), 0).normalize(); N.setXYZ(k, v.x, v.y, 0); }
   const other = idx => { const m = idx.map(k => k); const h = new THREE.BufferGeometry(), p = Float32Array.from(g.attributes.position.array), q = Float32Array.from(N.array); for (let k = 2; k < p.length; k += 3) { p[k] *= -1; q[k] *= -1; } for (let k = 0; k < m.length; k += 3) [m[k], m[k + 1]] = [m[k + 1], m[k]]; h.setAttribute('position', new THREE.BufferAttribute(p, 3)); h.setAttribute('normal', new THREE.BufferAttribute(q, 3)); h.setIndex(m); return h; };
   const side = idx => { const h = new THREE.BufferGeometry(); h.setAttribute('position', g.attributes.position); h.setAttribute('normal', N); h.setIndex(idx); return h; };
-  const look = [[WHITE, 'shell'], [GLASS, 'glass'], [TRIM, 'matte']];
+  const look = [[WHITE, 'shell'], [0x3a464c, 'pane'], [TRIM, 'matte']];
   return {parts: sets.flatMap((s, k) => s.length ? [[trim(side(s)), ...look[k]], [trim(other(s)), ...look[k]]] : []), half, roof};
 }
 // A geometry without its unused vertices.
 function trim(g) { const map = new Map(), P = [], N = [], i = Array.from(g.index.array, k => { if (!map.has(k)) { map.set(k, map.size); P.push(...[0, 1, 2].map(q => g.attributes.position.array[3 * k + q])); N.push(...[0, 1, 2].map(q => g.attributes.normal.array[3 * k + q])); } return map.get(k); }); const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); h.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); h.setIndex(i); return h; }
 
-const rubber = (r, w) => turned([[r * .62, -w / 2], [r * .9, -w / 2], [r * .985, -w * .38], [r, -w * .2], [r, w * .2], [r * .985, w * .38], [r * .9, w / 2], [r * .62, w / 2]], 28).rotateY(HALF);
+const rubber = (r, w) => turned([[r * .62, -w / 2], [r * .9, -w / 2], [r * .985, -w * .38], [r, -w * .2], [r, w * .2], [r * .985, w * .38], [r * .9, w / 2], [r * .62, w / 2]], 22).rotateY(HALF);
 // Wheels in their arches: tyre, dished cover, spokes standing out of a dark well.
-const wheels = (xs, r, w, z, cap = 0xb4b8bb) => xs.flatMap(x => [-1, 1].flatMap(s => [[new THREE.CylinderGeometry(r * 1.17, r * 1.17, w * .95, 20, 1, false, HALF, Math.PI), 0x0b0c0d, 'matte', x, r, s * (z - .02), HALF], [rubber(r, w), TRIM, 'rubber', x, r, s * z], [CY(r * .66, r * .66, w * .7, 20), 0x0b0c0d, 'matte', x, r, s * z, HALF], [new THREE.TorusGeometry(r * .63, r * .045, 6, 24), cap, 'steel', x, r, s * (z + w * .42)], [CY(r * .17, r * .2, .03, 12), cap, 'steel', x, r, s * (z + w * .4), HALF],
+const wheels = (xs, r, w, z, cap = 0xb4b8bb) => xs.flatMap(x => [-1, 1].flatMap(s => [[new THREE.CylinderGeometry(r * 1.17, r * 1.17, w * .95, 20, 1, false, HALF, Math.PI), 0x0b0c0d, 'matte', x, r, s * (z - .02), HALF], [rubber(r, w), TRIM, 'rubber', x, r, s * z], [CY(r * .66, r * .66, w * .7, 20), 0x0b0c0d, 'matte', x, r, s * z, HALF], [new THREE.TorusGeometry(r * .63, r * .045, 5, 18), cap, 'steel', x, r, s * (z + w * .42)], [CY(r * .17, r * .2, .03, 12), cap, 'steel', x, r, s * (z + w * .4), HALF],
   ...Array.from({length: 7}, (_, k) => { const a = k * 2 * Math.PI / 7; return [B3(r * .15, r * .52, .02), cap, 'steel', x + r * .37 * Math.sin(a), r + r * .37 * Math.cos(a), s * (z + w * .39), 0, 0, -a]; })]));
 // Bumper wrapped round an end of the body: its tip at x, half width w.
-const bumper = (x, w, y, h, back = .42) => { const s = Math.sign(x), g = pipe([[x - s * back, 0, -w], [x - s * .14, 0, -w * .93], [x - s * .01, 0, -w * .55], [x + s * .02, 0, 0], [x - s * .01, 0, w * .55], [x - s * .14, 0, w * .93], [x - s * back, 0, w]], .1, 10, 30); return [[g.clone().scale(1, h / .1, 1), WHITE, 'shell', 0, y, 0], [g.scale(.99, .55, .97), TRIM, 'matte', 0, y - h, 0]]; };
+const bumper = (x, w, y, h, back = .42) => { const s = Math.sign(x), g = pipe([[x - s * back, 0, -w], [x - s * .14, 0, -w * .93], [x - s * .01, 0, -w * .55], [x + s * .02, 0, 0], [x - s * .01, 0, w * .55], [x - s * .14, 0, w * .93], [x - s * back, 0, w]], .1, 8, 16); return [[g.clone().scale(1, h / .1, 1), WHITE, 'shell', 0, y, 0], [g.scale(.99, .55, .97), TRIM, 'matte', 0, y - h, 0]]; };
 const plate = (x, y, a = 0) => [B3(.012, .11, .46), 0xe9e8e2, 'enamel', x, y, 0, 0, 0, a];
-const lamp = (x, y, z, s, color) => [ball(1, 14, 10).scale(color === 0x7d0d0b ? .07 : .17, .085, color === 0x7d0d0b ? .12 : .17), color, 'glass', x, y, s * z, 0, s * .5];
+// A tail lamp is a red lens; a headlamp a clear one over its mirror, flush with the wing.
+const lamp = (x, y, z, s, color) => color === 0x7d0d0b ? [ball(1, 14, 10).scale(.07, .085, .12), color, 'glass', x, y, s * z, 0, s * .5] : [ball(1, 14, 10).scale(.14, .08, .18), 0x9aa5ab, 'chrome', x + .012, y + .01, s * z, 0, s * .62, -.35];
 const mirrors = (x, y, z) => [-1, 1].map(s => [ball(1, 12, 8).scale(.06, .065, .1), WHITE, 'shell', x, y, s * z]);
 const handles = (xs, y, half) => xs.flatMap(x => [-1, 1].map(s => [B3(.15, .024, .024), WHITE, 'shell', x, y, s * (half(x) * .985)]));
 
@@ -111,7 +112,7 @@ function far(kind) {
   const [low, high, w, axles] = SIDES[kind], r = kind === 'lorry' ? .45 : .31, solid = kind === 'van' || kind === 'lorry', mid = high.reduce((s, p) => s + p[0], 0) / 4;
   return cast([[block(low, 2 * w), WHITE, 'shell'], [block(high, 2 * w - .2), solid ? WHITE : GLASS, solid ? 'shell' : 'glass'], [B3(high[2][0] - high[3][0], .05, 2 * w - .22), WHITE, 'shell', (high[2][0] + high[3][0]) / 2, high[2][1] + .02, 0], ...(solid ? [[B3(.7, .5, 2 * w - .17), GLASS, 'glass', kind === 'van' ? .75 : 2.95, kind === 'van' ? 1.5 : 1.95, 0]] : []), ...(kind === 'lorry' ? [[B3(5.6, 2.35, 2.3), 0xe6e4dc, 'enamel', -.85, 2.05, 0]] : []), ...(kind === 'taxi' ? [[B3(.2, .13, .6), 0xf2c32e, 'gelcoat', mid + .2, 1.52, 0]] : []), ...axles.map(x => [CY(r, r, 2 * w + .04, 8), TRIM, 'rubber', x, r, 0, HALF])]);
 }
-export function buildCars(scene) { for (const [kind, at] of stands) crowds.set(kind, new Crowd(scene, 'cars-' + kind, [[draw(kind), 40], [far(kind), 400]], at.length, true)); }
+export function buildCars(scene) { for (const [kind, at] of stands) crowds.set(kind, new Crowd(scene, 'cars-' + kind, [[draw(kind), kind === 'moped' ? 25 : 40], [far(kind), 400]], at.length, true)); }
 let seen = null;
 // Vehicles in sight of x, y, sorted again when the eye has moved.
 export function showCars(x, y) {

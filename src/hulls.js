@@ -1,7 +1,7 @@
 // Hulls and superstructures drawn from their lines, and the boats made of them. Bow towards +x, waterline at y = 0, metres.
 import * as THREE from 'three';
 import {B3, CY} from './parts.js';
-import {ball, cast, pipe, turned} from './solids.js';
+import {ball, block, cast, loft, pipe, turned} from './solids.js';
 
 // Whether the model under construction is the one seen from near by.
 let fine = true, crude = false;
@@ -55,6 +55,8 @@ function heap(x, y, z, r, h, color, floats = 0xe0a63a) {
   const n = fine ? 26 : 9, bump = (a, d) => 1 + .13 * Math.sin(a * 5 + d * 9 + r * 7) + .09 * Math.sin(a * 11 - d * 17 + x) + .05 * Math.sin(a * 23 + d * 31), g = sheet(n, fine ? 10 : 4, (i, j) => { const a = i * 2 * Math.PI, d = 1 - j; return [r * d * Math.cos(a) * bump(a, 0), h * (1 - d ** 2.4) * bump(a, d), r * d * Math.sin(a) * bump(a, 0) * .85]; });
   return [[g, color, 'cloth', x, y, z], ...only(Array.from({length: 11}, (_, k) => { const a = k * 1.13, d = .35 + .055 * k; return [ball(.035, 7, 5).scale(1.5, 1, 1), floats, 'matte', x + r * d * Math.cos(a), y + h * (1 - d ** 2.4) * 1.04 + .01, z + r * d * .85 * Math.sin(a), 0, a]; }))];
 }
+// Seat pad with rounded edges.
+const cushion = (w, h, d) => loft([[-d / 2, 0, w * .43, h * .34, .5], [-d * .44, 0, w * .5, h * .5, .34], [d * .44, 0, w * .5, h * .5, .34], [d / 2, 0, w * .43, h * .34, .5]], fine ? 20 : 8, fine ? 3 : 1);
 const coil = (x, y, z, r) => only([0, 1, 2].map(k => [new THREE.TorusGeometry(r * (1 - k * .16), .018, 5, 20), ROPE, 'cloth', x, y + .02 + k * .03, z, HALF]));
 const outboard = (x, y, z = 0) => [[turned([[.03, -.3], [.13, -.27], [.17, -.05], [.16, .12], [.1, .22], [.02, .24]], fine ? 14 : 6).rotateZ(HALF).scale(1.25, 1, 1), DARK, 'gelcoat', x, y + .3, z], [B3(.16, .75, .12), 0x2b2e30, 'gelcoat', x + .02, y - .28, z], ...only([[B3(.42, .03, .18), 0x2b2e30, 'gelcoat', x, y - .5, z], line([[x + .1, y + .2, z], [x + .55, y + .3, z]], .02, DARK, 'rubber')])];
 
@@ -65,7 +67,7 @@ function open({paint, band, inside = 0xd5d9d6, strake = paint, load = 0}) {
     line([[2.16, -.1, 0], [2.52, .5, 0], [2.72, 1.18, 0]], .045, WOOD, 'wood'), line([[-2.32, -.1, 0], [-2.58, .45, 0], [-2.72, 1.0, 0]], .045, WOOD, 'wood'), tw(.3), tw(.52), tw(.72),
     ...only([.18, .25, .32, .39, .46, .53, .6, .67, .74, .81].flatMap(u => [-1, 1].map(s => line([.99, .7, .4, .18].map(f => { const [x, y, z] = H.point(u, f, -.065); return [x, y, s * z]; }), .02, inside, 'hull', 4)))),
     // Engine box, tiller and rudder, hauler over the bow.
-    [B3(.7, .4, .5), inside, 'hull', -.65, .34, 0], ...only([line([[-2.5, 1.0, 0], [-1.7, .95, .08]], .022, WOOD, 'wood')]), [B3(.3, .75, .04), WOOD, 'wood', -2.72, .18, 0],
+    [B3(.7, .4, .5), inside, 'hull', -.65, .34, 0], ...only([line([[-2.5, 1.0, 0], [-1.7, .95, .08]], .022, WOOD, 'wood')]), [block([[-2.3, -.25], [-2.44, .2], [-2.6, .6], [-2.68, .9], [-2.8, .92], [-2.84, .5], [-2.8, .1], [-2.66, -.25]], .04), WOOD, 'wood'],
     [turned([[.06, -.09], [.22, -.08], [.17, -.02], [.17, .02], [.22, .08], [.06, .09]], fine ? 20 : 8).rotateY(HALF), 0x2456b8, 'hull', 1.95, 1.2, .18], [B3(.1, .34, .1), STEEL, 'steel', 1.95, 1.02, .02],
     ...[-1, 1].map(s => line([[-1.75, .72, s * .6], [1.35, .74, s * .74]], .022, 0xc79c63, 'wood')), ...only([-1, 1].map(s => [B3(.62, .015, .14), 0xc79c63, 'wood', 1.6, .75, s * .755, 0, 0, .01])),
     ...heap(.35, .14, .05, .52, .4, [0xcbbd9c, 0xc58b2c, 0x3f7f6d][load % 3]), ...only([[CY(.15, .12, .27, 16), [0x2a6fc0, 0xe6e2d6, 0xb23a26][load % 3], 'gelcoat', 1.15, .28, -.4], [CY(.13, .09, .22, 14), 0xb5613a, 'matte', -1.35, .26, .35], ...coil(2.0, .84, -.12, .2), [ball(.13, 12, 8), 0xf0ede2, 'gelcoat', -1.5, .62, -.5], [ball(.13, 12, 8), ORANGE, 'gelcoat', -1.68, .6, -.3]])];
@@ -73,7 +75,7 @@ function open({paint, band, inside = 0xd5d9d6, strake = paint, load = 0}) {
 // Trechantiri: decked caique with high ends, wheelhouse aft, derrick mast, 9.6 m.
 function caique({paint, band, strake = paint, deckhouse = WHITE, trim = band, inside = 0xe9e4d4, cap = WOOD, mast = 0x86602f, awning = 0xe6e0cf}) {
   const H = lines({L: 9.6, B: 3.3, draft: .8, mid: .92, bow: 2.0, aft: 1.6, rake: .7, tail: .5, full: .36}), D = u => H.sheer(u) - .34, dy = .6, e = 2.35;
-  return [...body(H, {paint, band, strake, inside, floor: D, cap, high: .24, boot: .12}), deck(H, D, 0xa58a63, 'deck'), line([[3.9, 0, 0], [4.55, 1.1, 0], [4.86, 2.42, 0]], .085, cap, 'wood'), line([[-4.2, 0, 0], [-4.62, .9, 0], [-4.86, 1.95, 0]], .08, cap, 'wood'), [B3(.34, .95, .06), FOUL, 'matte', -4.66, -.25, 0], [B3(.26, .8, .07), cap, 'wood', -4.78, .6, 0, 0, 0, .1],
+  return [...body(H, {paint, band, strake, inside, floor: D, cap, high: .24, boot: .12}), deck(H, D, 0xa58a63, 'deck'), line([[3.9, 0, 0], [4.55, 1.1, 0], [4.86, 2.42, 0]], .085, cap, 'wood'), line([[-4.2, 0, 0], [-4.62, .9, 0], [-4.86, 1.95, 0]], .08, cap, 'wood'), [block([[-4.12, -.6], [-4.25, .12], [-4.72, .12], [-4.62, -.6]], .06), FOUL, 'matte'], [block([[-4.25, .12], [-4.48, .6], [-4.66, 1.1], [-4.86, 1.12], [-4.84, .6], [-4.72, .12]], .06), paint, 'hull'],
     // Wheelhouse with its brow, visor and exhaust.
     ...house({x0: -2.75, x1: -1.05, w: 1.62, y: dy, h: 1.85, nose: .14, r: .06, rake: -.03, lean: .015, color: deckhouse, finish: 'hull', panes: [.52, .84, .46, .13], roof: trim, eave: .16}), [B3(2.0, .06, 1.9), trim, 'hull', -1.9, dy + 1.83, 0], [B3(.02, 1.45, .55), WOOD, 'wood', -2.77, dy + .78, .25],
     // Mast, boom, shrouds with ratlines, lamps.
@@ -124,12 +126,12 @@ function gulet() {
 // Inflatable with a console.
 function rib() {
   const ring = [[-2.6, .42, -.86], [-1, .42, -.9], [.8, .46, -.84], [2, .58, -.5], [2.5, .66, 0], [2, .58, .5], [.8, .46, .84], [-1, .42, .9], [-2.6, .42, .86]], H = lines({L: 5, B: 1.6, draft: .28, mid: .34, bow: .55, aft: .34, rake: .7, tail: 0, transom: .9, full: .5});
-  return [...skin(H, H.keel, H.sheer, 5, 0xe9e9e4, 'gelcoat'), stern(H, H.keel(0), .5, 0xe9e9e4, 'gelcoat'), deck(H, () => .24, 0xb7bab6, 'matte'), [pipe(ring, .24, fine ? 14 : 6, fine ? 44 : 14), 0x565e64, 'leather'], ...only([[pipe(ring.map(([x, y, z]) => [x * 1.06, y + .02, z * 1.26]), .025, 6, 40), DARK, 'rubber']]), ...house({x0: -.6, x1: .25, w: .75, y: .24, h: .75, nose: .3, r: .08, rake: .25}), ...house({x0: -.1, x1: .2, w: .7, y: .98, h: .35, nose: .2, r: .04, rake: .4, color: GLASS, finish: 'glass'}), [B3(.55, .5, .7), 0xdcd6c8, 'cloth', -1.15, .5, 0], ...outboard(-2.75, .62)];
+  return [...skin(H, H.keel, H.sheer, 5, 0xe9e9e4, 'gelcoat'), stern(H, H.keel(0), .5, 0xe9e9e4, 'gelcoat'), deck(H, () => .24, 0xb7bab6, 'matte'), [pipe(ring, .24, fine ? 14 : 6, fine ? 44 : 14), 0x565e64, 'leather'], ...only([[pipe(ring.map(([x, y, z]) => [x * 1.06, y + .02, z * 1.26]), .025, 6, 40), DARK, 'rubber']]), ...house({x0: -.6, x1: .25, w: .75, y: .24, h: .75, nose: .3, r: .08, rake: .25}), ...house({x0: -.1, x1: .2, w: .7, y: .98, h: .35, nose: .2, r: .04, rake: .4, color: GLASS, finish: 'glass'}), [cushion(.55, .5, .7), 0x35506e, 'cloth', -1.15, .5, 0], ...outboard(-2.75, .62)];
 }
 // Small day boat with a windscreen and a sun awning.
 function speed() {
   const H = lines({L: 6, B: 2.25, draft: .38, mid: .72, bow: .98, aft: .7, rake: .95, tail: 0, transom: .92, full: .34, c: .36, flare: .3});
-  return [...body(H, {paint: 0xf6f6f3, band: 0x24487a, strake: 0xf6f6f3, foul: 0x22344a, floor: () => .22, cap: 0xf6f6f3, high: .14, boot: .06, finish: 'gelcoat'}), deck(H, () => .24, 0xd8d2c2, 'matte', .03, .7), deck(H, u => H.sheer(u) - .03, 0xf6f6f3, 'gelcoat', .56, .985, .05, .09), ...house({x0: .1, x1: 1.0, w: 1.75, y: .84, h: .42, nose: .55, r: .05, rake: 1.2, lean: .15, color: GLASS, finish: 'glass'}), [B3(.5, .6, .6), 0xf6f6f3, 'gelcoat', .1, .52, .45], [B3(.5, .42, 1.7), 0xdcd6c8, 'cloth', -1.9, .45, 0], ...[-1, 1].map(s => [B3(.45, .42, .5), 0xdcd6c8, 'cloth', -.55, .48, s * .45]),
+  return [...body(H, {paint: 0xf6f6f3, band: 0x24487a, strake: 0xf6f6f3, foul: 0x22344a, floor: () => .22, cap: 0xf6f6f3, high: .14, boot: .06, finish: 'gelcoat'}), deck(H, () => .24, 0xd8d2c2, 'matte', .03, .7), deck(H, u => H.sheer(u) - .03, 0xf6f6f3, 'gelcoat', .56, .985, .05, .09), ...house({x0: .1, x1: 1.0, w: 1.75, y: .84, h: .42, nose: .55, r: .05, rake: 1.2, lean: .15, color: GLASS, finish: 'glass'}), [cushion(.5, .6, .6), 0xf6f6f3, 'gelcoat', .1, .52, .45], ...only([[new THREE.TorusGeometry(.17, .016, 6, 20), DARK, 'rubber', -.2, .78, .45, 0, HALF]]), [B3(.5, .3, 1.7), 0xf6f6f3, 'gelcoat', -1.95, .38, 0], [cushion(.52, .13, 1.7), 0x35506e, 'cloth', -1.95, .59, 0], [cushion(.12, .4, 1.7), 0x35506e, 'cloth', -2.25, .78, 0], ...[-1, 1].flatMap(s => [[CY(.05, .09, .28, 12), STEEL, 'steel', -.6, .38, s * .47], [cushion(.44, .13, .46), 0x35506e, 'cloth', -.6, .58, s * .47], [cushion(.12, .46, .46), 0x35506e, 'cloth', -.84, .84, s * .47, 0, 0, .12]]),
     [sheet(5, 6, (i, j) => [lerp(-1.7, .2, i), 2.0 + .1 * Math.cos((j - .5) * Math.PI), (j - .5) * 1.8]), 0x2b4f78, 'cloth'], ...[-1, 1].flatMap(s => [line([[-.8, .72, s * 1.0], [-1.65, 2.0, s * .88]], .014, STEEL), line([[-.8, .72, s * 1.0], [.15, 2.0, s * .88]], .014, STEEL), line([[1.0, .82, s * .82], [1.7, 1.12, s * .62], [2.75, 1.22, s * .1]], .014, STEEL)]), ...outboard(-3.1, .85)];
 }
 

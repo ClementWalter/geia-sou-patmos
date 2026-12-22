@@ -1,0 +1,93 @@
+// Stone lying on the land: boulders and outcrops of the hills, blocks fallen along the shore, dry-stone walls of the terraces.
+import * as THREE from 'three';
+import {world, V, ground, shore, hash, ramp, onRoad, blocked, town, beach, steep, craggy, shoreRock, ledged, terraced, level, addSolid} from './world.js';
+import {cleared} from './places/index.js';
+import {matter} from './materials.js';
+
+// A block cut by random planes, its edges a little worn; radius about 1, `detail` as in IcosahedronGeometry.
+export function block(seed, detail, worn = .06) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new THREE.Vector3(), cuts = Array.from({length: 13}, (_, k) => { const z = 1 - 2 * (k + .5) / 13, a = k * 2.4 + 2 * hash(k, seed), f = Math.sqrt(1 - z * z); return [new THREE.Vector3(f * Math.cos(a), z, f * Math.sin(a)), .62 + .34 * hash(k, seed, 1)]; });
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize(); let r = 1.25; for (const [n, d] of cuts) { const c = v.dot(n); if (c > .05) r = Math.min(r, d / c); }
+    r += worn * (Math.sin(v.x * 5.3 + seed) * Math.sin(v.y * 6.1 + 2 * seed) + .6 * Math.sin(v.z * 11 + seed) * Math.sin(v.x * 9.7)); v.multiplyScalar(r); p.setXYZ(i, v.x, v.y * .8, v.z);
+  }
+  g.computeVertexNormals(); return g;
+}
+// Rocks of a chunk: {x, y, z, r, h, coast}, h a number of its own; none on roads, in houses, on strands or where a place keeps clear.
+export function rocksOf(c) {
+  const X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, STEP = 5, n = Math.floor(world.chunk / STEP), out = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const h = hash(X0 / STEP + i, Y0 / STEP + j, 31), x = X0 + (i + hash(i, j, X0 + 32)) * STEP, y = Y0 + (j + hash(i, j, Y0 + 33)) * STEP, s = shore(x, y); if (s < -3) continue;
+    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y); if (coast ? h > (slab ? .8 : .34) || beach(x, y)[0] > 3 : h > .015 + .75 * crag) continue; const g = steep(x, y); if (g > (slab ? 1.6 : .55)) continue;
+    const z = ground(x, y), q = hash(i, j, X0 + 34), r = slab ? 1.6 + 2.6 * q * q : coast ? .3 + 1.5 * q * q * q : .28 + (.7 + 1.7 * crag) * q * q * q; if (town(x, y) > .1 || onRoad(x, y, r + 1) || blocked(x, y, z, r + 1) || cleared(x, y)) continue;
+    // Bedded in the slope, so that no underside shows.
+    out.push({x, y, z: z - .6 * r * g, r, h: hash(i, j, 77), coast, slab});
+    // Smaller ones lean against a large one.
+    if (r > 1.5 && !slab) for (let k = 0; k < 3; k++) { const a = 6.28 * hash(i, j, 50 + k), u = x + r * 1.1 * Math.cos(a), v = y + r * 1.1 * Math.sin(a); if (!onRoad(u, v, 1.5) && !cleared(u, v) && steep(u, v) < .55) out.push({x: u, y: v, z: ground(u, v) - .2 * r * g, r: r * (.3 + .3 * hash(i, j, 60 + k)), h: hash(i, j, 70 + k), coast}); }
+  }
+  // Largest first, so that the small ones go without when there are too many.
+  return out.sort((a, b) => b.r - a.r);
+}
+const O = new THREE.Object3D(), C = new THREE.Color(), HILL = [0xf2e4d6, 0xdcd2c8, 0xffecd8, 0xc8c0b8], WHITE = new THREE.Color(0xffffff);
+function place(m, i, t) {
+  O.position.copy(V(t.x, t.y, t.z + .02 * t.r)); O.rotation.set(.5 * hash(i, 3) - .25, t.h * 40, .5 * hash(i, 4) - .25); O.scale.set(t.r * (1 + .7 * hash(i, 5)), t.r * (.8 + .6 * hash(i, 6)), t.r); 
+  // Ledges all dip the same way.
+  if (t.slab) { O.rotation.set(.42, .5 + .3 * (t.h - .5), .16); O.scale.set(t.r * (1.5 + hash(i, 5)), t.r * (.45 + .4 * hash(i, 6)), t.r * .9); }
+  O.updateMatrix(); m.setMatrixAt(i, O.matrix);
+  m.setColorAt(i, (t.coast ? C.set(shoreRock(t.x, t.y)).lerp(WHITE, t.slab ? .12 : .5).multiplyScalar(t.slab ? 1.7 : 2.3) : C.set(HILL[Math.floor(t.h * 3.99)])).multiplyScalar(.85 + .3 * hash(i, 7)));
+}
+export const stone = () => matter('boulder', {world: true, relief: 1.4});
+// The rocks of a chunk with their matrices and colours; the large ones stop the walker.
+export function rocksReady(c) {
+  const list = rocksOf(c), m = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, list.length); list.forEach((t, i) => place(m, i, t));
+  if (!c.stony) for (const t of list) if (t.r > 1.7) addSolid(Array.from({length: 7}, (_, k) => [t.x + .8 * t.r * Math.cos(k * .8976), t.y + .8 * t.r * Math.sin(k * .8976)]), t.z + 1.1 * t.r); c.stony = true;
+  c.rocks = {list, at: m.instanceMatrix.array, tint: m.instanceColor?.array}; m.dispose();
+}
+
+// Walls at the whole levels of the terraces: a ribbon with an uneven top, along the contours, for a whole chunk.
+const TALL = 1.15, THICK = .55;
+export const walled = (x, y) => { if (terraced(x, y) < .12 || shore(x, y) < 18) return false; const g = steep(x, y); return g > .13 && g < .5; };
+export function wallsMesh(c) {
+  const S = world.step, n = world.chunk / S, X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, W = n + 1, L = new Float32Array(W * W), pos = [], nor = [], idx = [];
+  // Four corners [[x, y], z] turned towards the normal N.
+  const face = (a, b, c, d, N) => { const at = pos.length / 3, u = [b[0][0] - a[0][0], b[0][1] - a[0][1], b[1] - a[1]], v = [d[0][0] - a[0][0], d[0][1] - a[0][1], d[1] - a[1]], up = (u[1] * v[2] - u[2] * v[1]) * N[0] + (u[2] * v[0] - u[0] * v[2]) * N[1] + (u[0] * v[1] - u[1] * v[0]) * N[2] > 0; for (const [[x, y], z] of [a, b, c, d]) { pos.push(x, z, -y); nor.push(N[0], N[2], -N[1]); } idx.push(...(up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(k => at + k)); };
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) L[j * W + i] = level(X0 + i * S, Y0 + j * S, ground(X0 + i * S, Y0 + j * S));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = L[j * W + i], b = L[j * W + i + 1], d = L[j * W + W + i], e = L[j * W + W + i + 1], top = Math.floor(Math.max(a, b, d, e)); if (Math.min(a, b, d, e) >= top) continue;
+    const X = X0 + i * S, Y = Y0 + j * S, cut = []; for (const [p, q, x0, y0, u, v] of [[a, b, 0, 0, 1, 0], [d, e, 0, 1, 1, 0], [a, d, 0, 0, 0, 1], [b, e, 1, 0, 0, 1]]) if (p < top !== q < top) { const t = (top - p) / (q - p); cut.push([X + (x0 + u * t) * S, Y + (y0 + v * t) * S]); }
+    if (cut.length !== 2) continue; const [[x0, y0], [x1, y1]] = cut, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, l = Math.hypot(x1 - x0, y1 - y0);
+    // Gaps where a wall has fallen, some tens of metres apart.
+    if (l < .2 || !walled(mx, my) || Math.sin(mx * .17 + 2 * Math.sin(my * .05)) * Math.sin(my * .15) > .62) continue; const z = ground(mx, my); if (z < 2 || onRoad(mx, my, 1.5) || blocked(mx, my, z, 1.2) || town(mx, my) > .4 || cleared(mx, my)) continue;
+    let nx = -(y1 - y0) / l, ny = (x1 - x0) / l; if (ground(mx + nx, my + ny) > ground(mx - nx, my - ny)) { nx = -nx; ny = -ny; }
+    // Pieces about two metres long, foot in the ground on both sides.
+    const m = Math.max(1, Math.round(l / 2)), high = (x, y) => TALL * (.72 + .4 * hash(Math.round(x), Math.round(y), 5));
+    for (let k = 0; k < m; k++) {
+      const P = [k / m, (k + 1) / m].map(t => { const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, h = k + t === 0 || t === 1 ? TALL * .9 : high(x, y), base = Math.min(ground(x + nx * THICK, y + ny * THICK), ground(x, y)), z = ground(x - nx * THICK / 2, y - ny * THICK / 2) - .1; return {out: [x + nx * THICK / 2, y + ny * THICK / 2], in: [x - nx * THICK / 2, y - ny * THICK / 2], base: base - .3, top: Math.max(z + .25, base + h)}; });
+      const [p, q] = P;
+      face([p.out, p.base], [q.out, q.base], [q.out, q.top], [p.out, p.top], [nx, ny, 0]); face([p.in, p.base], [q.in, q.base], [q.in, q.top], [p.in, p.top], [-nx, -ny, 0]); face([p.out, p.top], [q.out, q.top], [q.in, q.top], [p.in, p.top], [0, 0, 1]);
+    }
+  }
+  if (!idx.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  const w = new THREE.Mesh(g, matter('fieldstone', {world: true, tint: 0xe6dccb, relief: 1.6})); w.castShadow = w.receiveShadow = true; w.name = 'walls'; return w;
+}
+
+// Rocks around the eye, for all chunks together: near ones in one of four fine shapes with their shadow, the others coarse, as long as they are large enough to be seen.
+let near, far, last = null; const FINE = 60, MOST = 400, FAR = 6000, SEEN = .004;
+const crowd = (g, n) => { const m = new THREE.InstancedMesh(g, stone(), n); m.setColorAt(0, C.set(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'rocks'; return m; };
+export function dressRocks(scene, chunks, x, y) {
+  if (!near) { near = [3, 8, 14, 21].map(seed => crowd(block(seed, 3), MOST)); far = crowd(block(3, 1), FAR); for (const m of near) m.castShadow = true; scene.add(far, ...near); }
+  const ready = [...chunks.values()].filter(c => c.near && c.rocks);
+  for (const c of chunks.values()) if (c.walls) { const away = Math.hypot(Math.max(0, Math.abs(x - c.x) - world.chunk / 2), Math.max(0, Math.abs(y - c.y) - world.chunk / 2)); c.walls.visible = away < 900; c.walls.castShadow = away < 60; }
+  if (last && last[2] === ready.length && Math.hypot(x - last[0], y - last[1]) < 10) return; last = [x, y, ready.length]; for (const m of [far, ...near]) m.count = 0;
+  for (const {rocks: {list, at, tint}} of ready) for (let i = 0; i < list.length; i++) {
+    const t = list[i], d = Math.hypot(t.x - x, t.y - y); if (t.r < SEEN * d) continue; const m = d < FINE ? near[Math.floor(t.h * 97) % 4] : far; if (m.count >= m.instanceMatrix.count) continue;
+    m.instanceMatrix.array.set(at.subarray(16 * i, 16 * i + 16), 16 * m.count); m.instanceColor.array.set(tint.subarray(3 * i, 3 * i + 3), 3 * m.count++);
+  }
+  for (const m of [far, ...near]) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+}
+// Stones of a chunk, laid in turns so that no frame waits for all of them; settles once the rocks lie, for plants to grow around them.
+export async function layStones(c, group) {
+  const later = f => new Promise(done => setTimeout(() => { if (c.near && c.parts === group) f(); done(); }));
+  await later(() => { rocksReady(c); last = null; }); later(() => { c.walls = wallsMesh(c); if (c.walls) group.add(c.walls); });
+}

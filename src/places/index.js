@@ -11,8 +11,9 @@ import * as patmias from './patmias.js';
 import * as grikos from './grikos.js';
 import * as north from './north.js';
 import * as south from './south.js';
+import * as fields from './fields.js';
 
-const PLACES = [monastery, mills, kalikatsou, skala, chora, cave, patmias, grikos, north, south, boats];
+const PLACES = [monastery, mills, kalikatsou, skala, chora, cave, patmias, grikos, north, south, fields, boats];
 export const claimed = house => PLACES.some(p => p.claims(house));
 let boxes;
 // Does a place keep plants away from this point?

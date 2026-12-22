@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {leg as gait} from './gait.js';
 import {buildScooter} from './scooter.js';
+import {get} from './get.js';
 
 const HOME = new URL('../assets/models/life/', import.meta.url).href, X = new THREE.Vector3(1, 0, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const quat = () => new THREE.Quaternion(), turn = (x, y = 0, z = 0) => quat().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
@@ -11,7 +12,7 @@ export const avatar = {root, tilt, joints: {}, parts: {}, limbs: null}, scooter 
 
 function picture(name, color) { const t = new THREE.TextureLoader().load(`${HOME}walker_${name}.webp`); t.flipY = false; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; }
 export async function loadFigure() {
-  const [head, data] = await Promise.all([fetch(HOME + 'walker.json').then(r => r.json()), fetch(HOME + 'walker.bin').then(r => r.arrayBuffer())]);
+  const [head, data] = await Promise.all([get(HOME + 'walker.json').then(r => r.json()), get(HOME + 'walker.bin').then(r => r.arrayBuffer())]);
   const kinds = {i2: Int16Array, u2: Uint16Array, i1: Int8Array, u1: Uint8Array}, block = Object.fromEntries(head.blocks.map(b => [b.name, new kinds[b.type](data, b.offset, b.size * b.count)]));
   const shared = {position: new THREE.BufferAttribute(Float32Array.from(block.position, v => v / 32767 * head.span), 3), normal: new THREE.BufferAttribute(Float32Array.from(block.normal, v => v / 127), 3),
     uv: new THREE.BufferAttribute(block.uv, 2, true), skinIndex: new THREE.BufferAttribute(block.skinIndex, 4), skinWeight: new THREE.BufferAttribute(block.skinWeight, 4, true)};

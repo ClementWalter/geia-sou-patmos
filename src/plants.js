@@ -6,6 +6,7 @@ import {placeTop, cleared} from './places/index.js';
 import {block, stone} from './rocks.js';
 import {PLANTED, WOODS, OPEN} from './planted.js';
 import {models, loadModels, isReady, drawFlat, flats, crowd, FROM} from './foliage.js';
+import {get} from './get.js';
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 const place = (m, i, x, y, z, a, sx, sy, sz) => { Q.setFromAxisAngle(UP, a); m.setMatrixAt(i, M4.compose(P.set(x, z, -y), Q, S.set(sx, sy, sz))); };
@@ -34,7 +35,7 @@ export function kindOf(x, y, z) {
 // Summits and slopes without a tree: [x, y, radius, height above which they are bare].
 const BARE = [[-2000, -2565, 160], [-1370, -4930, 170], [210, -1930, 230, 12], [240, -2170, 170, 20], [1270, 4680, 260, 14]];
 // Shades of a species: a dusty or a fresh year, darker or lighter from one plant to the next.
-const TONE = {olive: [1.95, 2, 1.7], carob: [1.95, 2, 1.45], mastic: [1.1, 1.22, .98], tamarisk: [1.9, 2, 1.6], tamariskTall: [1.9, 2, 1.6], tamariskRound: [1.7, 1.8, 1.25], pine: [.84, .95, 1.4], pineYoung: [.88, .99, 1.44], cypress: [1.02, 1.12, .95], ficus: [1.7, 1.75, 1.3], eucalyptus: [1.75, 1.75, 1.4], fig: [.6, .63, .52], spurge: [1.95, 2, 1.5], twigs: [2.1, 2, 1.9], thyme: [2, 1.8, 1.4], grass: [1.18, 1.15, .98], oats: [1.2, 1.16, 1]};
+const TONE = {olive: [1.95, 2, 1.7], carob: [1.35, 1.5, 1.1], palm: [1.2, .98, 1.15], mastic: [1.1, 1.22, .98], tamarisk: [1.92, 1.88, 1.45], tamariskTall: [1.92, 1.88, 1.45], tamariskRound: [1.72, 1.7, 1.15], pine: [.86, .92, 1.42], pineYoung: [.66, .7, 1], cypress: [1.02, 1.12, .95], ficus: [1.7, 1.75, 1.3], eucalyptus: [1.75, 1.75, 1.4], fig: [.6, .63, .52], spurge: [1.95, 2, 1.5], twigs: [2.1, 2, 1.9], thyme: [2, 1.8, 1.4], grass: [1.18, 1.15, .98], oats: [1.2, 1.16, 1]};
 const shade = (kind, h, q) => { const [r, g, b] = TONE[kind] || [1, 1, 1], l = .8 + .4 * h; return new THREE.Color(r * l * (.92 + .2 * q), g * l, b * l * (1.05 - .2 * q)); };
 /* A plant of a species whose crown is `r` metres in radius. */
 export function plant(kind, x, y, z, r, seed = 0) {
@@ -70,7 +71,7 @@ function climb(x, y, z, r) {
 // Trees and shrubs of a chunk, `c.trees`, with their flat views for the distance.
 export async function plantChunk(c, group) {
   const X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, mine = (x, y) => x >= X0 && x < X0 + world.chunk && y >= Y0 && y < Y0 + world.chunk;
-  const [list] = await Promise.all([fetch(`world/chunks/${c.cx}_${c.cy}.json`).then(r => r.json()), loading]); if (!c.near) return;
+  const [list] = await Promise.all([get(`world/chunks/${c.cx}_${c.cy}.json`).then(r => r.json()), loading]); if (!c.near) return;
   const taken = new Set(), out = [], key = (x, y, s) => Math.floor(x / s) * 8192 + Math.floor(y / s) + (s > 4 ? .5 : 0);
   const hold = (x, y, r) => { for (let a = -r; a <= r; a += 1.7) for (let b = -r; b <= r; b += 1.7) if (a * a + b * b <= r * r) taken.add(key(x + a, y + b, 3.4)); };
   for (const [x, y, r, kind, high] of [...PLANTED, ...(world.planted || []).map(p => [p[0], p[1], p[2], p[6]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; out.push(t); hold(x, y, r * .9); }
@@ -86,9 +87,10 @@ export async function plantChunk(c, group) {
   for (const [x, y, z, r, kind = 'thyme'] of tufts) if (mine(x, y)) out.push(Object.assign(plant(kind, x, y, z - .1, r), {ledge: true}));
   if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.lumps = flats(out); group.add(c.lumps); moved = at = null;
 }
-// Models stand within these distances of the eye (m): full near, lighter up to where the flat views begin.
+// Light models stand up to where the flat views begin (m from the eye).
 // In a dense wood the flat views begin nearer, so that about WOOD trees stand as models.
-const WOOD = 340, SPARSE = FROM.value, FULL = 22, most = {near: 90, far: 520}, MANY = 2400; let crowds, moved = null;
+// The CLOSE nearest trees are full models, as far as FULL.
+const WOOD = 340, SPARSE = FROM.value, FULL = 40, CLOSE = 24, most = {near: 90, far: 520}, MANY = 2400; let crowds, moved = null;
 export const nearTrees = [];
 const stands = (scene, k) => { const list = models[k]; return list.map(m => ({near: crowd(m.near, most.near, true), far: crowd(m.far, COVER.includes(k) ? MANY : most.far, true)})).map(o => { scene.add(o.near, o.far); return o; }); };
 const share = (kinds, list, full, edge = Infinity) => {
@@ -103,7 +105,7 @@ export function dressTrees(scene, chunks, x, y) {
   const ex = eye.value.x, ey = -eye.value.z;
   if (moved && Math.hypot(ex - moved[0], ey - moved[1]) < 5) return; moved = [ex, ey]; nearTrees.length = 0; const s = world.chunk / 2;
   for (const c of chunks.values()) if (c.trees && Math.hypot(Math.max(0, Math.abs(ex - c.x) - s), Math.max(0, Math.abs(ey - c.y) - s)) < SPARSE) for (const t of c.trees) { t.d = Math.hypot(t.x - ex, t.y - ey, t.z - eye.value.y); if (t.d < SPARSE + 6) nearTrees.push(t); }
-  nearTrees.sort((a, b) => a.d - b.d); FROM.value = Math.max(50, Math.min(SPARSE, nearTrees[WOOD]?.d ?? SPARSE)); while (nearTrees.length && nearTrees.at(-1).d >= FROM.value + 6) nearTrees.pop(); share(Object.keys(models).filter(k => !COVER.includes(k) && models[k]), nearTrees.filter(t => !COVER.includes(t.kind)), FULL);
+  nearTrees.sort((a, b) => a.d - b.d); FROM.value = Math.max(50, Math.min(SPARSE, nearTrees[WOOD]?.d ?? SPARSE)); while (nearTrees.length && nearTrees.at(-1).d >= FROM.value + 6) nearTrees.pop(); const trees = nearTrees.filter(t => !COVER.includes(t.kind)); share(Object.keys(models).filter(k => !COVER.includes(k) && models[k]), trees, Math.min(FULL, trees[CLOSE]?.d ?? FULL));
 }
 
 // --- Phrygana ----------------------------------------------------------------
@@ -114,10 +116,13 @@ function* fillSquare(I, J) {
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const a = I * n + i, b = J * n + j, X = I * SIDE + (i + hash(a, b, 1)) * SIDE / n, Y = J * SIDE + (j + hash(a, b, 2)) * SIDE / n, s = shore(X, Y); if (s < 6) continue;
-      const h = hash(a, b, 3), clump = .5 + .25 * Math.sin(X * .21 + 1.7 * Math.sin(Y * .13)) + .25 * Math.sin(Y * .19 + 1.3 * Math.sin(X * .11)); if (h > .74 + .45 * clump) continue;
+      const h = hash(a, b, 3), clump = .5 + .25 * Math.sin(X * .21 + 1.7 * Math.sin(Y * .13)) + .25 * Math.sin(Y * .19 + 1.3 * Math.sin(X * .11)); const gap = h > .3 + 1.05 * clump; if (gap && hash(a, b, 9) > .4) continue;
       const z = ground(X, Y); if (z < 1.2) continue; const [wide] = beach(X, Y); if (s < 95 && (s < Math.max(12, wide * .5 + 3) && wide > 2 || Math.hypot(X + 1470, Y + 4965) < 130 && steep(X, Y) < .14)) continue;
       const built = town(X, Y); if (built > .25 + .6 * h || barred(X, Y, z, .7)) continue;
       const farm = tame(X, Y), k = hash(a, b, 4) * (farm ? 1.9 : 1) + .25 * built, q = hash(a, b, 6), t = (hash(a, b, 8) * .65 + .35 * (.5 + .5 * Math.sin(X * .09 + 2 * Math.sin(Y * .07)))) % 1;
+      if ([[.8, 0], [-.8, 0], [0, .8], [0, -.8]].some(([u, v]) => cleared(X + u, Y + v))) continue;
+      // Dry grass in the gaps between the clumps.
+      if (gap) { out.push(low(q < .8 ? 'grass' : 'oats', X, Y, z, .2 + .25 * q)); continue; }
       if (k < .58 + .32 * clump) out.push(low(t < .5 ? 'spurge' : t < .7 ? 'twigs' : 'thyme', X, Y, z, .4 + .7 * q * (.35 + .65 * clump)));
       else if (k > .6) out.push(low(q < .7 ? 'grass' : 'oats', X, Y, z, .22 + .3 * q));
       else rocks.push([X, Y, z, .08 + .42 * q * q * q, h]);
@@ -127,7 +132,11 @@ function* fillSquare(I, J) {
   // In random order, so that a part of the list is a thinner cover.
   for (let i = out.length - 1; i > 0; i--) { const k = Math.floor(hash(i, I, J) * (i + 1)); [out[i], out[k]] = [out[k], out[i]]; } return {out, rocks};
 }
-const low = (kind, x, y, z, r) => Object.assign(plant(kind, x, y, z, r), {from: LOW});
+// A cushion of the hills: taller or flatter than its neighbour, straw-coloured or dark green by patches of ground.
+const low = (kind, x, y, z, r) => {
+  const t = plant(kind, x, y, z, r), i = Math.round(x * 7), j = Math.round(y * 7); if (kind === 'grass' || kind === 'oats') return Object.assign(t, {from: LOW});
+  const dry = ramp(.25, .75, .5 + .3 * Math.sin(x * .13 + 2 * Math.sin(y * .09)) + .3 * Math.sin(y * .17 + 1.4 * Math.sin(x * .12)) + .5 * (hash(i, j, 11) - .5)); t.tint.r *= .6 + .4 * dry; t.tint.g *= .78 + .22 * dry; t.tint.b *= .75 + .25 * dry; t.tall *= .6 + .75 * hash(i, j, 12); return Object.assign(t, {from: LOW});
+};
 async function fillCover(scene, x, y) {
   if (filling) return; filling = true; const R = Math.ceil(SIGHT / SIDE), I = Math.floor(x / SIDE), J = Math.floor(y / SIDE), todo = [];
   for (let i = I - R; i <= I + R; i++) for (let j = J - R; j <= J + R; j++) { const d = Math.hypot((i + .5) * SIDE - x, (j + .5) * SIDE - y); if (d < SIGHT && !cover.has(i + '_' + j)) todo.push([d, i, j]); }

@@ -18,6 +18,7 @@ export const DRY = [
   [[-843.9, 1089.2], [-850.2, 1069.5], [-850.9, 1061.6], [-852.1, 1034.2]],
   [[-771.5, 1085.4], [-752.8, 1046.8], [-738.4, 1021.8]],
   [[-798.4, 1069], [-768.3, 1040.5], [-744.2, 1017.7]],
+  [[-492.7, 548.7], [-514.7, 528.9], [-546.0, 499.2], [-556.7, 476.5], [-564.2, 457.0], [-571.6, 434.4], [-579.1, 411.7]],
 ];
 // Walls under a coat of lime, most of them holding the terraces of Meloi.
 export const LIMED = [
@@ -43,8 +44,16 @@ export const FIELDS = [
   ['dry_grass', 0xc4c49c, [[-769.6, 1087.4], [-729.7, 1093.4], [-709, 1087.1], [-675.1, 1062.7], [-665, 1052.2], [-690.2, 1043.7], [-722.7, 1019.3], [-734.5, 1020], [-752.9, 1048.8]]],
   ['dry_grass', 0xc6bea8, [[-824.9, 1073.1], [-810.3, 1075.5], [-796.4, 1067.1], [-768.2, 1038.6], [-745.1, 1014.8], [-778.7, 993.3], [-807.9, 991.5], [-821.9, 999.9], [-823.7, 1031.1]]],
   ['dry_grass', 0xdad4ca, [[-910.3, 1228.1], [-761.9, 1232.2], [-759.2, 1170.7], [-794.5, 1139.5], [-810.4, 1148.8], [-824, 1147.4], [-843, 1128.3], [-857.8, 1096.6], [-874.1, 1121.6], [-907.8, 1136.3]]],
+  // Aspri: strips behind the bay and on the headland.
+  ['soil', 0x9ea2a2, [[-809.7, 593.1], [-795.5, 599.9], [-776.2, 600.4], [-753.4, 585.0], [-732.0, 561.5], [-723.6, 548.9], [-739.6, 545.3], [-765.6, 560.6], [-791.7, 577.6]]],
+  ['dry_grass', 0xd6cbb0, [[-776.4, 608.4], [-754.0, 607.4], [-737.7, 599.9], [-709.6, 565.3], [-720.7, 559.3], [-740.4, 577.3], [-763.3, 597.6]]],
+  ['soil', 0xaeb0ae, [[-586.4, 576.7], [-571.9, 573.9], [-553.9, 559.9], [-556.8, 547.0], [-589.1, 557.4]]],
+  ['soil', 0xb4b6b2, [[-599.8, 536.2], [-579.0, 535.2], [-561.1, 524.4], [-562.3, 510.0], [-599.0, 501.0], [-604.2, 516.9]]],
 ];
 // Rows of a crop: [field, kind, radius, between rows, between plants, bearing].
+// Aspri: trees of the beach and beside the road down to it, the pine wood on the south side.
+const STRAND = [[-731.0, 396.4], [-716.9, 408.0], [-708.0, 412.1], [-700.4, 416.4], [-685.2, 423.3], [-674.1, 428.4], [-645.2, 426.0], [-625.8, 418.5]], LANE = [[-767.8, 494.8], [-768.4, 480.4], [-770.3, 465.9], [-772.5, 449.8]];
+const PINES = [[-882.0, 341.0], [-805.3, 351.1], [-801.0, 306.3], [-805.9, 248.4], [-831.2, 231.7], [-917.5, 219.8], [-930.8, 238.6], [-912.7, 287.2], [-897.4, 316.5]];
 const CROPS = [[3, 'olive', 1.3, 6, 5, 1.45], [4, 'mastic', .5, 3, 1.6, 1.5]];
 export const claims = () => false;
 export const clear = FIELDS.map(f => f[2]);
@@ -95,6 +104,9 @@ export function build(scene) {
   // Dark bushes crowd at the foot of the terraces.
   steps.forEach((l, i) => { for (const [k, [x, y]] of resample(l, 4).entries()) if (hash(i, k, 11) < .55) { const e = 4, gx = ground(x + e, y) - ground(x - e, y), gy = ground(x, y + e) - ground(x, y - e), g = Math.hypot(gx, gy) || 1, d = 1.6 + 2 * hash(i, k, 12); world.planted.push([x - gx / g * d, y - gy / g * d, .8 + 1.3 * hash(i, k, 13), 0, 0, 0, hash(i, k, 14) < .12 ? 'carob' : 'mastic']); } });
   for (const [f, kind, r, wide, gap, a] of CROPS) { const P = FIELDS[f][2], [cx, cy] = P[0], u = [Math.cos(a), Math.sin(a)]; for (let i = -40; i < 40; i++) for (let j = -60; j < 60; j++) { const x = cx - u[1] * i * wide + u[0] * j * gap, y = cy + u[0] * i * wide + u[1] * j * gap; if (inPoly(x, y, P)) world.planted.push([x, y, r * (.85 + .3 * hash(i, j, 7)), 0, 0, 0, kind]); } }
+  STRAND.forEach(([x, y], i) => world.planted.push([x, y, 2.6 + 1.2 * hash(i, 71), 0, 0, 0, 'tamarisk'])); LANE.forEach(([x, y], i) => world.planted.push([x, y, 2 + .8 * hash(i, 72), 0, 0, 0, i % 2 ? 'carob' : 'olive']));
+  const [w, e, o, n] = [0, 1].flatMap(k => [Math.min(...PINES.map(p => p[k])), Math.max(...PINES.map(p => p[k]))]);
+  for (let i = 0; w + 8 * i < e; i++) for (let j = 0; o + 8 * j < n; j++) { const x = w + 8 * (i + .8 * hash(i, j, 73)), y = o + 8 * (j + .8 * hash(i, j, 74)); if (hash(i, j, 75) < .8 && inPoly(x, y, PINES) && shore(x, y) > 8) world.planted.push([x, y, 2.3 + 1.5 * hash(i, j, 76), 0, 0, 0, 'pine']); }
   for (const {near, far, mid} of cells.values()) byDistance(scene, 'fields', mid, [[near.build(scene), 0], [far.build(scene, false), 400]], 1500);
   h.build(scene);
 }

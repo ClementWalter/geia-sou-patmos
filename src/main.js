@@ -18,6 +18,7 @@ import {plantChunk, dressTrees, dressGround, nearTrees, buildFlowers} from './pl
 import {avatar, poseAvatar, loadFigure, scooter, yieldTo} from './figure.js';
 import {t, own, greek, onLanguage, loadLanguage} from './language.js';
 import * as sound from './sound.js';
+import {get} from './get.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, touch = matchMedia('(pointer: coarse)').matches;
 const EYE = 1.6, SWIM = 1.3, WALK = 2.1, RUN = 6.2, RIDE = 15, SAVE = 'patmos-a-pied';
@@ -171,7 +172,7 @@ function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - la
 const label = key => { $('#play').dataset.t = key; $('#play').textContent = t(key); };
 onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) drawMap(); });
 async function boot() {
-  await loadLanguage(); const [, p] = await Promise.all([Promise.all([loadWorld(), loadFigure().catch(e => console.error(e))]), fetch('data/places.json').then(r => r.json())]); places = p; levelQuays();
+  await loadLanguage(); const [, p] = await Promise.all([Promise.all([loadWorld(), loadFigure().catch(e => console.error(e))]), get('data/places.json').then(r => r.json())]); places = p; levelQuays();
   picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); buildPlaces(scene); for (const c of chunks.values()) { town.add(buildHouses(c)); if (c.flowers.length) town.add(buildFlowers(c.flowers)); } buildLife(scene, floor); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
   const old = Number.isFinite(saved.x); land(...(old ? [saved.x, saved.y, saved.yaw] : places.start)); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); }
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);

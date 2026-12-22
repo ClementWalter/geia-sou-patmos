@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {matter, layers, MATTER, LAYERS} from './materials.js';
 import {roadTexture} from './textures.js';
+import {get} from './get.js';
 export {roadTexture};
 export {buildRoads, onRoad} from './roads.js';
 
@@ -19,8 +20,7 @@ async function unpack(b) { const [p, q] = new Uint8Array(b, 0, 2); return p === 
 // Values of a grid whose rows are written as differences between neighbours.
 export function rows(d, nx, unit) { const out = new Float32Array(d.length); let v = 0; for (let k = 0; k < d.length; k++) { if (k % nx === 0) v = 0; v += d[k]; out[k] = v * unit; } return out; }
 export async function loadWorld() {
-  const get = async f => { const r = await fetch('world/' + f); if (!r.ok) throw Error(f + ' ' + r.status); return r; };
-  const [doc, bin, around] = await Promise.all([get('world.json').then(r => r.json()), get('island.bin').then(r => r.arrayBuffer()), get('around.bin').then(r => r.arrayBuffer())]);
+  const [doc, bin, around] = await Promise.all([get('world/world.json').then(r => r.json()), get('world/island.bin').then(r => r.arrayBuffer()), get('world/around.bin').then(r => r.arrayBuffer())]);
   const n = doc.nx * doc.ny, raw = await unpack(bin);
   Object.assign(world, doc, {h: rows(new Int16Array(raw, 0, n), doc.nx, .1), shore: rows(new Int16Array(raw, 2 * n, n), doc.nx, .1), far: new Int16Array(around)});
   world.has = new Set(doc.chunks.map(c => c.join('_')));
@@ -268,7 +268,7 @@ export function buildTerrain(scene) {
 const chunkDist = (c, x, y) => { const s = world.chunk / 2; return Math.hypot(Math.max(0, Math.abs(x - c.x) - s), Math.max(0, Math.abs(y - c.y) - s)); };
 // Photo of a chunk, decoded beside the main thread so that its upload is short.
 async function photo(url) {
-  const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const r = await get(url);
   const t = new THREE.Texture(await createImageBitmap(await r.blob(), {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...SMALL && {resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high'}}));
   t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t;
 }

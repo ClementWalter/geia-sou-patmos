@@ -1,4 +1,5 @@
 // Words of the page and the game, in the walker's language.
+import {get} from './get.js';
 const SAVE = 'patmos-langue'; let text = {fr: {}}, lang = 'fr';
 // Language asked in the address, else kept from last time, else the browser's, else English.
 function wished() {
@@ -17,7 +18,7 @@ function apply(l) {
   const menu = document.querySelector('#lang'); menu.value = l; menu.setAttribute('aria-label', t('language')); listeners.forEach(f => f());
 }
 export async function loadLanguage() {
-  text = await (await fetch('data/text.json')).json(); const menu = document.querySelector('#lang');
+  text = await (await get('data/text.json')).json(); const menu = document.querySelector('#lang');
   menu.replaceChildren(...Object.entries(text).map(([l, w]) => Object.assign(new Option(w.name, l), {lang: l})));
   menu.addEventListener('change', () => { try { localStorage.setItem(SAVE, menu.value); } catch { /* asked again next time */ } apply(menu.value); menu.blur(); });
   menu.hidden = false; apply(wished());

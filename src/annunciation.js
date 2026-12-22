@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import {ground, addSolid, onRoad, hash} from './world.js';
 import {box, rod, rect} from './beach.js';
+import {park} from './cars.js';
 
 // North end of the front, bearing along it to the south, width, depth of the nave, depth of the court.
 export const CHURCH = {x: -703.2, y: 3264.4, a: Math.atan2(-13.2, -3.5), w: 13.66, d: 17.2, deep: 7};
-const WHITE = 0xffffff, DOOR = 0x8a4526, FRAME = 0xe2cdb4, BUFF = new THREE.Color(.95, .83, .94), PINK = 0xe3bfa2, DARK = 0x15181a, GATE = 6.85;
+const WHITE = 0xe4e1da, DOOR = 0x8a4526, FRAME = 0xe2cdb4, BUFF = new THREE.Color(.95, .83, .94), PINK = 0xe3bfa2, DARK = 0x15181a, GATE = 6.85, WALL = .95;
 
 // Outline of an arched opening: middle u, foot y, width, height to the crown.
 function arch(u, y, w, h) { const p = new THREE.Path(), r = w / 2; p.moveTo(u - r, y); p.lineTo(u - r, y + h - r); p.absarc(u, y + h - r, r, Math.PI, 0, true); p.lineTo(u + r, y); p.closePath(); return p; }
@@ -25,7 +26,7 @@ function door(u, w, h, crown) {
 }
 function building({w, d}) {
   const H = 4.45, m = w / 2, out = [['lime', box(w, H + 1.5, d, m, H / 2 - .75, -d / 2), WHITE], ['lime', box(w + .3, .2, d + .3, m, H - .02, -d / 2), 0xeceae6]];
-  out.push(['lime', vault(m, H + .08, -2, w - .5, 1.8, 1.15), WHITE], ['lime', box(w - 1, .85, d - 4.2, m, H + .45, -d / 2 - 1.9), WHITE]);
+  out.push(['lime', vault(m, H + .08, -2, w - .5, 1.8, WALL), WHITE], ['lime', box(w - 1, .85, d - 4.2, m, H + .45, -d / 2 - 1.9), WHITE]);
   // Arms of the cross under the central dome.
   out.push(['lime', box(4.4, 1.7, d - 4, m, H + .8, -d / 2 - 1.2), WHITE], ['lime', vault(m, H + 1.6, -d / 2 - 1.2, d - 4, 2.2, 1.3, true), WHITE], ['lime', box(w - 1.6, 1.6, 4.4, m, H + .8, -9.4), WHITE], ['lime', vault(m, H + 1.55, -9.4, w - 1.6, 2.2, 1.1), WHITE]);
   out.push(['glass', slab(m, H + 1.85, .62, .36, -3.21, .03)]);
@@ -49,37 +50,53 @@ function courtWall(u0, u1, h, seed) {
     if (hash(k, r, seed + 2) > .12) for (const f of [-1, 1]) out.push(['rock', chip.clone().rotateZ(.5 * hash(k, r, seed + 3)).scale(1.35, .8, 1).rotateY(f > 0 ? 0 : Math.PI).translate(u, y + .07 * (hash(k, r, seed + 5) - .5), f * .214), new THREE.Color(.34, .42, .78).multiplyScalar(.75 + .7 * hash(k, r, seed + 6))]); u += 2.1 * s + .06 + .13 * hash(k, r, seed + 1); }
   return out;
 }
-// Belfry along x: three arches side by side, and a lower one next to the church.
+// Belfry along x, its blind arch at the back towards the court: a thick base of pink dressed stone with a ledge; on it three open arches of unequal height in weathered stone, and a pale block with one wide arch over the passage next to the church.
 function belfry() {
-  const T = .85, tall = [[0, 0], [4.5, 0], [4.5, 6.55], [0, 6.25]], low = [[4.5, 0], [6.1, 0], [6.1, 5.45], [4.5, 5.45]], bells = [.95, 2.25, 3.55];
-  const out = [['buff', wall(tall, bells.map(u => arch(u, 3.6, .78, 1.9)), T), BUFF], ['buff', wall(low, [arch(5.3, 3.35, .82, 1.5), arch(5.3, 0, .95, 2.3)], T), BUFF], ['lime', box(4.42, 3.05, T + .07, 2.25, 1.5, -T / 2), PINK], ['buff', box(4.75, .16, T + .24, 2.25, 3.12, -T / 2), BUFF], ['buff', box(1.8, .14, T + .24, 5.35, 3.12, -T / 2), BUFF], ['buff', box(4.72, .17, T + .26, 2.25, 6.42, -T / 2, 0, 0, .0666), BUFF], ['buff', box(1.85, .16, T + .26, 5.38, 5.48, -T / 2), BUFF]];
-  for (const f of [0, 1]) out.push(['paint', f ? slab(2.9, .35, .85, 2, 0, .02).rotateY(Math.PI).translate(5.8, 0, -T - .05) : slab(2.9, .35, .85, 2, .036, .02), 0xb58c70]);
-  const bell = [[0, 0], [.09, 0], [.14, -.1], [.17, -.28], [.27, -.44], [.25, -.46]].map(p => new THREE.Vector2(...p)).reverse();
-  for (const [u, y] of [...bells.map(u => [u, 5.05]), [5.3, 4.5]]) out.push(['metal', new THREE.LatheGeometry(bell, 14).translate(u, y, -T / 2), 0x4c4a38], ['metal', box(.84, .07, .07, u, y + .03, -T / 2), 0x3a342c]);
-  return [...out, ...cross(2.25, 6.5, -T / 2, .6, 'buff', BUFF), ...cross(5.35, 5.56, -T / 2, .55, 'buff', BUFF)];
+  const T = .8, B = 1.1, L = 3.15, ROSE = new THREE.Color(1, .84, .93), CREAM = 0xe8c9a6, OLD = new THREE.Color(.78, .72, .74), bays = [[.95, .82, 2.1], [2.35, 1.02, 2.5], [3.62, .62, 2.05]], back = -(B - T) / 2;
+  const out = [['buff', wall([[-.1, 0], [4.55, 0], [4.55, L], [-.1, L]], [arch(2.3, .35, .95, 2.15)], .16).translate(0, 0, .16 - B), ROSE], ['buff', box(4.65, L, B - .16, 2.225, L / 2, (.16 - B) / 2), ROSE], ['buff', wall([[4.55, 0], [6.25, 0], [6.25, L - .25], [4.55, L - .25]], [arch(5.4, 0, 1, 2.2)], B - .1).translate(0, 0, -.05), ROSE]];
+  out.push(['buff', box(4.9, .14, B + .2, 2.2, L + .05, -B / 2), OLD], ['buff', box(1.85, .13, B + .1, 5.42, L - .2, -B / 2), CREAM]);
+  // The arched wall rises in steps towards the square.
+  out.push(['buff', wall([[.05, L], [4.5, L], [4.5, 6.3], [3, 6.3], [3, 6.42], [1.5, 6.42], [1.5, 6.55], [.05, 6.55]], bays.map(([u, w, h]) => arch(u, L + .1, w, h)), T).translate(0, 0, back), OLD]);
+  for (const [u0, u1, y] of [[0, 1.5, 6.6], [1.5, 3, 6.47], [3, 4.56, 6.35]]) out.push(['buff', box(u1 - u0, .11, T + .2, (u0 + u1) / 2, y, back - T / 2), OLD]);
+  // A course at the springing of the arches, between the openings.
+  const solid = [[.05, .54], [1.36, 1.84], [2.86, 3.31], [3.93, 4.5]]; for (const [u0, u1] of solid) out.push(['buff', box(u1 - u0 + .05, .09, T + .13, (u0 + u1) / 2, L + 1.72, back - T / 2), OLD]);
+  out.push(['lime', wall([[4.62, L - .15], [6.12, L - .15], [6.12, 5.75], [4.62, 5.75]], [arch(5.37, L - .1, 1.02, 2.25)], T).translate(0, 0, back), CREAM], ['lime', box(1.66, .1, T + .18, 5.37, 5.8, back - T / 2), CREAM], ['lime', box(.3, .08, T + .1, 4.74, L + 1.3, back - T / 2), CREAM], ['lime', box(.3, .08, T + .1, 6, L + 1.3, back - T / 2), CREAM]);
+  const bell = [[0, 0], [.1, 0], [.16, -.12], [.2, -.36], [.33, -.58], [.31, -.6]].map(p => new THREE.Vector2(...p)).reverse(), z = back - T / 2;
+  for (const [u, y, k, w] of [[.95, 4.75, .8, .82], [2.35, 5.05, 1, 1.02], [3.62, 4.7, .62, .62], [5.37, 4.85, 1.05, 1.02]]) out.push(['metal', new THREE.LatheGeometry(bell, 14).scale(k, k, k).translate(u, y, z), 0x4f5646], ['wood', box(w + .1, .1, .12, u, y + .05, z), 0x4a3626], ['wood', box(.3 * k, .3 * k, .16, u, y + .2, z), 0x4a3626]);
+  return [...out, ...cross(2.25, 6.5, z, .72), ...cross(5.37, 5.84, z, .62, 'lime', CREAM)];
 }
 // Cobbles of the square between the court and the carriageway, laid on the ground.
 function square(at, z, v0, v1, u0, u1) {
-  const p = [], S = .5; for (let u = u0; u < u1; u += S) for (let v = v0; v < v1; v += S) { if (onRoad(...at(u + S / 2, v + S / 2), 0)) continue; const c = [[u, v], [u, v + S], [u + S, v + S], [u + S, v]].map(([a, b]) => [a, ground(...at(a, b)) - z + .05, b]); for (const k of [0, 1, 2, 0, 2, 3]) p.push(...c[k]); }
+  const p = [], S = .5; for (let u = u0; u < u1; u += S) for (let v = v0; v < v1; v += S) { if (onRoad(...at(u + S / 2, v + S / 2), -.35)) continue; const c = [[u, v], [u, v + S], [u + S, v + S], [u + S, v]].map(([a, b]) => [a, ground(...at(a, b)) - z + .08, b]); for (const k of [0, 1, 2, 0, 2, 3]) p.push(...c[k]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
 }
 // Black street lamp with its lantern.
 const lamp = () => [['metal', rod(.05, 3.1, 0, 1.55, 0, 0, 0, 8), DARK], ['metal', rod(.13, .7, 0, .35, 0, 0, 0, 8, .07), DARK], ['metal', rod(.2, .06, 0, 3.6, 0, 0, 0, 4, .04), DARK], ['lime', rod(.09, .42, 0, 3.35, 0, 0, 0, 4, .16), 0x55524a], ['metal', rod(.1, .05, 0, 3.12, 0, 0, 0, 6), DARK]];
 
+// Flag hanging from the head of a white pole of height h: nine stripes and the cross, or plain yellow.
+function flag(h, greek) {
+  const out = [['paint', rod(.035, h, 0, h / 2, 0, 0, 0, 8, .025), 0xf2f2ee]], sheet = (x, y, w, t, c, off = 0) => { const g = new THREE.PlaneGeometry(w, t, 10, 2).translate(x + w / 2, y, 0), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const u = P.getX(i); P.setXYZ(i, .06 + u * .72, h - .1 + P.getY(i) - .55 * u, .13 * u * Math.sin(5 * u + 2 * P.getY(i)) + off); } g.computeVertexNormals(); out.push(['cloth', g, c]); }, B = 0x1f4f9c, W = 0xf0efea, T = .11;
+  if (!greek) { sheet(0, -.5, 1.4, 1, 0xe0b013); return out; }
+  for (let k = 0; k < 9; k++) sheet(0, -T * (k + .5), 1.4, T, k % 2 ? W : B);
+  for (const o of [-.012, .012]) { sheet(0, -T * 2.5, T * 5, T * 5, B, o); sheet(0, -T * 2.5, T * 5, T, W, 1.8 * o); sheet(T * 2, -T * 2.5, T, T * 5, W, 1.8 * o); }
+  return out;
+}
 // Ground kept free of plants: the church with its court.
-export const plot = rect(CHURCH.x, CHURCH.y, CHURCH.a, -3.4, CHURCH.w + .5, -CHURCH.d - 2.5, CHURCH.deep + 8);
+export const plot = rect(CHURCH.x, CHURCH.y, CHURCH.a, -3.4, CHURCH.w + .5, -CHURCH.d - 2.5, CHURCH.deep + 14);
 export function annunciation(kit, floors, lights) {
   const {x, y, a, w, d, deep} = CHURCH, at = (u, v) => rect(x, y, a, u, u, v, v)[0], court = rect(x, y, a, -3, w, 0, deep), z = Math.max(...court.map(p => ground(...p)), ground(...at(GATE, 0))) + .05, solid = (u0, u1, v0, v1, top, base) => addSolid(rect(x, y, a, u0, u1, v0, v1), z + top, base === undefined ? undefined : z + base);
   kit.put(building(CHURCH), x, y, z, a); solid(0, w, -d, 0, 9); solid(w / 2 - 2, w / 2 + 2, -d - 2, -d, 5);
   kit.put([['concrete', box(w + 3, 1.2, deep, (w - 3) / 2, -.6, deep / 2), 0xe6dfd2]], x, y, z, a); floors.push({pts: court, z});
-  kit.put([['cobble', square(at, z, deep, deep + 8, -3.5, w + .5), new THREE.Color(.36, .36, .38)]], x, y, z, a);
+  kit.put([['cobble', square(at, z, deep, deep + 14, -4, w + .5), new THREE.Color(.8, .8, .82)]], x, y, z, a);
   // Court walls on both sides of the gate, and the return beside the pine.
-  const G = .74; kit.put([...courtWall(-3, GATE - G, 1.15, 3), ...courtWall(GATE + G, w - .9, 1.15, 5)], ...at(0, deep), z, a); solid(-3, GATE - G, deep - .21, deep + .21, 1.15); solid(GATE + G, w - .9, deep - .21, deep + .21, 1.15);
-  kit.put(courtWall(0, deep, 1.15, 7), ...at(-3, 0), z, a - Math.PI / 2); solid(-3.21, -2.79, 0, deep, 1.15); kit.put(courtWall(0, 3, 1.15, 9), ...at(-3, 0), z, a); solid(-3, 0, -.21, .21, 1.15);
+  const G = .74; kit.put([...courtWall(-3, GATE - G, WALL, 3), ...courtWall(GATE + G, w - .9, WALL, 5)], ...at(0, deep), z, a); solid(-3, GATE - G, deep - .21, deep + .21, WALL); solid(GATE + G, w - .9, deep - .21, deep + .21, WALL);
+  kit.put(courtWall(0, deep, WALL, 7), ...at(-3, 0), z, a - Math.PI / 2); solid(-3.21, -2.79, 0, deep, WALL); kit.put(courtWall(0, 3, WALL, 9), ...at(-3, 0), z, a); solid(-3, 0, -.21, .21, WALL);
   // The brown gate stands open under its iron hoop.
   for (const s of [-1, 1]) { const leaf = [['paint', wall([[0, .05], [.7, .05], [.7, 1.98], [.45, 1.9], [.2, 1.68], [0, 1.6]], [], .06), DOOR], ...[[.35, .5], [.35, 1.2]].map(([u, v]) => ['paint', box(.44, .52, .09, u, v, -.03), 0xa1562f])]; kit.put(leaf, ...at(GATE + s * G, deep - .2), z, a + Math.PI / 2 + s * .12); }
   const hoop = new THREE.TorusGeometry(1.25, .025, 6, 28, Math.PI).translate(GATE, 2.35, 0); kit.put([['paint', hoop, 0xdfe6ea], ...[-1, 1].map(s => ['paint', rod(.025, 1.3, GATE + s * 1.25, 1.7, 0), 0xdfe6ea]), ...cross(GATE, 3.6, 0, .45, 'paint', 0x3f6fa8, .03)], ...at(0, deep), z, a);
   // Belfry on the lane, its lower arch by the church, its front to the court.
-  kit.put(belfry(), ...at(w - .75, 6.9), z - .1, a + Math.PI / 2); solid(w - .75, w + .1, 2.4, 6.9, 6.5); solid(w - .75, w + .1, .8, 1.12, 5.4); solid(w - .75, w + .1, 2.08, 2.4, 5.4);
+  kit.put(belfry(), ...at(w - 1, 6.9), z - .1, a + Math.PI / 2); solid(w - 1, w + .1, 2.35, 7, 6.5); for (const v of [.65, 2]) solid(w - 1, w + .1, v, v + .35, 5.7);
+  for (const [u, greek] of [[4.7, true], [9.1, false]]) { kit.put(flag(6.2, greek), ...at(u, deep - .5), z, a + .3); solid(u - .06, u + .06, deep - .56, deep - .44, 6); }
+  { const p = at(10.6, deep + 2.1); park('saloon', ...p, ground(...p) + .08, a + .06, 0x7f858a); }
   for (const u of [-1.6, 12.4]) { const p = at(u, deep + .75); kit.put(lamp(), ...p, ground(...p), a); addSolid(rect(...p, a, -.08, .08, -.08, .08), ground(...p) + 3.5); lights.push([...p, ground(...p) + 3.35]); }
 }

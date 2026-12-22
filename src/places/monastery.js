@@ -32,8 +32,8 @@ const mason = (base, ochre = 0) => p => {
   return base.map((c, k) => c * v * (1 - k0 * brown * [.2, .29, .36][k]) * (1 + k0 * grey * [-.05, .02, .14][k]) * (1 + m * [.26, .02, -.4][k]));
 };
 const sunny = n => ramp(.1, .8, -n[1]);
-// Grey-brown weathering, deepest on the faces in full sun.
-const weathered = (base, n) => base.map((v, k) => v * (1 - sunny(n) * [.4, .31, .1][k]));
+// Grey weathering, deepest on the faces in full sun.
+const weathered = (base, n) => base.map((v, k) => v * (1 - sunny(n) * [.45, .31, .02][k]));
 function slope(kit, A, B, C, D, n, base) {
   const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / .9)), H = Math.max(2, Math.round(Math.hypot(...D.map((v, k) => v - A[k])) / .8)), tint = mason(weathered(base, n), .55 * sunny(n));
   const at = (i, j) => mix(mix(A, B, i / W), mix(D, C, i / W), j / H);

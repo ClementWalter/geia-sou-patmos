@@ -1,6 +1,7 @@
 // Plants as models: scanned or grown wood, clumps of photographed foliage, their physical material in the wind, and flat views of them for the distance.
 import * as THREE from 'three';
 import {hash, ramp, clock, eye} from './world.js';
+import {get} from './get.js';
 
 const BASE = new URL('../assets/models/plants/', import.meta.url).href, SMALL = matchMedia('(pointer: coarse)').matches;
 // Tiles of the foliage sheet, four in a row, five rows.
@@ -18,11 +19,11 @@ export function sheaf() {
   const vert = (v, m, U, W, bark, sway, lit) => { p.push(v.x, v.y, v.z); N.push(m.x, m.y, m.z); uv.push(U, W); look.push(bark, sway, lit); return p.length / 3 - 1; };
   const s = {
     get triangles() { return idx.length / 3; },
-    /* One clump: a tile standing on its stem at `from`, growing along `dir` (unit), `size` long; `normal` lights it as part of its crown. */
-    card(from, dir, side, size, tile, normal, sway, lit, bow = .12, wide = 1) {
+    /* One clump: a tile standing on its stem at `from`, bent over `steps` pieces, growing along `dir` (unit), `size` long; `normal` lights it as part of its crown. */
+    card(from, dir, side, size, tile, normal, sway, lit, bow = .12, wide = 1, steps = 2) {
       const x0 = tile % COLS / COLS, y0 = Math.floor(tile / COLS) / ROWS, e = .003, rows = []; w.copy(side).cross(dir).normalize();
-      for (let k = 0; k < 3; k++) { const f = k / 2, bend = bow * size * f * f; rows.push([-1, 1].map(q => { a.copy(from).addScaledVector(dir, f * size).addScaledVector(side, q * size * .5 * wide).addScaledVector(w, bend); a.y -= bend * .8; return vert(a, normal, x0 + (e + (1 - 2 * e) * (q + 1) / 2) / COLS, y0 + (e + (1 - 2 * e) * (1 - f)) / ROWS, 0, sway * (.35 + .65 * f), lit * (.62 + .38 * f)); })); }
-      for (let k = 0; k < 2; k++) idx.push(rows[k][0], rows[k][1], rows[k + 1][0], rows[k][1], rows[k + 1][1], rows[k + 1][0]);
+      for (let k = 0; k <= steps; k++) { const f = k / steps, bend = bow * size * f * f; rows.push([-1, 1].map(q => { a.copy(from).addScaledVector(dir, f * size).addScaledVector(side, q * size * .5 * wide).addScaledVector(w, bend); a.y -= bend * .8; return vert(a, normal, x0 + (e + (1 - 2 * e) * (q + 1) / 2) / COLS, y0 + (e + (1 - 2 * e) * (1 - f)) / ROWS, 0, sway * (.35 + .65 * f), lit * (.62 + .38 * f)); })); }
+      for (let k = 0; k < steps; k++) idx.push(rows[k][0], rows[k][1], rows[k + 1][0], rows[k][1], rows[k + 1][1], rows[k + 1][0]);
     },
     /* A limb through points [Vector3, radius]; its bark runs up and down the tile. */
     limb(pts, sides, tile = PINE_BARK) {
@@ -68,24 +69,26 @@ function grow(o, seed) {
     }
   };
   for (let q = 0; q < (o.trunks || 1); q++) { const t = q * 2.4 + seed, l = o.lean || .06; limb(new THREE.Vector3(.12 * Math.cos(t) * (o.trunks > 1), -.15, .12 * Math.sin(t) * (o.trunks > 1)), new THREE.Vector3(l * Math.cos(t), 1, l * Math.sin(t)).normalize(), o.height * r(.85, 1.1), o.radius * r(.8, 1.1), 0); }
-  // A dome: tufts all over a rounded crown, those outside it left out.
+  // A dome: tufts all over a rounded crown, those outside it left out; `lobes` swell and dent its outline.
   if (o.dome) {
-    const {n, y, wide, tall, clump} = o.dome, inside = clumps.filter(([p]) => Math.hypot(p.x / wide, (p.y - y) / tall, p.z / wide) < .9); clumps.length = 0; clumps.push(...inside);
-    for (let q = 0; q < n; q++) { const v = 1 - 1.72 * (q + .5) / n, w = Math.sqrt(1 - v * v), t = q * 2.39996, f = .8 + .14 * hash(q, seed, 89), d = new THREE.Vector3(w * Math.cos(t), v, w * Math.sin(t)); clumps.push([new THREE.Vector3(d.x * wide * f, y + d.y * tall * f, d.z * wide * f), d.clone().add(new THREE.Vector3(0, .55, 0)).normalize(), clump * r(.8, 1.2)]); }
+    const {n, y, wide, tall, clump, lobes = .16} = o.dome, inside = clumps.filter(([p]) => Math.hypot(p.x / wide, (p.y - y) / tall, p.z / wide) < .9); clumps.length = 0; clumps.push(...inside);
+    for (let q = 0; q < n; q++) { const v = 1 - 1.72 * (q + .5) / n, w = Math.sqrt(1 - v * v), t = q * 2.39996, d = new THREE.Vector3(w * Math.cos(t), v, w * Math.sin(t)), f = (.8 + .14 * hash(q, seed, 89)) * (1 + lobes * (Math.sin(3.1 * d.x + seed) + Math.sin(4.3 * d.z + 2 * seed + 2 * d.y) + Math.sin(5.2 * d.y + 3 * d.x + seed)) / 1.6); clumps.push([new THREE.Vector3(d.x * wide * f, y + d.y * tall * f, d.z * wide * f), d.clone().add(new THREE.Vector3(0, .55, 0)).normalize(), clump * r(.8, 1.2)]); }
   }
   return {limbs, clumps};
 }
 const GROWN = {
-  // Aleppo pine: bare leaning trunk, crooked limbs, light rounded plates of needles.
-  pine: {o: {height: 6.2, radius: .19, lean: .16, levels: [{wander: .1, steps: 7, taper: .3}, {n: 11, from: .34, open: 1.15, len: .46, lift: .75, wander: .16, thick: .5, shape: f => 1.25 - .75 * f}, {n: 5, from: .3, open: .8, len: .42, lift: .5, clump: .24, clumps: 5}]}, tiles: ['pine', 'pine2'], bark: 3, more: {far: {every: 6, grow: 2.15}, reach: 2.3, rough: .1, wide: 1.15, bow: .3}, seeds: [1, 2]},
-  pineYoung: {o: {height: 4.4, radius: .11, lean: .1, levels: [{wander: .06, steps: 6, taper: .25}, {n: 15, from: .12, open: 1.1, len: .42, lift: .6, wander: .12, thick: .45, shape: f => 1.3 - f}, {n: 4, from: .3, open: .75, len: .45, lift: .4, clump: .2, clumps: 5}]}, tiles: ['pine', 'pine2'], bark: 3, more: {far: {every: 6, grow: 2.15}, reach: 2.3, rough: .1, wide: 1.15, bow: .3}, seeds: [3]},
+  // Aleppo pine: bare leaning trunk, crooked limbs, dense dark tufts of upright needles.
+  pine: {o: {height: 6.2, radius: .19, lean: .16, levels: [{wander: .1, steps: 7, taper: .3}, {n: 11, from: .34, open: 1.15, len: .46, lift: .75, wander: .16, thick: .5, shape: f => 1.25 - .75 * f}, {n: 5, from: .3, open: .8, len: .42, lift: .5, clump: .16, clumps: 16}]}, tiles: ['pine', 'pine2'], bark: 3, more: {far: {every: 11, grow: 2.9}, faces: 1, reach: 2.1, droop: -.5, rough: .3, wide: 1.1, bow: .2}, seeds: [1, 2]},
+  pineYoung: {o: {height: 4.4, radius: .11, lean: .1, levels: [{wander: .06, steps: 6, taper: .25}, {n: 15, from: .12, open: 1.1, len: .42, lift: .6, wander: .12, thick: .45, shape: f => 1.3 - f}, {n: 4, from: .3, open: .75, len: .45, lift: .4, clump: .14, clumps: 14}]}, tiles: ['pine', 'pine2'], bark: 3, more: {far: {every: 11, grow: 2.9}, faces: 1, reach: 2.1, droop: -.5, rough: .3, wide: 1.1, bow: .2}, seeds: [3]},
   // Tamarisk: a fan of bare trunks under a round crown of fine upright shoots.
-  tamarisk: {o: {height: 2.3, radius: .1, lean: .8, trunks: 5, levels: [{wander: .14, steps: 6, lift: .5, taper: .45}, {n: 5, from: .5, open: .8, len: .6, lift: .3, wander: .2, thick: .6}, {n: 5, from: .2, open: .8, len: .6, lift: .35, clump: .22, clumps: 6}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 1.9, droop: -.35, bow: .12, sway: 1.5}, seeds: [4, 5]},
+  tamarisk: {o: {height: 2.3, radius: .1, lean: .8, trunks: 5, levels: [{wander: .14, steps: 6, lift: .5, taper: .45}, {n: 5, from: .5, open: .8, len: .6, lift: .3, wander: .2, thick: .6}, {n: 5, from: .2, open: .8, len: .6, lift: .35, clump: .15, clumps: 11}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {far: {every: 8, grow: 2.6}, faces: 1, reach: 2.1, droop: .1, bow: .35, sway: 1.5, wide: .8}, seeds: [4, 5]},
   // An old tamarisk of the beaches: branches above the head of a walker, a broad crown over the sand.
-  tamariskTall: {o: {height: 3.4, radius: .17, lean: .4, trunks: 2, levels: [{wander: .12, steps: 6, lift: .3, taper: .5}, {n: 8, from: .62, open: 1.05, len: .75, lift: .35, wander: .2, thick: .6}, {n: 6, from: .25, open: .85, len: .5, lift: .1, clump: .3, clumps: 11}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 1.7, droop: .15, bow: .2, sway: 1.5}, seeds: [10]},
+  tamariskTall: {o: {height: 3.4, radius: .17, lean: .4, trunks: 2, levels: [{wander: .12, steps: 6, lift: .3, taper: .5}, {n: 8, from: .62, open: 1.05, len: .75, lift: .35, wander: .2, thick: .6}, {n: 6, from: .25, open: .85, len: .5, lift: .1, clump: .19, clumps: 20}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {far: {every: 8, grow: 2.7}, faces: 1, reach: 2.1, droop: .4, bow: .35, sway: 1.5, wide: .75}, seeds: [10]},
   // A sheltered tamarisk: a dense round crown that hides most of its trunks.
-  tamariskRound: {o: {height: 2, radius: .16, lean: .5, trunks: 4, dome: {n: 330, y: 2.55, wide: 2.25, tall: 2.1, clump: .27}, levels: [{wander: .14, steps: 6, lift: .4, taper: .45}, {n: 6, from: .35, open: .95, len: .7, lift: .3, wander: .2, thick: .6}, {n: 3, from: .3, open: .8, len: .4, lift: .2, clump: .3, clumps: 1}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {reach: 2.3, droop: .05, bow: .35, sway: 1.3, rough: .12, wide: 1.15}, seeds: [11]},
+  tamariskRound: {o: {height: 2, radius: .16, lean: .5, trunks: 4, dome: {n: 1000, y: 2.75, wide: 2.1, tall: 2.45, clump: .17, lobes: .28}, levels: [{wander: .14, steps: 6, lift: .4, taper: .45}, {n: 6, from: .35, open: .95, len: .7, lift: .3, wander: .2, thick: .6}, {n: 3, from: .3, open: .8, len: .4, lift: .2, clump: .3, clumps: 1}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {far: {every: 10, grow: 2.8}, faces: 1, reach: 2.2, droop: .35, bow: .35, sway: 1.3, rough: .22, wide: .85}, seeds: [11]},
   cypress: {o: {height: 7.6, radius: .13, lean: .01, levels: [{wander: .015, steps: 8, taper: .12}, {n: 64, from: .05, open: .5, len: .15, lift: 1.2, wander: .1, thick: .3, steps: 3, shape: f => 1.15 * Math.min(1, 6 * f) * (1.08 - f * .85), clump: .3, clumps: 2}]}, tiles: ['cypress'], bark: 3, more: {reach: 3.2, bow: 0, sway: .6}, seeds: [6]},
+  // A carob: short stout trunk, a broad dense dark crown of small leaves.
+  carob: {o: {height: 1.7, radius: .2, lean: .2, trunks: 2, dome: {n: 820, y: 2.7, wide: 2.3, tall: 1.75, clump: .15, lobes: .24}, levels: [{wander: .16, steps: 6, taper: .6}, {n: 7, from: .5, open: .9, len: 1, lift: .4, wander: .2, thick: .6}, {n: 4, from: .3, open: .8, len: .5, lift: .3, clump: .2, clumps: 2}]}, tiles: ['carob'], bark: 2, more: {far: {every: 10, grow: 2.8}, faces: 1, reach: 2.3, bow: .3, rough: .28, wide: 1.1}, seeds: [15, 16]},
   fig: {o: {height: 1.7, radius: .12, lean: .45, trunks: 3, levels: [{wander: .2, steps: 5, lift: .2}, {n: 5, from: .35, open: .9, len: .7, lift: .4, thick: .6}, {n: 4, from: .3, open: .8, len: .5, lift: .3, clump: .3, clumps: 2}]}, tiles: ['fig'], bark: 2, more: {reach: 2.6}, seeds: [7]},
   eucalyptus: {o: {height: 9, radius: .25, lean: .07, levels: [{wander: .07, steps: 8, taper: .3}, {n: 10, from: .3, open: .65, len: .42, lift: .5, thick: .5, shape: f => 1.2 - .5 * f}, {n: 6, from: .3, open: .7, len: .42, lift: -.1, clump: .5, clumps: 3}]}, tiles: ['eucalyptus'], bark: 2, more: {reach: 2.8, droop: .8, bow: .3, sway: 1.6}, seeds: [8]},
   // A lentisk: a dense dark cushion of small leaves down to the ground.
@@ -94,29 +97,29 @@ const GROWN = {
   ficus: {o: {height: 2.6, radius: .24, lean: .05, dome: {n: 260, y: 4.1, wide: 2.55, tall: 2.1, clump: .36}, levels: [{wander: .06, steps: 6, taper: .7}, {n: 9, from: .7, open: .8, len: .75, lift: .5, wander: .2, thick: .55}, {n: 4, from: .3, open: .8, len: .5, lift: .3, clump: .3, clumps: 1}]}, tiles: ['carob'], bark: 2, more: {reach: 2.3, bow: .3, rough: .15, wide: 1.15}, seeds: [12]},
   oleander: {o: {height: .9, radius: .04, lean: .5, trunks: 6, levels: [{wander: .1, steps: 4, lift: .4}, {n: 4, from: .3, open: .5, len: .8, lift: .5, thick: .6, clump: .3, clumps: 3}]}, tiles: ['oleander'], bark: 2, more: {reach: 2.7}, seeds: [9]},
 };
-const SCANNED = {olive1: ['olive', 'olive2'], olive2: ['olive', 'olive2'], broad: ['carob']};
-const scanMore = {olive1: {reach: 3, sway: 1}, olive2: {reach: 3, sway: 1}, broad: {reach: 3.1}};
+const SCANNED = {olive1: ['olive', 'olive2'], olive2: ['olive', 'olive2']};
+const scanMore = {olive1: {reach: 3, sway: 1}, olive2: {reach: 3, sway: 1}};
 
 // Both levels of a model; `far` has fewer, larger clumps.
 function build(clumps, tiles, more, wood) { return [0, 1].map(far => { const s = sheaf(); wood(s, far); dress(s, clumps, tiles, {...more, ...(far ? {every: 4, grow: 1.8, faces: 1, ...more.far} : {})}); return s.done(); }); }
 function grown({o, tiles, bark, more, seeds}) {
   return seeds.map(q => { const {limbs, clumps} = grow(o, q); return build(clumps, tiles.map(k => TILE[k]), more, (s, far) => { for (const [level, pts] of limbs) if (level < (far ? o.levels.length - 1 : 3)) s.limb(far ? pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1) : level > 1 ? [pts[0], pts[2] || pts[1], pts[pts.length - 1]] : pts, far ? 4 : [8, 5, 3][level], bark); }); });
 }
-// Trunk of the light model of a scanned tree whose own is too thin to see: [x, height, z, radius].
-const TRUNK = {broad: [[0, -.15, 0, .1], [.03, .4, -.02, .085], [.09, .9, .04, .08], [.16, 1.45, .23, .08], [.15, 1.8, .35, .08], [.11, 2.1, .53, .08], [.02, 2.42, .7, .07]]};
 function scanned(name, doc, bin) {
   const e = doc[name], get = (T, [start, size]) => new T(bin, start, size), rows = get(Float32Array, e.cards), clumps = [];
   for (let k = 0; k < rows.length; k += 7) clumps.push([new THREE.Vector3().fromArray(rows, k), new THREE.Vector3().fromArray(rows, k + 3), rows[k + 6]]);
-  return build(clumps, SCANNED[name].map(k => TILE[k]), scanMore[name], (s, far) => { const l = e.wood[far]; s.wood({pos: Array.from(get(Int16Array, l.p), v => v / 32767 * e.size), nor: Array.from(get(Int8Array, l.n)), uvs: Array.from(get(Uint16Array, l.t), v => v / 65535), tri: get(Uint16Array, l.i)}, e.tile ?? 2, p => .55 + .4 * ramp(e.top * .75, e.top * .2, p.y)); if (far && TRUNK[name]) s.limb(TRUNK[name].map(([x, y, z, r]) => [new THREE.Vector3(x, y, z), r]), 5, e.tile ?? 2); });
+  return build(clumps, SCANNED[name].map(k => TILE[k]), scanMore[name], (s, far) => { const l = e.wood[far]; s.wood({pos: Array.from(get(Int16Array, l.p), v => v / 32767 * e.size), nor: Array.from(get(Int8Array, l.n)), uvs: Array.from(get(Uint16Array, l.t), v => v / 65535), tri: get(Uint16Array, l.i)}, e.tile ?? 2, p => .55 + .4 * ramp(e.top * .75, e.top * .2, p.y)); });
 }
-// A palm: ringed trunk and a head of arching fronds, the lowest dry and hanging.
+// A date palm: ringed trunk, an open head of arching fronds with sky between them, dry ones hanging along the trunk.
 const palm = () => [[0, 1].map(far => {
-  const s = sheaf(), H = 5.2, m = far ? 22 : 64; s.limb(Array.from({length: far ? 3 : 9}, (_, k, q = k / (far ? 2 : 8)) => [new THREE.Vector3(.25 * q * q, -.1 + H * q, 0), .23 - .05 * q + .025 * (k % 2)]), far ? 5 : 9, 0);
-  for (let k = 0; k < m; k++) {
-    const t = 1.4 - 2.2 * k / m, A = k * 2.4, d = new THREE.Vector3(Math.cos(A) * Math.cos(t), Math.sin(t), Math.sin(A) * Math.cos(t)), side = new THREE.Vector3(Math.sin(A), 0, -Math.cos(A)), at = new THREE.Vector3(.25, H, 0), norm = d.clone().multiplyScalar(.5).add(up).normalize(), long = 2.5 + .5 * hash(k, 97);
+  const s = sheaf(), H = 4.6, m = far ? 18 : 34, at = new THREE.Vector3(.25, H, 0); s.limb(Array.from({length: far ? 3 : 12}, (_, k, q = k / (far ? 2 : 11)) => [new THREE.Vector3(.25 * q * q, -.1 + H * q, 0), .2 - .04 * q + .03 * (k % 2) + (q > .9 ? .06 : 0)]), far ? 5 : 9, 0);
+  const frond = (t, A, long, tile, wide, bow, lit) => {
+    const d = new THREE.Vector3(Math.cos(A) * Math.cos(t), Math.sin(t), Math.sin(A) * Math.cos(t)), side = new THREE.Vector3(Math.sin(A), 0, -Math.cos(A)), norm = d.clone().multiplyScalar(.5).add(up).normalize();
     // The leaflets of a frond stand in a V along its rib.
-    for (const q of far ? [0] : [-.5, .5]) s.card(at, d, side.clone().applyAxisAngle(d, q), long, TILE.frond, norm, .8, .5 + .5 * ramp(-.8, .8, t), .2 + .5 * Math.max(0, Math.cos(t)), far ? .6 : .5);
-  }
+    for (const q of far ? [0] : [-.45, .45]) s.card(at, d, side.clone().applyAxisAngle(d, q), long, tile, norm, .8, lit, bow, wide, far ? 2 : 6);
+  };
+  for (let k = 0; k < m; k++) { const f = k / m, t = 1.35 - 1.05 * f; frond(t, k * 2.4, 2.5 + .5 * hash(k, 97), TILE.frond, far ? .4 : .3, .15 + .5 * Math.cos(t), .55 + .45 * ramp(-.4, .8, t)); }
+  for (let k = 0; k < (far ? 5 : 12); k++) frond(-.95 - .35 * hash(k, 98), k * 2.4 + 1, 1.3 + .5 * hash(k, 99), TILE.oats, .34, .05, .6);
   return s.done();
 })];
 // A bougainvillea on a wall, 2.6 m high: bare stems from the ground, a flat crown hanging from its top. The wall is behind, towards -z.
@@ -141,7 +144,7 @@ const spill = () => [[0, 1].map(far => {
 function pad({tiles, near, far, size, open = 1.2, foot = .3, flat = 1, bow = .1, wide = 1, sway = .5, dome = 0}) {
   return [[near, far].map((m, l) => {
     const s = sheaf(); for (let k = 0; k < m; k++) {
-      const f = (k + .5) / m, t = open * Math.sqrt(f) * (.85 + .3 * hash(k, 41)), A = k * 2.4 + hash(k, 42), d = new THREE.Vector3(Math.cos(A) * Math.sin(t), Math.cos(t) * flat, Math.sin(A) * Math.sin(t)), full = d.length() * size * (.85 + .25 * hash(k, 43)), len = full * (1 - dome) * (l ? 1.2 : 1); d.normalize();
+      const f = (k + .5) / m, t = open * Math.sqrt(f) * (.85 + .3 * hash(k, 41)), A = k * 2.4 + hash(k, 42), d = new THREE.Vector3(Math.cos(A) * Math.sin(t), Math.cos(t) * flat, Math.sin(A) * Math.sin(t)), full = d.length() * size * (.85 + .25 * hash(k, 43)) * (dome ? 1 + .13 * Math.sin(2 * A + 1) + .1 * Math.sin(3 * A + 5 * t) : 1), len = full * (1 - dome) * (l ? 1.2 : 1); d.normalize();
       const at = new THREE.Vector3(Math.cos(A), 0, Math.sin(A)).multiplyScalar(foot * Math.sqrt(f)); at.y = -.06; at.addScaledVector(d, full * dome); const side = l || k % 3 ? new THREE.Vector3(-Math.sin(A), 0, Math.cos(A)).applyAxisAngle(d, .9 * (hash(k, 44) - .5)) : unit(k, 9).cross(d).normalize(), norm = d.clone().multiplyScalar(.8).addScaledVector(up, .45).addScaledVector(unit(k, 8), .25).normalize();
       if (dome && k % 4) { const lay = l ? 1 : .74, rise = new THREE.Vector3(-Math.cos(A) * Math.cos(t), Math.sin(t), -Math.sin(A) * Math.cos(t)).multiplyScalar(.9).addScaledVector(d, .42).normalize(); at.copy(d).multiplyScalar(full * .8).addScaledVector(rise, -.5 * lay * size); at.y = Math.max(at.y, -.12 * size); s.card(at, rise, new THREE.Vector3(-Math.sin(A), 0, Math.cos(A)).applyAxisAngle(d, .5 * (hash(k, 44) - .5)), lay * size, tiles[k % tiles.length], norm, sway, .5 + .3 * ramp(1.5, .4, t) + .2 * hash(k, 45), .1, 1.15); continue; }
       s.card(at, d, side, len, tiles[k % tiles.length], norm, sway, .72 + .28 * hash(k, 45), bow, wide * (l ? 1.3 : 1));
@@ -160,12 +163,12 @@ const LOW = {
   ivy: () => pad({tiles: [TILE.fig, TILE.eucalyptus], near: 26, far: 9, size: .8, open: 1.4, foot: .4, bow: .35}),
 };
 // Species to models. Each model: {near, far, radius of the crown, height, row on the sheet of flat views}.
-export const models = {}; const SPECIES = {olive: ['olive1', 'olive2'], carob: ['broad']};
+export const models = {}; const SPECIES = {olive: ['olive1', 'olive2']};
 let started, ready = false; export const isReady = () => ready;
 /* Loads the scans and grows the rest, once. */
 export function loadModels() {
   return started ||= (async () => {
-    sheetsOf(); const [doc, bin] = await Promise.all([fetch(BASE + 'trees.json').then(r => r.json()), fetch(BASE + 'trees.bin').then(r => r.arrayBuffer())]); let row = 0;
+    sheetsOf(); const [doc, bin] = await Promise.all([get(BASE + 'trees.json').then(r => r.json()), get(BASE + 'trees.bin').then(r => r.arrayBuffer())]); let row = 0;
     const keep = (k, list) => { (models[k] ||= []).push(...list.map(([near, far]) => { const B = near.boundingBox, S = B.getSize(new THREE.Vector3()); return {near, far, radius: Math.max(.2, (S.x + S.z) / 4), height: B.max.y, row: row++}; })); }, rest = () => new Promise(r => setTimeout(r));
     for (const k in SPECIES) for (const q of SPECIES[k]) { keep(k, [scanned(q, doc, bin)]); await rest(); }
     for (const k in GROWN) { keep(k, grown(GROWN[k])); await rest(); } keep('palm', palm()); keep('climber', climber()); keep('spill', spill()); for (const k in LOW) keep(k, LOW[k]()); ready = true;

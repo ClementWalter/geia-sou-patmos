@@ -120,12 +120,23 @@ function corner(k, s) {
   stage(k, pergolaAt, z, 'paving', 0xf4e8d6);
   for (let i = 0; i < 4; i++) { const [[x, y]] = spread(...P[0], a, 1.3 + i * 2.5, 1.3 + i * 2.5, 1.9, 1.9); s.put(table(NAVY, NAVY, 0xf4f3ee, 60 + i), x, y, z, a); addSolid(spread(x, y, a, -.45, .45, -.45, .45), z + .75, z - .5); }
 }
-// The long hotel of the west: white, one storey, a veranda with tiles over its western end, tamarisks before its wall.
-function aktis(k) {
-  const P = PLANS.aktis, z = Math.max(1.5, ground(-120, -2184)) + .3, L = length(P[0], P[1]), a = heading(P[0], P[1]);
-  block(k, P, z, 5, [row(L, 12, .02, {w: 2.4, H: 2.4}), row(20, 4, .02, {w: 1.6, H: 2.3}), [], [], row(25, 4, 1, {french: false}), row(30, 5, 1, {french: false}), [], row(46, 9, 1, {french: false, H: 1.3})], {paint: 0x5b5148, seed: 11});
-  k.at(...P[0], z, a, () => { const l = Math.hypot(5.4, 1.1); k.add('roof_tile', box(13, .12, l), 0xb59a8c, 6.3, 3.15, 2.6, {rx: Math.atan2(1.1, 5.4)}); k.add('limewash', box(L - 12.6, .24, 5.4), LIME, 12.8 + (L - 12.6) / 2, 2.95, 2.6); for (let i = 0; i <= 14; i++) { const u = .3 + i * (L - .6) / 14; k.add('limewash', box(.36, 2.7, .36), LIME, u, 1.3, 4.9); k.solid(u - .2, u + .2, 4.7, 5.1, -1, 2.7); } k.add('wood', box(L + .2, .2, .16), WOOD, L / 2, 2.7, 4.9); });
-  for (let u = 1; u < L - 3; u += 4.2) { const [[x, y]] = spread(...P[0], a, u, u, 7.4, 7.4), t = hash(Math.round(u * 7), 12); world.planted.push([x, y, u > 25 && u < 29 ? 2.4 : 1.4 + .8 * t, 62, 80, 40, u > 25 && u < 29 ? 'palm' : t < .3 ? 'oleander' : 'tamarisk']); }
+// The long hotel of the west: white, one storey, tiles over the western end of its terrace, a timber pergola with tables over the rest.
+function aktis(k, s) {
+  const P = PLANS.aktis, z = Math.max(1.5, ground(-120, -2184)) + .3, L = length(P[0], P[1]), a = heading(P[0], P[1]), T = 12.8;
+  block(k, P, z, 4.2, [row(L, 12, .02, {w: 1.8, H: 2.3}), row(20, 4, .02, {w: 1.6, H: 2.3}), [], [], row(25, 4, 1, {french: false}), row(30, 5, 1, {french: false}), [], row(46, 9, 1, {french: false, H: 1.3})], {paint: BLUE, seed: 11});
+  k.at(...P[0], z, a, () => {
+    k.add('roof_tile', box(13, .12, Math.hypot(5.4, 1.1)), 0xb59a8c, 6.3, 3.15, 2.6, {rx: Math.atan2(1.1, 5.4)});
+    for (const u of [.3, 4.4, 8.5, T - .2]) { k.add('limewash', box(.36, 2.7, .36), LIME, u, 1.3, 4.9); k.solid(u - .2, u + .2, 4.7, 5.1, -1, 2.7); }
+    k.add('wood', box(T, .2, .16), WOOD, T / 2, 2.7, 4.9);
+    for (let u = T + 3.6; u < L; u += 4.1) { k.add('wood', box(.15, 2.6, .15), WOOD, u, 1.3, 4.9); k.solid(u - .1, u + .1, 4.8, 5, -1, 2.6); }
+    k.add('wood', box(L - T, .18, .12), WOOD, (L + T) / 2, 2.66, 4.9); for (let u = T + .3; u < L; u += .7) k.add('wood', box(.07, .13, 5.3), WOOD, u, 2.81, 2.6);
+    for (let u = T + 3; u < L - 4; u += 12) k.add('dry_grass', box(6.6, .05, 4.9), 0x9a7a55, u + 3, 2.91, 2.6);
+  });
+  for (let i = 0; i < 13; i++) { const [[x, y]] = spread(...P[0], a, T + 3 + 3.6 * i, T + 3 + 3.6 * i, 3.1, 3.1); if (T + 3 + 3.6 * i > L - 1) break; s.put(table(NAVY, i % 3 ? NAVY : 0xf4f3ee, 0xf4f3ee, 100 + i), x, y, z, a); addSolid(spread(x, y, a, -.45, .45, -.45, .45), z + .75, z - .5); }
+  // Trees at the two ends of the terrace only: the bay stays open between them.
+  for (const [u, r, kind] of [[2, 1.8, 'tamarisk'], [6, 1.5, 'oleander'], [44, 2.4, 'palm'], [48, 1.3, 'oleander'], [L - 6, 1.6, 'tamarisk']]) { const [[x, y]] = spread(...P[0], a, u, u, 7, 7); world.planted.push([x, y, r, 62, 80, 40, kind]); }
+  // Low shrubs at the foot of its wall.
+  for (let u = 10; u < 42; u += 2.6) { const [[x, y]] = spread(...P[0], a, u, u, 6.1, 6.1), t = hash(Math.round(u * 5), 14); if (t > .25) world.planted.push([x, y, .55 + .5 * t, 70, 84, 46, t > .7 ? 'oleander' : 'mastic']); }
   stage(k, spread(...P[0], a, -.2, L + .2, 0, 5.3), z, 'paving', 0xfff2e0);
 }
 // Houses east of the corner, each on its plan.
@@ -140,13 +151,13 @@ function quayside(k, s) {
 }
 // Green behind the front: [x, y, radius, kind].
 const BEHIND = [[-91, -2150, 3.4, 'eucalyptus'], [-66, -2151, 3.2, 'eucalyptus'], [-56, -2144, 3.6, 'eucalyptus'], [-43, -2141, 3.4, 'eucalyptus'], [-42, -2158, 2.6, 'tamarisk'], [-20, -2163, 3.2, 'tamarisk'], [-15, -2168, 3, 'carob'], [-12, -2158, 3.4, 'eucalyptus'], [2, -2176, 2.8, 'tamarisk'], [23, -2176, 2.8, 'tamarisk'], [38, -2150, 3.4, 'eucalyptus'], [-108, -2128, 3.6, 'eucalyptus'], [-128, -2132, 3.2, 'tamarisk']];
-/* Volumes of a house of the bay, some eight metres wide, in rows from the water up: [outline, row, column].
+/* Volumes of a house of the bay, some twelve metres wide, in rows from the water up: [outline, row, column].
    Rows run along the side that looks most towards the water. */
 export function volumes(P, front) {
   if (area(P) < 0) P = [...P].reverse(); let best = -9, a = 0;
   P.forEach((p, i) => { const q = P[(i + 1) % P.length], h = heading(p, q), s = length(p, q) * Math.max(0, Math.cos(h - Math.PI / 2 - front)); if (s > best) { best = s; a = h; } });
   const e = [Math.cos(a), Math.sin(a)], f = [-e[1], e[0]], span = d => { const v = P.map(p => p[0] * d[0] + p[1] * d[1]); return [Math.min(...v), Math.max(...v)]; };
-  const [u0, u1] = span(e), [v0, v1] = span(f), nu = Math.max(1, Math.round((u1 - u0) / 8.5)), nv = Math.max(1, Math.round((v1 - v0) / 7.5)), out = [], back = d => [-d[0], -d[1]];
+  const [u0, u1] = span(e), [v0, v1] = span(f), nu = Math.max(1, Math.round((u1 - u0) / 12)), nv = Math.max(1, Math.round((v1 - v0) / 9.5)), out = [], back = d => [-d[0], -d[1]];
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const du = (u1 - u0) / nu, dv = (v1 - v0) / nv, Q = cut(cut(cut(cut(P, back(e), -(u0 + du * i)), e, u0 + du * (i + 1)), back(f), -(v0 + dv * j)), f, v0 + dv * (j + 1)).filter((p, n, all) => length(p, all[(n + 1) % all.length]) > .05); if (Q.length > 2 && area(Q) > 9) out.push([Q, j, i]); }
   return out;
 }
@@ -167,7 +178,7 @@ function village(k) {
       // Low wall of the terrace is the parapet; a slatted shade stands on some.
       if (!tall && rows > 1 && t > .4) { const [p, q] = P, L = length(p, q); k.at(...p, z + H + .1, heading(p, q), () => { for (const u of [.4, L - .4]) for (const d of [-.4, -3]) k.add('wood', box(.12, 2.3, .12), 0x8a6a4a, u, 1.15, d); for (let u = .3; u < L; u += .5) k.add('wood', box(.07, .1, 3.2), 0x8a6a4a, u, 2.36, -1.7, near); for (const d of [-.4, -3]) k.add('wood', box(L, .14, .1), 0x8a6a4a, L / 2, 2.26, d); }); }
     }
-    const R = Math.sqrt(Math.abs(area(b.pts))) * .5 + 3; [-1.7, -1.15, -.6, -.15, .3, .75, 1.2, 1.7].forEach((d, i) => { const r = hash(i, Math.round(b.x), 5), x = b.x + R * 1.15 * Math.cos(front + d), y = b.y + R * 1.15 * Math.sin(front + d); if (r > .15 && ground(x, y) > .8) world.planted.push([x, y, 1.7 + 2.2 * r, 60, 80, 40, ['tamarisk', 'olive', 'carob', 'fig', 'oleander'][Math.floor(r * 50) % 5]]); });
+    const R = Math.sqrt(Math.abs(area(b.pts))) * .5 + 3; [-1.7, -1.15, -.6, -.15, .3, .75, 1.2, 1.7].forEach((d, i) => { const r = hash(i, Math.round(b.x), 5), x = b.x + R * 1.15 * Math.cos(front + d), y = b.y + R * 1.15 * Math.sin(front + d); if (r > .15 && ground(x, y) > .8) world.planted.push([x, y, 2.4 + 2 * r, 60, 80, 40, ['tamarisk', 'pine', 'carob', 'tamarisk', 'olive'][Math.floor(r * 50) % 5]]); });
   }
 }
 function quays(k) {
@@ -209,6 +220,6 @@ function fleet() {
 
 export function build(scene) {
   world.planted ||= []; const k = new Kit(), front = new Shore('grikos'), sand = new Shore('petra');
-  quays(k); quayside(k, front); for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind]); hotel(k); tavern(k, front); corner(k, front); aktis(k); neighbours(k); village(k); strand(front); lagoon(k); k.build(scene, 'grikos'); petra(sand); fleet();
+  quays(k); quayside(k, front); for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind]); hotel(k); tavern(k, front); corner(k, front); aktis(k, front); neighbours(k); village(k); strand(front); lagoon(k); k.build(scene, 'grikos'); petra(sand); fleet();
   scene.add(within(front.group(), -110, -2210, 420), within(sand.group(), -60, -2990, 380));
 }

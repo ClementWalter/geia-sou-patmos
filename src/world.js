@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {matter, layers, MATTER, LAYERS} from './materials.js';
 import {roadTexture} from './textures.js';
-import {get} from './get.js';
+import {get, texture} from './get.js';
 export {roadTexture};
 import {onRoad} from './roads.js';
 export {buildRoads, onRoad} from './roads.js';
@@ -339,7 +339,7 @@ ${world.rugged.filter(w => !w[3]).map(([x, y, r]) => `  untilled = max(untilled,
   return m;
 }
 
-export const chunks = new Map(); const loader = new THREE.TextureLoader();
+export const chunks = new Map();
 let overview, wholeBox;
 // Phones hold the photos at half size.
 const SMALL = matchMedia('(pointer: coarse)').matches;
@@ -395,7 +395,7 @@ function refineChunk(c, x, y) {
 // The tiles of the near chunks follow the walker: every node close by, fewer farther off.
 function refine(x, y) { seen[0] = x; seen[1] = y; for (const c of chunks.values()) if (c.near && !works.has(c)) refineChunk(c, x, y); }
 export function buildTerrain(scene) {
-  overview = loader.load('world/island.jpg'); overview.colorSpace = THREE.SRGBColorSpace; overview.anisotropy = 8;
+  overview = texture('world/island.jpg'); overview.colorSpace = THREE.SRGBColorSpace; overview.anisotropy = 8;
   const [x0, x1, y0, y1] = world.bounds; wholeBox = new THREE.Vector4(x0, y0, x1 - x0, y1 - y0);
   for (const [cx, cy] of world.chunks) {
     const m = new THREE.Mesh(new THREE.BufferGeometry(), groundMaterial(overview, wholeBox)); m.receiveShadow = true; m.name = 'ground'; /* Its matter is the dearest: drawn after all that hides it. */ m.renderOrder = 1; scene.add(m);
@@ -405,10 +405,19 @@ export function buildTerrain(scene) {
 // Distance from a point to the square of a chunk.
 const chunkDist = (c, x, y) => { const s = world.chunk / 2; return Math.hypot(Math.max(0, Math.abs(x - c.x) - s), Math.max(0, Math.abs(y - c.y) - s)); };
 // Photo of a chunk, decoded beside the main thread so that its upload is short.
+// Photos on their way to the card, a strip of rows per frame: one sent whole holds a frame for 40 ms.
+const pouring = [], ROWS = 128, strip = new THREE.Box2(), row = new THREE.Vector2();
+export function pour(renderer) {
+  const next = pouring[0]; if (!next) return; const {to, from, done} = next, {width: w, height: h} = from.image;
+  if (!next.y) { to.source.dataReady = false; to.needsUpdate = true; renderer.initTexture(to); }
+  // The smaller copies are made with the last strip.
+  const y = next.y, end = Math.min(h, y + ROWS); to.generateMipmaps = end === h; strip.min.set(0, y); strip.max.set(w, end); renderer.copyTextureToTexture(from, to, strip, row.set(0, y));
+  next.y = end; if (end === h) { pouring.shift(); done(to); }
+}
 async function photo(url) {
   const r = await get(url);
   const t = new THREE.Texture(await createImageBitmap(await r.blob(), {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...SMALL && {resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high'}}));
-  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t;
+  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const from = new THREE.Texture(t.image); return new Promise(done => pouring.push({to: t, from, y: 0, done}));
 }
 const drain = t => { t.dispose(); t.image.close(); };
 // Chunks coming near get their photo and `fill` adds their trees and roads; those left behind give them back.

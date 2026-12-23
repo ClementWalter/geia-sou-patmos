@@ -1,14 +1,13 @@
 // Plants as models: scanned or grown wood, clumps of photographed foliage, their physical material in the wind, and flat views of them for the distance.
 import * as THREE from 'three';
 import {hash, ramp, clock, eye} from './world.js';
-import {get} from './get.js';
+import {get, texture} from './get.js';
 
 const BASE = new URL('../assets/models/plants/', import.meta.url).href, SMALL = matchMedia('(pointer: coarse)').matches;
 // Tiles of the foliage sheet, four in a row, five rows.
 export const TILE = Object.fromEntries(['olive', 'olive2', 'tamarisk', 'tamarisk2', 'pine', 'pine2', 'cypress', 'carob', 'spurge', 'twigs', 'thyme', 'grass', 'oats', 'fig', 'bougainvillea', 'eucalyptus', 'frond', 'agave', 'prickly', 'oleander'].map((k, i) => [k, i]));
 const COLS = 4, ROWS = 5, PINE_BARK = 3;
-const loader = new THREE.TextureLoader();
-const sheet = (file, colour) => { const t = loader.load(BASE + file); t.flipY = false; t.anisotropy = SMALL ? 2 : 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
+const sheet = (file, colour) => { const t = texture(BASE + file); t.flipY = false; t.anisotropy = SMALL ? 2 : 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
 let sheets; const sheetsOf = () => sheets ||= {leafC: sheet('foliage_c.webp', true), leafN: sheet('foliage_n.webp'), barkC: sheet('bark_c.webp', true), barkN: sheet('bark_n.webp')};
 
 // --- Geometry ----------------------------------------------------------------
@@ -69,15 +68,15 @@ function grow(o, seed) {
     }
   };
   for (let q = 0; q < (o.trunks || 1); q++) { const t = q * 2.4 + seed, l = o.lean || .06; limb(new THREE.Vector3(.12 * Math.cos(t) * (o.trunks > 1), -.15, .12 * Math.sin(t) * (o.trunks > 1)), new THREE.Vector3(l * Math.cos(t), 1, l * Math.sin(t)).normalize(), o.height * r(.85, 1.1), o.radius * r(.8, 1.1), 0); }
-  // A dome: tufts all over a rounded crown, those outside it left out; `lobes` swell and dent its outline.
+  // A dome: tufts all over a rounded crown, those outside it left out; `lobes` swell and dent its outline, `hang` lets the tufts of its rim and underside droop; none points straight out, where its cards would be seen by their edge, and one in four lies deeper, a dark layer that stops the light.
   if (o.dome) {
-    const {n, y, wide, tall, clump, lobes = .16} = o.dome, inside = clumps.filter(([p]) => Math.hypot(p.x / wide, (p.y - y) / tall, p.z / wide) < .9); clumps.length = 0; clumps.push(...inside);
-    for (let q = 0; q < n; q++) { const v = 1 - 1.72 * (q + .5) / n, w = Math.sqrt(1 - v * v), t = q * 2.39996, d = new THREE.Vector3(w * Math.cos(t), v, w * Math.sin(t)), f = (.8 + .14 * hash(q, seed, 89)) * (1 + lobes * (Math.sin(3.1 * d.x + seed) + Math.sin(4.3 * d.z + 2 * seed + 2 * d.y) + Math.sin(5.2 * d.y + 3 * d.x + seed)) / 1.6); clumps.push([new THREE.Vector3(d.x * wide * f, y + d.y * tall * f, d.z * wide * f), d.clone().add(new THREE.Vector3(0, .55, 0)).normalize(), clump * r(.8, 1.2)]); }
+    const {n, y, wide, tall, clump, lobes = .16, hang = 0} = o.dome, inside = clumps.filter(([p]) => Math.hypot(p.x / wide, (p.y - y) / tall, p.z / wide) < .9); clumps.length = 0; clumps.push(...inside);
+    for (let q = 0; q < n; q++) { const v = 1 - 1.72 * (q + .5) / n, w = Math.sqrt(1 - v * v), t = q * 2.39996, d = new THREE.Vector3(w * Math.cos(t), v, w * Math.sin(t)), f = (hang && q % 4 === 1 ? .55 : .8 + .14 * hash(q, seed, 89)) * (1 + lobes * (Math.sin(3.1 * d.x + seed) + Math.sin(4.3 * d.z + 2 * seed + 2 * d.y) + Math.sin(5.2 * d.y + 3 * d.x + seed)) / 1.6); clumps.push([new THREE.Vector3(d.x * wide * f, y + d.y * tall * f, d.z * wide * f), d.clone().add(new THREE.Vector3(0, hang && hash(q, seed, 90) < .9 - v ? -hang : hang || .55, 0)).normalize(), clump * r(.8, 1.2)]); }
   }
-  // A tuft with few others around it would hang in the air.
+  // A tuft with few others around it would hang in the air; those of a dome lie side by side on its surface, and none may miss there.
   const cells = new Map(), cell = p => [p.x, p.y, p.z].map(v => Math.round(v / (.14 * o.height))); for (const [p] of clumps) { const k = cell(p).join(); cells.set(k, (cells.get(k) || 0) + 1); }
   const company = p => { const [a, b, c] = cell(p); let n = 0; for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const l of [-1, 0, 1]) n += cells.get([a + i, b + j, c + l].join()) || 0; return n; };
-  return {limbs, clumps: clumps.length > 600 ? clumps.filter(([p]) => company(p) > .012 * clumps.length) : clumps};
+  return {limbs, clumps: clumps.length > 600 && !o.dome ? clumps.filter(([p]) => company(p) > .012 * clumps.length) : clumps};
 }
 const GROWN = {
   // Aleppo pine: bare leaning trunk, crooked limbs, dense dark tufts of upright needles.
@@ -92,7 +91,7 @@ const GROWN = {
   // An old tamarisk of the beaches: branches above the head of a walker, a broad crown over the sand.
   tamariskTall: {o: {height: 3.5, radius: .14, lean: .5, trunks: 1, levels: [{wander: .3, steps: 7, lift: .2, taper: .55}, {n: 9, from: .62, open: .9, len: .72, lift: .6, wander: .24, thick: .6}, {n: 8, from: .2, open: .9, len: .5, lift: .15, clump: .15, clumps: 34, scatter: 1.7}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {far: {every: 14, grow: 3.1}, steps: 1, faces: 1, reach: 2.4, droop: .6, bow: .3, sway: 1.5, wide: .75}, seeds: [10]},
   // A sheltered tamarisk: a dense round crown that hides most of its trunks.
-  tamariskRound: {o: {height: 2, radius: .16, lean: .5, trunks: 4, dome: {n: 1000, y: 2.75, wide: 2.1, tall: 2.45, clump: .17, lobes: .28}, levels: [{wander: .14, steps: 6, lift: .4, taper: .45}, {n: 6, from: .35, open: .95, len: .7, lift: .3, wander: .2, thick: .6}, {n: 3, from: .3, open: .8, len: .4, lift: .2, clump: .3, clumps: 1}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {far: {every: 10, grow: 2.8}, faces: 1, reach: 2.1, droop: .35, bow: .35, sway: 1.3, rough: .22, wide: .85}, seeds: [11]},
+  tamariskRound: {o: {height: 2, radius: .16, lean: .5, trunks: 4, dome: {n: 1080, y: 2.75, wide: 2.1, tall: 2.45, clump: .17, lobes: .14, hang: .85}, levels: [{wander: .14, steps: 6, lift: .4, taper: .45}, {n: 6, from: .35, open: .95, len: .7, lift: .3, wander: .2, thick: .6}, {n: 3, from: .3, open: .8, len: .4, lift: .2, clump: .3, clumps: 1}]}, tiles: ['tamarisk', 'tamarisk2'], bark: 2, more: {far: {every: 7, grow: 2.6}, faces: 1, reach: 1.95, droop: .35, bow: .35, sway: 1.3, rough: .22, wide: .85}, seeds: [11]},
   cypress: {o: {height: 7.6, radius: .13, lean: .01, levels: [{wander: .015, steps: 8, taper: .12}, {n: 64, from: .05, open: .5, len: .15, lift: 1.2, wander: .1, thick: .3, steps: 3, shape: f => 1.15 * Math.min(1, 6 * f) * (1.08 - f * .85), clump: .3, clumps: 2}]}, tiles: ['cypress'], bark: 3, more: {reach: 3.2, bow: 0, sway: .6}, seeds: [6]},
   // A carob: short stout trunk, a broad dense dark crown of small leaves.
   carob: {o: {height: 2.1, radius: .15, lean: .3, trunks: 2, levels: [{wander: .18, steps: 6, taper: .6}, {n: 9, from: .5, open: .8, len: .85, lift: .9, wander: .22, thick: .6}, {n: 9, from: .25, open: .85, len: .46, lift: .5, wander: .2, clump: .095, clumps: 15, scatter: 2.3}]}, tiles: ['carob'], bark: 2, more: {far: {every: 22, grow: 3.8}, steps: 1, faces: 1, reach: 2.5, bow: .3, rough: .28, wide: 1.1, droop: -.35}, seeds: [15, 16]},
@@ -119,15 +118,15 @@ function scanned(name, doc, bin) {
 }
 // A date palm: ringed trunk, an open head of arching fronds with sky between them, dry ones hanging along the trunk above the stubs of cut ones.
 const palm = () => [[0, 1].map(far => {
-  const s = sheaf(), H = 4.6, m = far ? 18 : 34, at = new THREE.Vector3(.25, H, 0); s.limb(Array.from({length: far ? 3 : 12}, (_, k, q = k / (far ? 2 : 11)) => [new THREE.Vector3(.25 * q * q, -.1 + H * q, 0), .2 - .04 * q + .03 * (k % 2) + (q > .9 ? .06 : 0)]), far ? 5 : 9, 0);
+  const s = sheaf(), H = 4.6, m = far ? 26 : 54, at = new THREE.Vector3(.25, H, 0); s.limb(Array.from({length: far ? 3 : 24}, (_, k, q = k / (far ? 2 : 23)) => [new THREE.Vector3(.25 * q * q, -.1 + H * q, 0), .25 - .05 * q + (far ? 0 : .055 * (k % 2) + .02 * hash(k, 91)) + (q > .85 ? .08 : 0)]), far ? 5 : 9, 0);
   const frond = (t, A, long, tile, wide, bow, lit) => {
     const d = new THREE.Vector3(Math.cos(A) * Math.cos(t), Math.sin(t), Math.sin(A) * Math.cos(t)), side = new THREE.Vector3(Math.sin(A), 0, -Math.cos(A)), norm = d.clone().multiplyScalar(.5).add(up).normalize();
     // The leaflets of a frond stand in a V along its rib.
     for (const q of far ? [0] : [-.7, .7]) s.card(at, d, side.clone().applyAxisAngle(d, q), long, tile, norm, .8, lit, bow, wide, far ? 2 : 6);
   };
   // Young fronds stand, old ones sink below the level of the head; no two alike in length or bend.
-  for (let k = 0; k < m; k++) { const f = k / m, t = 1.4 - 1.75 * f ** 1.2 + .3 * (hash(k, 94) - .5); frond(t, k * 2.4 + .7 * (hash(k, 95) - .5), 2 + .95 * hash(k, 97), TILE.frond, far ? .36 : .27, .2 + .45 * Math.cos(t) * (.6 + .8 * hash(k, 96)), .42 + .5 * ramp(-.5, .9, t)); }
-  for (let k = 0; k < (far ? 7 : 18); k++) frond(-.65 - .7 * hash(k, 98), k * 2.4 + 1, 1.5 + .8 * hash(k, 99), TILE.oats, .3, .12, .7 + .3 * hash(k, 93));
+  for (let k = 0; k < m; k++) { const f = k / m, t = 1.42 - 1.7 * f ** 1.15 + .3 * (hash(k, 94) - .5); frond(t, k * 2.4 + .7 * (hash(k, 95) - .5), 2.1 + .85 * hash(k, 97), TILE.frond, far ? .36 : .25, .22 + .5 * Math.cos(t) * (.6 + .8 * hash(k, 96)), .42 + .5 * ramp(-.5, .9, t)); }
+  for (let k = 0; k < (far ? 10 : 30); k++) frond(-.75 - .75 * hash(k, 98), k * 2.4 + 1, 1.3 + .8 * hash(k, 99), TILE.oats, .3, .12, .7 + .3 * hash(k, 93));
   // Stubs of cut fronds round the top of the trunk.
   if (!far) for (let k = 0; k < 22; k++) { const A = k * 2.4, y = H - .12 - .05 * k, x = .25 * (y / H) ** 2, go = new THREE.Vector3(Math.cos(A), .9, Math.sin(A)); s.limb([[new THREE.Vector3(x, y, 0).addScaledVector(go, .12), .045], [new THREE.Vector3(x, y, 0).addScaledVector(go, .2 + .14 * hash(k, 92)), .026]], 4, 0); }
   return s.done();

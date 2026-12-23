@@ -1,5 +1,6 @@
 // The sea: wind waves by bay, water that takes red away first, a bed of sand, stones and seagrass, reflections, surf.
 import * as THREE from 'three';
+import {texture} from './get.js';
 import {world, NOISE, WATER, clock, beach, shore} from './world.js';
 import {uSun, uSunLight, uNight, uLut, SKY} from './sky.js';
 import {behind, depthDefines, DEPTH, HAZE} from './render.js';
@@ -37,7 +38,7 @@ function rings(sectors = 96) {
   for (let j = 1; j < n; j++) for (let k = 0; k < sectors; k++) { const q = (k + 1) % sectors, a = 1 + (j - 1) * sectors + k, b = 1 + (j - 1) * sectors + q, c = a + sectors, d = b + sectors; idx.push(a, b, c, b, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
-const photo = name => { const t = new THREE.TextureLoader().load(`assets/tex/${name}_c.webp`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+const photo = name => { const t = texture(`assets/tex/${name}_c.webp`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
 
 const PLACE = `
 uniform sampler2D tCoast, tCove; uniform vec4 uCoast, uCove; uniform float uTime;

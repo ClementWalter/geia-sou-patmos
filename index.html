@@ -16,6 +16,10 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<video id="film" poster="assets/title/flight.jpg" autoplay muted loop playsinline aria-hidden="true">
+  <source src="assets/title/flight.av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'>
+  <source src="assets/title/flight.mp4" type="video/mp4">
+</video>
 <div id="hud" hidden>
   <div id="compass"><div id="ticks"></div><i></i></div>
   <p id="goal"></p>

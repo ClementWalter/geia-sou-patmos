@@ -83,8 +83,8 @@ export const runsOn = (a, b, c) => ![a, b, c].includes(null) && (a === undefined
 const thin = (o, d, side) => { const x = o.x + o.nx * side * (d + .8), y = o.y + o.ny * side * (d + .8); return !blocked(x, y, ground(x, y) + .9, .02, .5); };
 // Height that keeps a strip over the folds of the ground between its points.
 const over = (x, y, dx, dy) => { const z = ground(x, y); let up = 0; for (const [u, v] of [[dx, dy], [-dx, -dy]]) up = Math.max(up, ground(x + u / 2, y + v / 2) - (z + ground(x + u, y + v)) / 2); return z + up; };
-// Gravel by the water keeps to the ground: over the drop at a quay it would come up through the deck, 15 cm higher than the land.
-const loose = (x, y, dx, dy) => { const z = over(x, y, dx, dy), g = ground(x, y); return shore(x, y) < 25 && z - g > .08 ? g : z; };
+// Gravel never stands more than 15 cm over the ground, at the foot of a bank either. By the water it keeps to the ground: over the drop at a quay it would come up through the deck, 15 cm higher than the land.
+const loose = (x, y, dx, dy) => { const z = over(x, y, dx, dy), g = ground(x, y); return shore(x, y) < 25 && z - g > .08 ? g : Math.min(z, g + .15); };
 
 const ring = z => z.ring ||= Array.from({length: z.p.length / 2 - 1}, (_, k) => [z.p[2 * k], z.p[2 * k + 1]]);
 // Metres left to an end of a road that joins no other: its covering thins out there.
@@ -126,7 +126,7 @@ export function seawall(r, o) {
 // One covering between two rims, row by row; `mine` keeps the pieces of the chunk being built.
 function lay(out, r, pts, mine) {
   const half = r.width / 2, n = COLS[r.cover] + 1, lift = LIFT[r.cover], hard = r.cover === 'stone', left = toEnd(r), total = pts.at(-1).s; let last = null;
-  // Paved ends run on a little, so that ways meeting at an angle leave no wedge between them.
+  // Paved ends run on a little and come down there, so that ways meeting at an angle leave neither wedge nor lip between them.
   if (hard || r.cover === 'kalderimi') pts = pts.map((o, k) => { const e = k === 0 ? -half : k === pts.length - 1 ? half : 0; return e ? {...o, x: o.x + o.ny * e, y: o.y - o.nx * e} : o; });
   // Tar that meets another road runs on a little under it, so that no wedge of earth opens in the bend.
   if (r.cover === 'tar') { const on = (o, e) => left(o, total) > half ? [{...o, x: o.x + o.ny * e, y: o.y - o.nx * e, under: .05}] : []; pts = [...on(pts[0], -half), ...pts, ...on(pts.at(-1), half)]; }
@@ -141,22 +141,22 @@ function lay(out, r, pts, mine) {
     const dx = (pts[k + 1] || o).x - o.x, dy = (pts[k + 1] || o).y - o.y, wall = sides(k), even = wall.map((d, i) => d !== null && goesOn(k, i)), open = hard && r.k !== 'pedestrian' && town(o.x, o.y) > .5, edge = wall.map((d, i) => d === null ? half + (open ? SPREAD : hard ? .25 : r.cover === 'kalderimi' ? .15 : .5) : open && thin(o, d, i ? 1 : -1) ? Math.max(d + .3, half + SPREAD) : d + .3), quay = r.cover === 'tar' ? seawall(r, o) : 0; if (quay) edge[quay < 0 ? 0 : 1] = KERB; let first = null;
     for (let q = 0; q < n; q++) {
       const t = q / (n - 1), d = -edge[0] + (edge[0] + edge[1]) * t, x = o.x + o.nx * d, y = o.y + o.ny * d, held = d < 0 ? wall[0] : wall[1], foot = held === null ? 9 : held - Math.abs(d);
-      const spread = open && held === null, rim = d * quay > 0 ? 1.2 + KERB - Math.abs(d) : spread ? Math.min(half + SPREAD - Math.abs(d), -inside(x, y, 'tar'), PLAZAS.some(z => inPoly(x, y, ring(z))) ? -1 : 9) : held === null ? Math.min(inside(x, y, r.cover), end * .3 - .6, bank(x, y), r.cover === 'tar' ? 9 : -inside(x, y, 'tar'), (r.cover === 'earth' || r.k === 'footway') && sandy(x, y) ? -1 : 9, PLAZAS.some(z => inPoly(x, y, ring(z))) ? -1 : 9) + .12 : Math.max(.5, held - Math.abs(d) + .5), id = out.point(x, y, (r.cover === 'earth' ? loose : over)(x, y, dx, dy) + (r.cover === 'kalderimi' && (!q || q === n - 1) ? RIM : spread && (!q || q === n - 1) ? .03 : lift) - (o.under || 0), [rim, even[d < 0 ? 0 : 1] ? Math.min(.8, LIMED + 5 * (.15 - foot)) : -1, hard ? .16 : r.cover === 'tar' ? .42 + .9 * Math.min(1, blown) : .6]); first ??= id;
+      const spread = open && held === null, rim = d * quay > 0 ? 1.2 + KERB - Math.abs(d) : spread ? Math.min(half + SPREAD - Math.abs(d), -inside(x, y, 'tar'), PLAZAS.some(z => inPoly(x, y, ring(z))) ? -1 : 9) : held === null ? Math.min(inside(x, y, r.cover), end * .3 - .6, bank(x, y), r.cover === 'tar' ? 9 : -inside(x, y, 'tar'), (r.cover === 'earth' || r.k === 'footway') && sandy(x, y) ? -1 : 9, PLAZAS.some(z => inPoly(x, y, ring(z))) ? -1 : 9) + .12 : Math.max(.5, held - Math.abs(d) + .5), id = out.point(x, y, (r.cover === 'earth' ? loose : over)(x, y, dx, dy) + ((r.cover === 'kalderimi' || r.cover === 'earth') && (!q || q === n - 1) ? RIM : spread && (!q || q === n - 1) || hard && (!k || k === pts.length - 1) ? .03 : lift) - (o.under || 0), [rim, even[d < 0 ? 0 : 1] ? Math.min(.8, LIMED + 5 * (.15 - foot)) : -1, hard ? .16 : r.cover === 'tar' ? .42 + .9 * Math.min(1, blown) : .6]); first ??= id;
     }
     if (last !== null) out.join(first, last, n); last = first;
   });
 }
-// Dust and gravel along a road, thinning out into the land.
+// Dust and gravel along a road, thinning out into the land; four points on either side let it follow a bank down to its rim.
 function verge(out, r, pts, mine) {
   const w = r.width / 2 + 1.5; let last = null;
   pts.forEach((o, k) => {
     if (!mine(o) && !(pts[k + 1] && mine(pts[k + 1]))) { last = null; return; }
     const dx = (pts[k + 1] || o).x - o.x, dy = (pts[k + 1] || o).y - o.y, quay = seawall(r, o); let first = null;
-    for (const d of [-w, -r.width / 2 + .4, r.width / 2 - .4, w]) {
+    for (const e of [-1, 1]) for (const c of e < 0 ? [0, .63, 1.27, 1.9] : [1.9, 1.27, .63, 0]) {
       // Under the rim of a street the verge lies well below the tar; no dust in the air where the ground drops away.
-      const x = o.x + o.nx * d, y = o.y + o.ny * d, z = loose(x, y, dx, dy), id = out.point(x, y, z + (Math.abs(d) < w ? r.cover === 'tar' ? .02 : LIFT.verge : RIM), [Math.min(w - Math.abs(d), 2.2 - Math.max(0, inside(x, y, 'tar')) * 1.5, sandy(x, y) || d * quay > 0 || z - ground(x, y) > .4 ? -1 : 9), 0, 1.05]); first ??= id;
+      const d = e * (w - c), x = o.x + o.nx * d, y = o.y + o.ny * d, z = c ? loose(x, y, dx, dy) : ground(x, y), high = r.cover === 'tar' ? .02 : LIFT.verge, id = out.point(x, y, z + RIM + (high - RIM) * Math.min(1, c / 1.27), [Math.min(c, 2.2 - Math.max(0, inside(x, y, 'tar')) * 1.5, sandy(x, y) || d * quay > 0 || z - ground(x, y) > .4 ? -1 : 9), 0, 1.05]); first ??= id;
     }
-    if (last !== null) { out.join(first, last, 2); out.join(first + 2, last + 2, 2); } last = first;
+    if (last !== null) { out.join(first, last, 4); out.join(first + 4, last + 4, 4); } last = first;
   });
 }
 // Metres by which the walls of a stair in town may stand further apart than its own width.
@@ -223,10 +223,11 @@ function steps(out, r, mine) {
   }
 }
 // Paving of a square inside its outline.
+// The rim of a mapped square comes down to the ground; a square of `PLAZAS` ends against others at its full height.
 function square(out, r) {
   const pts = []; for (let k = 0; k < r.p.length - 2; k += 2) pts.push([r.p[k], r.p[k + 1]]);
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.floor(Math.min(...xs)) - 1, y0 = Math.floor(Math.min(...ys)) - 1, nx = Math.ceil(Math.max(...xs)) + 2 - x0, ny = Math.ceil(Math.max(...ys)) + 2 - y0, rows = [];
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = x0 + i, y = y0 + j, d = Math.min(...pts.map((p, k) => segDist(x, y, p, pts[(k + 1) % pts.length]))); const id = out.point(x, y, over(x, y, 1, 0) + LIFT[r.cover], [inPoly(x, y, pts) ? d : -d, 0, .16]); if (!i) rows.push(id); }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = x0 + i, y = y0 + j, d = Math.min(...pts.map((p, k) => segDist(x, y, p, pts[(k + 1) % pts.length]))); const rim = inPoly(x, y, pts) ? d : -d, id = out.point(x, y, over(x, y, 1, 0) + (r.k ? RIM + (LIFT[r.cover] - RIM) * ramp(0, 1.2, rim) : LIFT[r.cover]), [rim, 0, .16]); if (!i) rows.push(id); }
   for (let j = 1; j < ny; j++) out.join(rows[j - 1], rows[j], nx);
 }
 
@@ -311,7 +312,8 @@ function* tileWork(i, j) {
   const x0 = i * TILE, y0 = j * TILE, mine = o => o.x >= x0 && o.x < x0 + TILE && o.y >= y0 && o.y < y0 + TILE, B = Object.fromEntries(Object.keys(MATTER).map(k => [k, new Strip()])), tread = {stone: new Strip(), flags: new Strip(), kalderimi: new Strip()};
   for (const r of PLAZAS) if (mine({x: (r.p[0] + r.p[2]) / 2, y: (r.p[3] + r.p[5]) / 2})) square(B[r.cover], r);
   for (const r of touching(x0, y0, TILE)) {
-    const paved = r.cover === 'stone' || r.cover === 'kalderimi', pts = pace(r, paved ? 1.5 : PACE); if (closed(r) && mine(pts[0])) square(B[skin(r)], r);
+    // Ways on foot follow the ground more closely than roads.
+    const paved = r.cover === 'stone' || r.cover === 'kalderimi', pts = pace(r, paved || !CARS.has(r.k) ? 1.5 : PACE); if (closed(r) && mine(pts[0])) square(B[skin(r)], r);
     if (r.cover === 'sand') continue; // The sand of the strand itself is the way.
     lay(B[skin(r)], r, pts, mine); if (!paved) verge(B.verge, r, pts, mine); if (r.treads?.length) steps(tread[skin(r)], r, mine); walls(B.wall, r, mine); yield;
   }

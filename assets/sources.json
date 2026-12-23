@@ -109,6 +109,9 @@
  "assets/models/kalikatsou.bin": [
   "tools/build_kalikatsou.py"
  ],
+ "assets/title/*": [
+  "tools/film_title.py"
+ ],
  "assets/tex/index.js": [
   "tools/fetch_assets.py"
  ],

@@ -59,7 +59,7 @@ const GOLD = [[-1480, -4900, 420]], golden = (x, y) => GOLD.reduce((m, [X, Y, r]
 // Smooth noise 0 to 1 over cells of `size` metres.
 function field(x, y, size, seed) { const X = x / size, Y = y / size, i = Math.floor(X), j = Math.floor(Y), e = t => t * t * (3 - 2 * t), u = e(X - i), v = e(Y - j), h = (a, b) => hash(a, b, seed); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; }
 /* Plants of the cell (i, j): [kind, x, y, radius]. A clump is long across the slope, its cushions overlap and shrink towards its ends; whole patches stay bare. */
-export function clump(i, j) {
+export function patch(i, j) {
   const h = k => hash(i, j, k), cx = (i + h(51)) * CELL, cy = (j + h(52)) * CELL, thick = .6 * field(cx, cy, 17, 61) + .4 * field(cx, cy, 6.5, 62), out = [];
   const slope = steep(cx, cy), dry = field(cx, cy, 31, 63), gx = ground(cx + 1, cy) - ground(cx - 1, cy), gy = ground(cx, cy + 1) - ground(cx, cy - 1), along = (Math.hypot(gx, gy) > .1 ? Math.atan2(gx, -gy) : 6.2832 * h(53)) + .9 * (h(54) - .5);
   // Shares of thorn and burnet, the rest is thyme: thorn on dry and steep ground, thyme in the hollows; on the golden slopes 60, 15 and 20 in a hundred.
@@ -67,6 +67,17 @@ export function clump(i, j) {
   const pick = t => t < thorn ? 'thorn' : t < thorn + burnet ? 'burnet' : 'thyme', main = pick(h(66)), c = Math.cos(along), s = Math.sin(along);
   // Clumps touch one another on a slope and thin out on level ground.
   const full = ramp(.1, .32, slope);
+  if (gold > .5 && full > .2) {
+    // Golden slopes: patches of 2 to 5 cushions grown into each other, one large and the others of any size, on bare ground.
+    if (h(55) > .46 + .5 * ramp(.3, .65, thick)) { if (h(59) < .4) out.push(['grass', cx, cy, .14 + .2 * h(65)]); return out; }
+    const n = 2 + Math.floor(4 * h(56) ** 1.3), big = .62 + .46 * h(57) ** 1.2; let x = cx, y = cy, last = big;
+    for (let k = 0; k < n; k++) {
+      const q = K => hash(i, j, 100 * k + K), r = k ? big * (.32 + .6 * q(73) ** 1.4) : big, A = along + (q(71) < .5 ? 0 : Math.PI) + 1.5 * (q(72) - .5), d = k ? .68 * (last + r) : 0;
+      x += d * Math.cos(A); y += d * Math.sin(A); last = r; out.push([q(74) < .75 ? main : pick(q(78)), x, y, r]);
+    }
+    for (let k = 0; k < 3; k++) { const A = 6.2832 * hash(i, j, 100 * k + 75), R = big * (1.1 + .5 * hash(i, j, 100 * k + 76)); out.push(['grass', cx + R * Math.cos(A), cy + R * Math.sin(A), .16 + .2 * hash(i, j, 100 * k + 77)]); }
+    return out;
+  }
   if (h(55) < Math.min(1, ramp(.35, .75, thick) + .75 * full)) {
     const n = 2 + Math.floor((8 * thick + 3 * full) * h(56) + 2 * h(57)), long = .45 + .32 * n, wide = .3 + .7 * h(58);
     for (let k = 0; k < n; k++) { const u = (hash(i, j, 100 * k + 71) - .5) * 2, v = (hash(i, j, 100 * k + 72) - .5) * 2, r = (.24 + .5 * hash(i, j, 100 * k + 73) ** 1.6) * (1.15 - .5 * Math.abs(u)), x = cx + long * u * c - wide * v * s, y = cy + long * u * s + wide * v * c; out.push([hash(i, j, 100 * k + 74) < .75 ? main : pick(hash(i, j, 100 * k + 78)), x, y, r]); }
@@ -77,6 +88,13 @@ export function clump(i, j) {
     if (slope < .35 && h(60) < .16) out.push(['thistle', cx, cy, .45 + .4 * h(65)]);
   }
   return out;
+}
+
+/* The same plants for a view from afar, where a cushion is one smooth dome: a large one is broken into small ones that fill its outline. */
+export function clump(i, j) {
+  return patch(i, j).flatMap(([kind, x, y, r], k) => r < .5 || !DOMES[kind] ? [[kind, x, y, r]] : Array.from({length: Math.ceil(5.5 * r * r) + 1}, (_, n) => {
+    const q = K => hash(i * 31 + n, j * 17 + k, K), d = .8 * r * Math.sqrt((n + .3) / (Math.ceil(5.5 * r * r) + 1)), A = 2.4 * n + 6.2832 * q(85); return [kind, x + d * Math.cos(A), y + d * Math.sin(A), .3 + .25 * q(86) ** 1.5];
+  }));
 }
 
 // --- Drawing -------------------------------------------------------------------
@@ -95,7 +113,7 @@ export function dressShrubs(scene, free) {
   if (!crowds) { crowds = {}; for (const k in shapes) crowds[k] = shapes[k]().map(([near, far]) => ({near: crowd(near, MOST.near, k !== 'grass'), far: crowd(far, MOST.far, k !== 'grass')})); for (const k in crowds) for (const c of crowds[k]) { c.near.name = c.far.name = 'shrubs'; scene.add(c.near, c.far); } }
   const n = Math.ceil(REACH / CELL), I = Math.floor(ex / CELL), J = Math.floor(ey / CELL), list = [];
   for (let i = I - n; i <= I + n; i++) for (let j = J - n; j <= J + n; j++) {
-    const key = i + '_' + j; if (!cells.has(key)) cells.set(key, clump(i, j).filter(([, X, Y]) => !world.sands.some(([line]) => inPoly(X, Y, line))).map(stood).filter(t => free(t.x, t.y, t.z)));
+    const key = i + '_' + j; if (!cells.has(key)) cells.set(key, patch(i, j).filter(([, X, Y]) => !world.sands.some(([line]) => inPoly(X, Y, line))).map(stood).filter(t => free(t.x, t.y, t.z)));
     for (const t of cells.get(key)) { t.d = Math.hypot(t.x - ex, t.y - ey, t.z - eye.value.y); if (t.d < t.reach) list.push(t.d < t.reach - FADE ? t : {...t, tall: t.tall * (t.reach - t.d) / FADE}); }
   }
   if (cells.size > 6000) cells.clear(); list.sort((a, b) => a.d - b.d);

@@ -23,29 +23,31 @@ function tame(x, y) {
   if (!farms) { farms = new Set(); for (const b of world.houses) { const i = Math.floor(b.x / 55), j = Math.floor(b.y / 55); for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) farms.add((i + u) * 4096 + j + v); } }
   return farms.has(Math.floor(x / 55) * 4096 + Math.floor(y / 55));
 }
-// Around Chora and the Cave: olives and carobs, pines and eucalyptus above; around Skala gardens and some pines: [x, y, radius].
+// Around Chora and the Cave: olives and carobs, pines above; around Skala gardens and some pines: [x, y, radius].
 const GROVE = [-1450, -1230, 480];
 export function kindOf(x, y, z) {
   const h = hash(Math.round(x * 3), Math.round(y * 3)), s = shore(x, y), grove = Math.hypot(GROVE[0] - x, GROVE[1] - y) < GROVE[2], built = town(x, y);
   if (BARE.some(([a, b, r, low = 0]) => z > low && Math.hypot(a - x, b - y) < r)) return h < .3 ? 'mastic' : h < .75 ? 'spurge' : 'thyme'; if (!grove && !tame(x, y)) return h < .03 ? 'carob' : 'mastic';
   if (s < 75 && z < 7) return h < .05 && built > .2 ? 'palm' : h < .85 ? 'tamarisk' : 'olive';
-  if (built > .3) return h < .05 && z < 25 ? 'palm' : h < .13 ? 'cypress' : h < .28 ? 'fig' : h < .36 ? 'eucalyptus' : h < .5 ? 'pine' : h < .58 ? 'oleander' : 'olive';
+  if (built > .3) return h < .05 && z < 25 ? 'palm' : h < .13 ? 'cypress' : h < .28 ? 'fig' : h < .5 ? 'pine' : h < .58 ? 'oleander' : 'olive';
   if (grove) return z > 95 ? (h < .2 ? 'pine' : h < .34 ? 'fig' : h < .7 ? 'carob' : 'olive') : h < .1 ? 'pine' : h < .17 ? 'fig' : h < .58 ? 'carob' : 'olive';
-  return h < .04 ? 'cypress' : h < .1 ? 'fig' : h < .22 ? 'pine' : h < .25 ? 'eucalyptus' : h < .48 ? 'carob' : 'olive';
+  return h < .04 ? 'cypress' : h < .1 ? 'fig' : h < .25 ? 'pine' : h < .48 ? 'carob' : 'olive';
 }
 // The terraces under Chora: scrub and low trees run together in patches along the slope, with clearings of straw between them.
 const TERRACES = [[-1560, -1420], [-1180, -1420], [-1180, -1000], [-1540, -1000]];
-// The whole north slope of Chora is dark olive green: pale species take a deeper shade there.
-const DARK = [[-1600, -1600], [-1180, -1600], [-1180, -1000], [-1540, -1000]], PALE = {olive: [.52, .58, .5], eucalyptus: [.6, .66, .6], fig: [.8, .56, .9], tamarisk: [.6, .66, .55]};
+// The north slope of Chora and the slope west of Lambi are dark olive green: pale species take a deeper shade there.
+const DARK = [[[-1600, -1600], [-1180, -1600], [-1180, -1000], [-1540, -1000]], [[640, 4900], [800, 4900], [800, 5040], [640, 5080]]], PALE = {olive: [.52, .58, .5], eucalyptus: [.88, .89, .79], fig: [.8, .56, .9], tamarisk: [.6, .66, .55]};
+// The tamarisks behind the beach of Lambi are dark and bluish before the hill.
+const LAMBI = [[760, 4740], [1260, 4740], [1260, 5000], [860, 5090], [760, 5090]], BLUISH = [.48, .6, .72];
 const wave = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = t => t * t * (3 - 2 * t), u = s(x - i), v = s(y - j), m = (a, b, t) => a + (b - a) * t; return m(m(hash(i, j, 41), hash(i + 1, j, 41), u), m(hash(i, j + 1, 41), hash(i + 1, j + 1, 41), u), v); };
 // How thick the scrub is at a point of the terraces, 0 to 1; negative elsewhere.
 export const thicket = (x, y) => inPoly(x, y, TERRACES) ? .65 * wave(x / 36, y / 19) + .35 * wave(x / 13 + 9, y / 8) : -1;
-// A crown of the scrub, down to the ground.
-const scrub = (x, y, z, k) => { const h = hash(Math.round(x * 5), Math.round(y * 5), k), r = 1.8 + 1.8 * hash(Math.round(x * 5), Math.round(y * 5), k + 1), t = plant(h < .55 ? 'mastic' : h < .62 ? 'fig' : 'carob', x, y, z, r); t.tall = r * (.95 + .4 * h) / t.model.height; t.tint.multiplyScalar(.8); return t; };
+// A crown of the scrub: a rounded cushion down to the ground, of uneven height.
+const scrub = (x, y, z, k) => { const h = hash(Math.round(x * 5), Math.round(y * 5), k), r = 1.5 + 1.5 * hash(Math.round(x * 5), Math.round(y * 5), k + 1), t = plant(h < .55 ? 'mastic' : h < .62 ? 'fig' : 'carob', x, y, z, r); t.tall = r * (1.35 + .9 * hash(Math.round(x * 5), Math.round(y * 5), k + 2)) / t.model.height; t.tint.multiplyScalar(.8); return t; };
 // Summits and slopes without a tree: [x, y, radius, height above which they are bare].
 const BARE = [[-2000, -2565, 160], [-1370, -4930, 170], [210, -1930, 230, 12], [240, -2170, 170, 20], [1270, 4680, 260, 14]];
 // Shades of a species: a dusty or a fresh year, darker or lighter from one plant to the next.
-const TONE = {olive: [1.98, 2, 1.4], carob: [1.7, 1.5, 1.9], palm: [1.62, 1.2, 1.3], mastic: [1.15, 1.2, 1.2], tamarisk: [1.75, 1.68, 1.5], tamariskTall: [1.45, 1.36, 1.25], tamariskRound: [1.5, 1.46, 1.2], pine: [.95, .98, 1.35], pineYoung: [.7, .72, .85], pineOld: [.66, .66, .92], pineLow: [1.3, 1.5, 1.05], cypress: [1.02, 1.12, .95], ficus: [1.6, 1.55, 1.5], eucalyptus: [1.55, 1.48, 1.25], fig: [.6, .63, .52], spurge: [1.95, 2, 1.5], twigs: [2.1, 2, 1.9], thyme: [2, 1.8, 1.4], grass: [1.18, 1.15, .98], oats: [1.2, 1.16, 1]};
+const TONE = {olive: [1.98, 2, 1.4], carob: [1.7, 1.5, 1.9], palm: [1.8, 1.4, 1.15], mastic: [1.15, 1.2, 1.2], tamarisk: [1.75, 1.68, 1.5], tamariskTall: [1.45, 1.36, 1.25], tamariskRound: [1.5, 1.46, 1.2], pine: [.95, .98, 1.35], pineYoung: [.7, .72, .85], pineOld: [.66, .66, .92], pineLow: [1.3, 1.5, 1.05], cypress: [1.02, 1.12, .95], ficus: [1.6, 1.55, 1.5], eucalyptus: [1.05, 1.1, .95], fig: [.6, .63, .52], spurge: [1.95, 2, 1.5], twigs: [2.1, 2, 1.9], thyme: [2, 1.8, 1.4], grass: [1.18, 1.15, .98], oats: [1.2, 1.16, 1]};
 const shade = (kind, h, q) => { const [r, g, b] = TONE[kind] || [1, 1, 1], l = .8 + .4 * h; return new THREE.Color(r * l * (.92 + .2 * q), g * l, b * l * (1.05 - .2 * q)); };
 /* A plant of a species whose crown is `r` metres in radius. */
 export function plant(kind, x, y, z, r, seed = 0) {
@@ -84,11 +86,12 @@ export async function plantChunk(c, group) {
   const [list] = await Promise.all([get(`world/chunks/${c.cx}_${c.cy}.json`).then(r => r.json()), loading]); if (!c.near) return;
   const taken = new Set(), out = [], key = (x, y, s) => Math.floor(x / s) * 8192 + Math.floor(y / s) + (s > 4 ? .5 : 0);
   const hold = (x, y, r) => { for (let a = -r; a <= r; a += 1.7) for (let b = -r; b <= r; b += 1.7) if (a * a + b * b <= r * r) taken.add(key(x + a, y + b, 3.4)); };
+  // Tamarisks of places that are more than a bush have the dense round crown.
   // A place may give a tint, [r, g, b] factors, as the eighth value of a plant it asks for.
-  for (const [x, y, r, kind, high, turned, way] of [...PLANTED, ...(world.planted || []).map(p => [p[0], p[1], p[2], p[6], undefined, p[7]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; if (turned) t.tint.multiply(new THREE.Color(...turned)); if (way !== undefined) t.turn = way; out.push(t); hold(x, y, r * .9); }
-  for (const [pts, kinds, gap, lo, hi, {tints, patch} = {}] of WOODS) {
+  for (const [x, y, r, kind, high, turned, way] of [...PLANTED, ...(world.planted || []).map(p => p[6] === 'tamarisk' && p[2] > 1.4 ? [p[0], p[1], .85 * p[2], 'tamariskRound', 1.6 * p[2], p[7]] : [p[0], p[1], p[2], p[6], undefined, p[7]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; if (turned) t.tint.multiply(new THREE.Color(...turned)); if (way !== undefined) t.turn = way; out.push(t); hold(x, y, r * .9); }
+  for (const [pts, kinds, gap, lo, hi, {tints, patch, top, high} = {}] of WOODS) {
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const thick = patch ? (.7 * wave(x / patch[0], y / patch[0]) + .3 * wave(x / patch[0] * 3, y / patch[0] * 3) - patch[1]) / (1 - patch[1]) : 1; if (thick <= 0) continue; const r = lo + (hi - lo) * hash(i, j, 63) * (patch ? Math.min(1, .35 + 1.6 * thick) : 1); if (overhangs(x, y, r)) continue; const t = plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r); if (tints) t.tint.multiply(new THREE.Color(...tints[Math.floor(hash(i, j, 65) * tints.length)])); out.push(t); hold(x, y, Math.min(2.4, gap * .6)); }
+    for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const thick = patch ? (.7 * wave(x / patch[0], y / patch[0]) + .3 * wave(x / patch[0] * 3, y / patch[0] * 3) - patch[1]) / (1 - patch[1]) : 1; if (thick <= 0 || (high && hash(i, j, 67) < .09)) continue; const rise = high && high[0] + (high[1] - high[0]) * hash(i, j, 68), r = high ? Math.max(lo, Math.min(hi, rise * (.36 + .22 * hash(i, j, 63)))) : lo + (hi - lo) * hash(i, j, 63) * (patch ? Math.min(1, .35 + 1.6 * thick) : 1); if (overhangs(x, y, r)) continue; const t = plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r); if (high) t.tall = rise / t.model.height; if (top) t.tall = Math.min(t.tall, top * (.7 + .3 * hash(i, j, 66)) / t.model.height); if (tints) t.tint.multiply(new THREE.Color(...tints[Math.floor(hash(i, j, 65) * tints.length)])); out.push(t); hold(x, y, Math.min(2.4, gap * .6)); }
   }
   for (const [u, v, r] of list) {
     const x = X0 + u, y = Y0 + v, k = key(x, y, 3.4); if (taken.has(k) || OPEN.some(o => inPoly(x, y, o))) continue; taken.add(k); const z = ground(x, y); if (z < .8 || shore(x, y) < 6 || MILLS.some(([a, b]) => Math.hypot(x - a, y - b) < 22) || barred(x, y, z, .9) || Math.hypot(x, y + 2890) < 26) continue;
@@ -97,11 +100,11 @@ export async function plantChunk(c, group) {
       const some = hash(Math.round(x * 5), Math.round(y * 5), 7); if (thick < .36 && some > .3) continue;
       if (some < .8) { out.push(scrub(x, y, z, 11)); for (let q = 0; q < Math.round(17 * (thick - .36)); q++) { const A = 2.4 * q + 6.28 * some, X = x + (3 + .75 * q) * Math.cos(A), Y = y + (2.4 + .35 * q) * Math.sin(A), Z = ground(X, Y), c = key(X, Y, 3.4); if (!mine(X, Y) || taken.has(c) || barred(X, Y, Z, .9) || OPEN.some(o => inPoly(X, Y, o)) || overhangs(X, Y, 3)) continue; taken.add(c); out.push(scrub(X, Y, Z, 21 + q)); } continue; }
     }
-    const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind], wide = Math.max(lo, Math.min(hi, r * (.75 + .45 * h))); if (!overhangs(x, y, wide)) out.push(plant(kind, x, y, z, wide));
+    const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind], wide = Math.max(lo, Math.min(hi, r * (.75 + .45 * h))); if (overhangs(x, y, wide)) continue; const t = plant(kind, x, y, z, wide), wood = WOODS.find(w => w[5]?.top && inPoly(x, y, w[0])); if (wood && kind !== 'cypress') t.tall = Math.min(t.tall, wood[5].top * (.7 + .3 * h) / t.model.height); out.push(t);
   }
   for (const [x, y, z, r, k] of blooms) if (mine(x, y)) { const t = z - ground(x, y) < 1.5 ? plant('bougainvillea', x, y, z - r * .6, r * 1.05, Math.round(k * 99)) : climb(x, y, z, r); if (t) out.push(t); }
   for (const [x, y, z, r, kind = 'thyme'] of tufts) if (mine(x, y)) out.push(Object.assign(plant(kind, x, y, z - .1, r), {ledge: true}));
-  for (const t of out) if (PALE[t.kind] && inPoly(t.x, t.y, DARK)) t.tint.multiply(new THREE.Color(...PALE[t.kind]));
+  for (const t of out) if (PALE[t.kind] && DARK.some(o => inPoly(t.x, t.y, o))) t.tint.multiply(new THREE.Color(...PALE[t.kind])); else if (/^tamarisk/.test(t.kind) && inPoly(t.x, t.y, LAMBI)) t.tint.multiply(new THREE.Color(...BLUISH));
   if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.lumps = flats(out); group.add(c.lumps); moved = at = null;
 }
 // Light models stand up to where the flat views begin (m from the eye).

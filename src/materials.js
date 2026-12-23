@@ -1,6 +1,7 @@
 // Photographed matter: physical materials by name, sized in metres, loaded when first drawn.
 import * as THREE from 'three';
 import index from '../assets/tex/index.js';
+import {picture} from './get.js';
 
 const BASE = new URL('../assets/tex/', import.meta.url).href, SMALL = matchMedia('(pointer: coarse)').matches;
 // Matter without courses or joints: neighbouring projections may melt into one another.
@@ -8,7 +9,7 @@ const LOOSE = new Set(['cliff', 'coast_rock', 'boulder', 'soil', 'gravel', 'dry_
 // Limed rubble: the blue of the normal picture is the height, 0 to 1 over `RISE` metres (`LIMED` in tools/fetch_assets.py).
 const STONES = new Set(['limewash']), RISE = .16;
 export const matters = Object.keys(index);
-const sheets = new Map(), cache = new Map(), image = new THREE.ImageLoader();
+const sheets = new Map(), cache = new Map();
 export const pending = {n: 0};
 
 // One pixel standing for a picture until it is there.
@@ -21,7 +22,7 @@ export function sheet(name) {
   for (const k of ['c', 'n', 'm']) { const t = s[k] = new THREE.Texture(pixel(first[k])); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = SMALL ? 2 : 8; if (k === 'c') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }
   s.load = () => {
     if (s.asked) return; s.asked = true;
-    for (const k of ['c', 'n', 'm']) { pending.n++; image.load(`${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`, im => { pending.n--; s[k].dispose(); s[k].image = im; s[k].needsUpdate = true; }, undefined, () => { pending.n--; console.warn('missing matter', name, k); }); }
+    for (const k of ['c', 'n', 'm']) { pending.n++; picture(`${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`).then(im => { s[k].dispose(); s[k].image = im; s[k].needsUpdate = true; }, () => console.warn('missing matter', name, k)).then(() => pending.n--); }
   };
   sheets.set(name, s); return s;
 }
@@ -31,7 +32,7 @@ export function layers(names) {
     const t = new THREE.DataArrayTexture(data, 1, 1, names.length); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = SMALL ? 2 : 8; if (color) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
   };
   const L = {c: make(new Uint8Array(first.flatMap(d => [...d])), true), n: make(new Uint8Array(names.flatMap(() => [128, 128, 220, 255]))), size: names.map(n => index[n].size), mean: names.map(n => index[n].mean), asked: false};
-  const pixels = async (name, k) => { const im = await image.loadAsync(`${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`), c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0, px, px); return g.getImageData(0, 0, px, px).data; };
+  const pixels = async (name, k) => { const im = await picture(`${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`), c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0, px, px); return g.getImageData(0, 0, px, px).data; };
   L.load = async () => {
     if (L.asked) return; L.asked = true; pending.n++; const one = 4 * px * px, C = new Uint8Array(one * names.length), N = new Uint8Array(one * names.length);
     try {

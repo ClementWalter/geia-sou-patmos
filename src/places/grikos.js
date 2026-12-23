@@ -7,6 +7,7 @@ import {lights} from '../parts.js';
 import {buildTufts, buildFlowers} from '../plants.js';
 import {moor, berth} from '../boats.js';
 import {crust} from '../litter.js';
+import {fading, band} from '../fade.js';
 
 const BLUE = 0x1f6fc4, LILAC = 0x7f86c8, WOOD = 0x4a2f1e, PINK = 0xd2476a, NAVY = 0x2450a8, VIOLET = 0x6d4a9c, STONE = 0xf0dcb8, near = {fine: true};
 // Footprints of the map modelled here, each known by its first corner.
@@ -272,7 +273,7 @@ function crusts() {
   const soft = new THREE.DataTexture(px, N, N); soft.magFilter = soft.minFilter = THREE.LinearFilter; soft.needsUpdate = true;
   const under = list.filter((_, n) => n % 7 === 0), t = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({map: soft, transparent: true, opacity: .55, depthWrite: false, roughness: 1, color: 0x4e3622, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}), under.length);
   under.forEach(([x, y, , turn], n) => { o.position.set(x, ground(x, y) + .05, -y); o.rotation.set(0, turn, 0); o.scale.set(.6 + .7 * hash(n, 83), 1, .22 + .2 * hash(n, 84)); o.updateMatrix(); t.setMatrixAt(n, o.matrix); }); t.renderOrder = 2;
-  for (const q of [m, t]) { q.name = 'grikos-crusts'; q.receiveShadow = true; q.computeBoundingSphere(); group.add(q); } return group;
+  for (const q of [m, t]) { q.name = 'grikos-crusts'; q.receiveShadow = true; q.computeBoundingSphere(); fading(q.material); band(q, [0, 0], [160, 200]); group.add(q); } return group;
 }
 // Shore of Petra: loose stones, sun beds near the kiosks.
 function petra(s) {
@@ -305,5 +306,7 @@ function fleet() {
 export function build(scene) {
   world.planted ||= []; const k = new Kit(), front = new Shore('grikos'), sand = new Shore('petra'), south = new Shore('petra-south'); strew(south);
   quays(k); quayside(k, front); for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); hotel(k); tavern(k, front); corner(k, front); aktis(k, front); neighbours(k); village(k); for (const [x, y, r, kind] of grove()) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); strand(front); k.build(scene, 'grikos'); petra(sand); for (const [x, y, q, kind] of plain()) world.planted.push([x, y, q, 90, 80, 50, kind]); fleet();
-  scene.add(within(front.group(), -110, -2210, 420), within(sand.group(), -60, -2990, 380), within(south.group(), -220, -3285, 200), within(crusts(), POOL[0], POOL[1], 160));
+  // The switch of a group lies past the band of its farthest piece.
+  const strewn = south.group(); strewn.traverse(o => { if (o.isMesh) { fading(o.material); band(o, [0, 0], [200, 250]); } });
+  scene.add(within(front.group(), -110, -2210, 420), within(sand.group(), -60, -2990, 380), within(strewn, -220, -3285, 360), within(crusts(), POOL[0], POOL[1], 280));
 }

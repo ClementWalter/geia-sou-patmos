@@ -13,28 +13,35 @@ const UP = new THREE.Vector3(0, 1, 0), vec = (x, y, z) => new THREE.Vector3(x, y
 // --- Models, about 1 m in radius -----------------------------------------------
 // Outline of a dome: lobes of unequal weight, so that no two sides are alike.
 const bulge = (A, seed) => .78 + .2 * Math.sin(A + 6 * hash(seed, 1)) + .15 * Math.sin(2 * A + 6 * hash(seed, 2)) + .1 * Math.sin(5 * A + 6 * hash(seed, 3));
+// Parts of the light models: one of `every` sprays, each `grow` times larger, and one of `stems` stems. BARK: tile of the sheet of barks.
+const LIGHT = {every: 3, grow: 1.4, stems: 3}, BARK = 3;
+// A twig as one flat strip from a to b, seen from both sides.
+function twig(s, a, b, wide, narrow, turn) {
+  const d = b.clone().sub(a).normalize(), side = vec(Math.cos(turn), .3, Math.sin(turn)).cross(d).normalize(), n = side.clone().cross(d); if (n.y < 0) n.negate();
+  s.wood({pos: [[a, -wide], [a, wide], [b, narrow], [b, -narrow]].flatMap(([p, w]) => p.clone().addScaledVector(side, w).toArray()), nor: [n, n, n, n].flatMap(v => v.toArray()), uvs: [.4, .1, .5, .1, .5, .9, .4, .9], tri: [0, 1, 2, 0, 2, 3]}, BARK, () => .75);
+}
 /* A dome of `stems` forking twigs that rise from a small foot, with sprays of leaf only at their ends: the eye goes in between.
-   `tall` is its height against its radius, `leaf` the share of ends in leaf. */
+   `tall` is its height against its radius, `leaf` the share of ends in leaf. The light model takes its sprays and stems from the full one, their outer ends in the same places, so that both have one outline, height and tone. */
 function dome({stems, tiles, tall, leaf, spray, thick}, seed, far) {
-  const s = sheaf(), n = far ? Math.ceil(stems * .28) : stems;
-  for (let k = 0; k < n; k++) {
-    const f = (k + .5) / n, A = k * 2.39996 + .7 * hash(k, seed, 4), lean = 1.42 * Math.sqrt(f), R = bulge(A, seed) * (.82 + .3 * hash(k, seed, 5)), dir = vec(Math.cos(A) * Math.sin(lean), Math.cos(lean) * tall + .08, Math.sin(A) * Math.sin(lean));
+  const s = sheaf(); let nth = 0;
+  for (let k = 0; k < stems; k++) {
+    const f = (k + .5) / stems, A = k * 2.39996 + .7 * hash(k, seed, 4), lean = 1.42 * Math.sqrt(f), R = bulge(A, seed) * (.82 + .3 * hash(k, seed, 5)), dir = vec(Math.cos(A) * Math.sin(lean), Math.cos(lean) * tall + .08, Math.sin(A) * Math.sin(lean));
     const root = vec(Math.cos(A), 0, Math.sin(A)).multiplyScalar(.16 * Math.sqrt(f)).setY(-.05), end = root.clone().addScaledVector(dir, R), mid = root.clone().lerp(end, .5).add(vec(.1 * (hash(k, seed, 6) - .5), .07, .1 * (hash(k, seed, 7) - .5)));
-    if (!far) s.limb([[root, thick], [mid, thick * .7], [end, thick * .3]], 3);
+    if (!far) s.limb([[root, thick], [mid, thick * .7], [end, thick * .3]], 3); else if (k % LIGHT.stems === 0) twig(s, root, mid, .8 * thick, .5 * thick, A);
     const out = dir.clone().normalize(), light = .5 + .5 * ramp(0, .7, end.y / tall);
     // Two forks from the middle of each stem, then the sprays.
-    const tips = [[end, out]]; for (const q of far ? [] : [0, 1]) { const turn = out.clone().applyAxisAngle(UP, (q ? 1 : -1) * (.5 + .5 * hash(k, seed, 8 + q))).setY(out.y + .25).normalize(), tip = mid.clone().addScaledVector(turn, R * (.38 + .16 * hash(k, seed, 10 + q))); s.limb([[mid, thick * .5], [tip, thick * .2]], 3); tips.push([tip, turn]); }
+    const tips = [[end, out]]; for (const q of [0, 1]) { const turn = out.clone().applyAxisAngle(UP, (q ? 1 : -1) * (.5 + .5 * hash(k, seed, 8 + q))).setY(out.y + .25).normalize(), tip = mid.clone().addScaledVector(turn, R * (.38 + .16 * hash(k, seed, 10 + q))); if (!far) twig(s, mid, tip, thick * .6, thick * .3, A + 2 * q); tips.push([tip, turn]); }
     tips.forEach(([at, d], q) => {
-      if (!far && hash(k, seed, 12 + q) > leaf) return; const size = spray * (far ? 2.1 : 1) * (.75 + .5 * hash(k, seed, 15 + q)), side = vec(hash(k, seed, 18 + q) - .5, .4 * (hash(k, seed, 21 + q) - .5), hash(k, seed, 24 + q) - .5).cross(d).normalize(), norm = d.clone().multiplyScalar(.8).addScaledVector(UP, .5).normalize();
-      s.card(at.clone().addScaledVector(d, -.55 * size), d, side, size, tiles[(k + q) % tiles.length], norm, .4, light, .1, 1.1, far ? 1 : 2);
+      if (hash(k, seed, 12 + q) > leaf || (far && nth++ % LIGHT.every)) return; const own = spray * (.75 + .5 * hash(k, seed, 15 + q)), size = own * (far ? LIGHT.grow : 1), side = vec(hash(k, seed, 18 + q) - .5, .4 * (hash(k, seed, 21 + q) - .5), hash(k, seed, 24 + q) - .5).cross(d).normalize(), norm = d.clone().multiplyScalar(.8).addScaledVector(UP, .5).normalize();
+      s.card(at.clone().addScaledVector(d, .45 * own - size), d, side, size, tiles[(k + q) % tiles.length], norm, .4, light, .1, 1.1, 1);
     });
   }
   return s.done();
 }
-// Dry grass: blades in a loose tuft, thinner towards its hem.
+// Dry grass: blades in a loose tuft, thinner towards its hem; the light one has the outer blade of each two, broader.
 function tuft(tiles, m, open, seed, far) {
-  const s = sheaf(), n = far ? Math.ceil(m / 3) : m;
-  for (let k = 0; k < n; k++) { const A = 6.2832 * hash(k, seed, 31), r = .75 * Math.sqrt(hash(k, seed, 32)), t = open * r * (.5 + hash(k, seed, 33)), d = vec(Math.cos(A) * Math.sin(t), Math.cos(t), Math.sin(A) * Math.sin(t)), B = 6.2832 * hash(k, seed, 34); s.card(vec(Math.cos(A) * r, -.05, Math.sin(A) * r), d, vec(Math.cos(B), 0, Math.sin(B)).cross(d).normalize(), .6 + .6 * hash(k, seed, 35), tiles[k % tiles.length], UP, 1.4, .75 + .25 * hash(k, seed, 36), .08, far ? 1.7 : 1, 1); }
+  const s = sheaf();
+  for (let k = 0; k < m; k++) { if (far && hash(k, seed, 32) < hash(k ^ 1, seed, 32)) continue; const A = 6.2832 * hash(k, seed, 31), r = .75 * Math.sqrt(hash(k, seed, 32)), t = open * r * (.5 + hash(k, seed, 33)), d = vec(Math.cos(A) * Math.sin(t), Math.cos(t), Math.sin(A) * Math.sin(t)), B = 6.2832 * hash(k, seed, 34); s.card(vec(Math.cos(A) * r, -.05, Math.sin(A) * r), d, vec(Math.cos(B), 0, Math.sin(B)).cross(d).normalize(), .6 + .6 * hash(k, seed, 35), tiles[hash(k, seed, 37) * tiles.length | 0], UP, 1.4, .75 + .25 * hash(k, seed, 36), .08, far ? 1.6 : 1, 1); }
   return s.done();
 }
 // Thistle: one dry branching stem, spiny heads at its ends.
@@ -52,8 +59,8 @@ const KINDS = 3;
 /* Two levels of each variant of a species: [near, far]. */
 export const shapes = {
   ...Object.fromEntries(Object.entries(DOMES).map(([k, o]) => [k, () => Array.from({length: KINDS}, (_, v) => [dome(o, v + 1, false), dome(o, v + 1, true)])])),
-  grass: () => Array.from({length: KINDS}, (_, v) => [tuft([TILE.oats, TILE.oats, TILE.grass, TILE.oats], 16, .7, v + 1, false), tuft([TILE.oats, TILE.grass], 16, .7, v + 1, true)]),
-  thistle: () => Array.from({length: KINDS}, (_, v) => { const g = thistle(v + 1); return [g, g]; }),
+  grass: () => Array.from({length: KINDS}, (_, v) => [tuft([TILE.oats, TILE.oats, TILE.grass, TILE.oats], 16, .7, v + 1, false), tuft([TILE.oats, TILE.oats, TILE.grass, TILE.oats], 16, .7, v + 1, true)]),
+  thistle: () => Array.from({length: KINDS}, (_, v) => [thistle(v + 1), thistle(v + 1)]),
 };
 
 // --- Where they grow -----------------------------------------------------------

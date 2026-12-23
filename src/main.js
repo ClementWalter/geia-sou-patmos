@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {world, loadWorld, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, mouldOn, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
 import {createView} from './render.js';
 import {setHour, light} from './sky.js';
+import {hideBehindHills} from './skyline.js';
 import {buildSea} from './sea.js';
 import {dressShingle} from './shingle.js';
 import {dressLitter} from './litter.js';
@@ -165,7 +166,7 @@ export function frame(dt) {
   else if (me.playing) aim(dt); else { const a = clock.value * .025 + 2.2; camera.position.copy(V(-1330 + 520 * Math.cos(a), -1560 + 520 * Math.sin(a), 330)); camera.lookAt(V(-1330, -1600, 185)); eye.value.copy(camera.position); }
   setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z, camera); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
   mouldOn(2); if (++tick % 12 === 0) { stream(); lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: me.scooter ? .07 : 0, rev: 48 + 9 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
-  if (me.playing) compass(); picture.draw(scene, camera);
+  if (me.playing) compass(); hideBehindHills(scene, ground, camera.position); picture.draw(scene, camera);
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (game.paused) return; frame(dt); if (dt < .05) picture.pace(dt); }
 

@@ -33,6 +33,15 @@ export function kindOf(x, y, z) {
   if (grove) return z > 95 ? (h < .2 ? 'pine' : h < .34 ? 'fig' : h < .7 ? 'carob' : 'olive') : h < .1 ? 'pine' : h < .17 ? 'fig' : h < .58 ? 'carob' : 'olive';
   return h < .04 ? 'cypress' : h < .1 ? 'fig' : h < .22 ? 'pine' : h < .25 ? 'eucalyptus' : h < .48 ? 'carob' : 'olive';
 }
+// The terraces under Chora: scrub and low trees run together in patches along the slope, with clearings of straw between them.
+const TERRACES = [[-1560, -1420], [-1180, -1420], [-1180, -1000], [-1540, -1000]];
+// The whole north slope of Chora is dark olive green: pale species take a deeper shade there.
+const DARK = [[-1600, -1600], [-1180, -1600], [-1180, -1000], [-1540, -1000]], PALE = {olive: [.52, .58, .5], eucalyptus: [.6, .66, .6], fig: [.8, .56, .9], tamarisk: [.6, .66, .55]};
+const wave = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = t => t * t * (3 - 2 * t), u = s(x - i), v = s(y - j), m = (a, b, t) => a + (b - a) * t; return m(m(hash(i, j, 41), hash(i + 1, j, 41), u), m(hash(i, j + 1, 41), hash(i + 1, j + 1, 41), u), v); };
+// How thick the scrub is at a point of the terraces, 0 to 1; negative elsewhere.
+export const thicket = (x, y) => inPoly(x, y, TERRACES) ? .65 * wave(x / 36, y / 19) + .35 * wave(x / 13 + 9, y / 8) : -1;
+// A crown of the scrub, down to the ground.
+const scrub = (x, y, z, k) => { const h = hash(Math.round(x * 5), Math.round(y * 5), k), r = 1.8 + 1.8 * hash(Math.round(x * 5), Math.round(y * 5), k + 1), t = plant(h < .55 ? 'mastic' : h < .62 ? 'fig' : 'carob', x, y, z, r); t.tall = r * (.95 + .4 * h) / t.model.height; t.tint.multiplyScalar(.8); return t; };
 // Summits and slopes without a tree: [x, y, radius, height above which they are bare].
 const BARE = [[-2000, -2565, 160], [-1370, -4930, 170], [210, -1930, 230, 12], [240, -2170, 170, 20], [1270, 4680, 260, 14]];
 // Shades of a species: a dusty or a fresh year, darker or lighter from one plant to the next.
@@ -75,17 +84,24 @@ export async function plantChunk(c, group) {
   const [list] = await Promise.all([get(`world/chunks/${c.cx}_${c.cy}.json`).then(r => r.json()), loading]); if (!c.near) return;
   const taken = new Set(), out = [], key = (x, y, s) => Math.floor(x / s) * 8192 + Math.floor(y / s) + (s > 4 ? .5 : 0);
   const hold = (x, y, r) => { for (let a = -r; a <= r; a += 1.7) for (let b = -r; b <= r; b += 1.7) if (a * a + b * b <= r * r) taken.add(key(x + a, y + b, 3.4)); };
-  for (const [x, y, r, kind, high, turned, way] of [...PLANTED, ...(world.planted || []).map(p => [p[0], p[1], p[2], p[6]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; if (turned) t.tint.multiply(new THREE.Color(...turned)); if (way !== undefined) t.turn = way; out.push(t); hold(x, y, r * .9); }
-  for (const [pts, kinds, gap, lo, hi] of WOODS) {
+  // A place may give a tint, [r, g, b] factors, as the eighth value of a plant it asks for.
+  for (const [x, y, r, kind, high, turned, way] of [...PLANTED, ...(world.planted || []).map(p => [p[0], p[1], p[2], p[6], undefined, p[7]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; if (turned) t.tint.multiply(new THREE.Color(...turned)); if (way !== undefined) t.turn = way; out.push(t); hold(x, y, r * .9); }
+  for (const [pts, kinds, gap, lo, hi, {tints, patch} = {}] of WOODS) {
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const r = lo + (hi - lo) * hash(i, j, 63); if (overhangs(x, y, r)) continue; out.push(plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r)); hold(x, y, Math.min(2.4, gap * .6)); }
+    for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const thick = patch ? (.7 * wave(x / patch[0], y / patch[0]) + .3 * wave(x / patch[0] * 3, y / patch[0] * 3) - patch[1]) / (1 - patch[1]) : 1; if (thick <= 0) continue; const r = lo + (hi - lo) * hash(i, j, 63) * (patch ? Math.min(1, .35 + 1.6 * thick) : 1); if (overhangs(x, y, r)) continue; const t = plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r); if (tints) t.tint.multiply(new THREE.Color(...tints[Math.floor(hash(i, j, 65) * tints.length)])); out.push(t); hold(x, y, Math.min(2.4, gap * .6)); }
   }
   for (const [u, v, r] of list) {
     const x = X0 + u, y = Y0 + v, k = key(x, y, 3.4); if (taken.has(k) || OPEN.some(o => inPoly(x, y, o))) continue; taken.add(k); const z = ground(x, y); if (z < .8 || shore(x, y) < 6 || MILLS.some(([a, b]) => Math.hypot(x - a, y - b) < 22) || barred(x, y, z, .9) || Math.hypot(x, y + 2890) < 26) continue;
+    const thick = thicket(x, y);
+    if (thick >= 0) {
+      const some = hash(Math.round(x * 5), Math.round(y * 5), 7); if (thick < .36 && some > .3) continue;
+      if (some < .8) { out.push(scrub(x, y, z, 11)); for (let q = 0; q < Math.round(17 * (thick - .36)); q++) { const A = 2.4 * q + 6.28 * some, X = x + (3 + .75 * q) * Math.cos(A), Y = y + (2.4 + .35 * q) * Math.sin(A), Z = ground(X, Y), c = key(X, Y, 3.4); if (!mine(X, Y) || taken.has(c) || barred(X, Y, Z, .9) || OPEN.some(o => inPoly(X, Y, o)) || overhangs(X, Y, 3)) continue; taken.add(c); out.push(scrub(X, Y, Z, 21 + q)); } continue; }
+    }
     const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind], wide = Math.max(lo, Math.min(hi, r * (.75 + .45 * h))); if (!overhangs(x, y, wide)) out.push(plant(kind, x, y, z, wide));
   }
   for (const [x, y, z, r, k] of blooms) if (mine(x, y)) { const t = z - ground(x, y) < 1.5 ? plant('bougainvillea', x, y, z - r * .6, r * 1.05, Math.round(k * 99)) : climb(x, y, z, r); if (t) out.push(t); }
   for (const [x, y, z, r, kind = 'thyme'] of tufts) if (mine(x, y)) out.push(Object.assign(plant(kind, x, y, z - .1, r), {ledge: true}));
+  for (const t of out) if (PALE[t.kind] && inPoly(t.x, t.y, DARK)) t.tint.multiply(new THREE.Color(...PALE[t.kind]));
   if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.lumps = flats(out); group.add(c.lumps); moved = at = null;
 }
 // Light models stand up to where the flat views begin (m from the eye).

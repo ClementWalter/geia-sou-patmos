@@ -123,8 +123,8 @@ export function facade(kit, near, a, b, z0, z1, openings, {wall = 'plaster', col
   else kit.poly(wall, all.map(([t, z]) => at(t, z)), col, holes.length ? THREE.ShapeUtils.triangulateShape(C.map(p => new THREE.Vector2(...p)), holes.map(H => [...H].reverse().map(p => new THREE.Vector2(...p)))).map(t => t.map(k => { let s = C.length; if (k < s) return k; for (const H of holes) { if (k < s + H.length) return s + H.length - 1 - (k - s); s += H.length; } })) : undefined);
   openings.forEach((o, i) => {
     const H = holes[i], F = o.frame ?? .16, D = o.deep ?? deep, c = o.col ?? WHITE, sc = o.stoneCol ?? stoneCol;
-    // Reveal: the thickness of the wall, from the face of the frame where there is one; a door has none along its sill.
-    H.forEach((p, k) => { const q = H[(k + 1) % H.length], face = F && !(k === 0 && (o.kind === 'door' || o.kind === 'open')) ? proud : 0; kit.poly(F ? stone : wall, [at(...p, face), at(...q, face), at(...q, -D), at(...p, -D)], F ? sc : col); });
+    // Reveal: the thickness of the wall, from the face of the frame where there is one; the sill of a door reaches as far, over the back of its step.
+    H.forEach((p, k) => { const q = H[(k + 1) % H.length], face = F ? proud : 0; kit.poly(F ? stone : wall, [at(...p, face), at(...q, face), at(...q, -D), at(...p, -D)], F ? sc : col); });
     if (F) {
       const G = outline(o, F), door = o.kind === 'door' || o.kind === 'open', from = door ? 1 : 0; if (door) { G[0][1] = G[1][1] = o.z; }
       for (let k = from; k < H.length; k++) { const j = (k + 1) % H.length; put(kit, stone, [H[k], G[k], G[j], H[j]], proud, sc); kit.poly(stone, [at(...G[k], proud), at(...G[k]), at(...G[j]), at(...G[j], proud)], sc); }

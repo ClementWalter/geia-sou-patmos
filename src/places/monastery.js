@@ -7,16 +7,16 @@ export const ABBEY = [-1368, -1594];
 const DRESSED = [1, 1.12, 1.42], BELFRY = [.4, .47, .6], EDGE = [.6, .6, .58];
 const LIME = [.8, .79, .76], ROOF = [.72, .7, .66], IRON = [.03, .03, .03], DARK = [.24, .15, .1], RAIL = [.34, .09, .06];
 // Honey stone, warmer where lichen grows on the sides that face the morning sun, greyer to the north.
-const stoneAt = (n, seed, tone = 1) => { const s = Math.max(0, n[0] * .8 - n[1] * .4), N = ramp(-.1, .8, n[1]), v = (.86 + .12 * hash(seed, 71)) * tone * (1 - .16 * Math.min(1, s)); return [v * (1 + .06 * s) * (1 - .04 * N), v * (.95 - .02 * s) * (1 + .13 * N), v * (.88 - .13 * s) * (1 + .3 * N)]; };
+const stoneAt = (n, seed, tone = 1) => { const s = Math.max(0, n[0] * .8 - n[1] * .4), N = ramp(-.1, .8, n[1]), v = (.86 + .12 * hash(seed, 71)) * tone * (1 - .16 * Math.min(1, s)); return [v * (1 + .06 * s) * (1 - .04 * N), v * (.95 - .02 * s) * (1 + .06 * N), v * (.88 - .13 * s) * (1 + .13 * N)]; };
 
 // Rubble and dressed blocks brought to one family of tones.
 const TONE = {rubble: [1.12, 1.28, 1.75], sandstone: [1.24, 1.6, 2.3]}, toned = (name, c) => TONE[name] ? c.map((v, k) => v * TONE[name][k]) : c;
-// Battlements along the edges of an outline: small, close, two-horned, some of them limed.
+// Battlements along the edges of an outline: small, close, two-horned, some of those that look south limed.
 function merlons(kit, P, z, {step = 1.5, wide = .98, high = 1.1, deep = .45, limed = 0, tone = 1, bare = () => false} = {}) {
   P.forEach((p, i) => {
     const q = P[(i + 1) % P.length], {l, d, n} = along(p, q), N = Math.max(1, Math.round(l / step)), w = l / N; if (l < .7) return;
     for (let k = 0; k < N; k++) {
-      const t = (k + .5) * w, white = hash(i, k, 73) < limed, h = high * (.92 + .16 * hash(i, k, Math.round(p[0]))), name = white ? 'plaster_old' : 'sandstone', c = white ? LIME : toned('sandstone', stoneAt(n, i * 31 + k, tone)), at = (u, o) => [p[0] + d[0] * (t + u) - n[0] * o, p[1] + d[1] * (t + u) - n[1] * o], m = wide * w / step / 2; if (bare(...at(0, .2))) continue;
+      const t = (k + .5) * w, white = n[1] < -.2 && hash(i, k, 73) < limed, h = high * (.92 + .16 * hash(i, k, Math.round(p[0]))), name = white ? 'plaster_old' : 'sandstone', c = white ? LIME : weathered(toned('sandstone', stoneAt(n, i * 31 + k, tone))).map(v => v * 1.12), at = (u, o) => [p[0] + d[0] * (t + u) - n[0] * o, p[1] + d[1] * (t + u) - n[1] * o], m = wide * w / step / 2; if (bare(...at(0, .2))) continue;
       for (const g of [-1, 1]) { const [a, b] = g < 0 ? [-m, 0] : [0, m], C = [at(a, 0), at(b, 0), at(b, deep), at(a, deep)], H = g < 0 ? [h, h * .66, h * .66, h] : [h * .66, h, h, h * .66]; kit.skin(name, C, z, C, H.map(v => z + v), c); kit.poly(name, C.map((v, f) => [...v, z + H[f]]), c); }
     }
   });
@@ -27,8 +27,8 @@ const smooth = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = ramp(
 const HEEL = 222;
 // Colour of the masonry at a point: brown, grey and buff stones side by side; `ochre` is the share of lichen.
 const mason = (base, ochre = 0) => p => {
-  const k0 = .42 + .25 * Math.min(1, ochre * 2);
-  const u = p[0] - p[1] * .63, z = p[2], fine = smooth(u / .8, z / .55), brown = ramp(.5, .72, fine), grey = ramp(.5, .75, smooth(u / 1.2 + 20, z / .8 + 7)), m = ramp(.28, .62, .7 * smooth(u / 3.1, z / 2.3) + .3 * fine) * ochre, v = (.66 + .56 * smooth(u / 4.5 + 5, z / 5.5)) * (.66 + .34 * ramp(HEEL, HEEL + 11, z + 3 * smooth(u / 3 + 9, 2)));
+  const k0 = .6 + .2 * Math.min(1, ochre * 2);
+  const u = p[0] - p[1] * .63, z = p[2], fine = smooth(u / .8, z / .55), brown = ramp(.5, .72, fine), grey = ramp(.5, .75, smooth(u / 1.2 + 20, z / .8 + 7)), m = ramp(.28, .62, .7 * smooth(u / 3.1, z / 2.3) + .3 * fine) * ochre, v = (.5 + .88 * smooth(u / 4.5 + 5, z / 5.5)) * (.66 + .34 * ramp(HEEL, HEEL + 11, z + 3 * smooth(u / 3 + 9, 2)));
   return base.map((c, k) => c * v * (1 - k0 * brown * [.2, .29, .36][k]) * (1 + k0 * grey * [-.05, .02, .14][k]) * (1 + m * [.25, .05, -.4][k]));
 };
 const sunny = n => ramp(.1, .8, .92 * n[0] - .38 * n[1]);
@@ -36,8 +36,8 @@ const sunny = n => ramp(.1, .8, .92 * n[0] - .38 * n[1]);
 const weathered = base => base.map((v, k) => v * [.46, .465, .455][k]), warmed = base => base.map((v, k) => v * [.54, .53, .49][k]);
 // Smaller stones on the last `n` coordinates laid in a sheet.
 const finer = (s, n) => { for (let k = s.uv.length - n; k < s.uv.length; k++) s.uv[k] *= 1.45; };
-function slope(kit, A, B, C, D, n, base) {
-  const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / .9)), H = Math.max(2, Math.round(Math.hypot(...D.map((v, k) => v - A[k])) / .8)), tint = mason(warmed(base), .4 * sunny(n));
+function slope(kit, A, B, C, D, n, base, ochre = .4 * sunny(n)) {
+  const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / .9)), H = Math.max(2, Math.round(Math.hypot(...D.map((v, k) => v - A[k])) / .8)), tint = mason(warmed(base), ochre);
   const at = (i, j) => mix(mix(A, B, i / W), mix(D, C, i / W), j / H);
   for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) { const Q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; kit.poly('sandstone', Q, Q.map(tint)); finer(kit.sheet('sandstone'), 8); }
 }
@@ -52,7 +52,7 @@ function drum(kit, name, P, z0, Q, z1, base, small = false) {
 /* Great sloping foot of the north-east corner: one plane against the east wall, rising towards the round tower, one against the north-east wall, closed to the south, with narrow slits. Returns its foot. */
 function talus(kit, z, top, base) {
   const S = [-1335, -1589.6], E = [-1334.6, -1573.7], N = [-1345.7, -1567.1], up = (p, h) => [...p, h], s = up([-1338.6, -1581.6], top + 2.6), e = up([-1336.9, -1575.2], top), n = up([-1346.7, -1570], top);
-  slope(kit, up(S, z), up(E, z), e, s, along(S, E).n, base); slope(kit, up(E, z), up(N, z), n, e, along(E, N).n, base.map((v, k) => v * [.94, 1, 1.1][k]));
+  slope(kit, up(S, z), up(E, z), e, s, along(S, E).n, base, .8); slope(kit, up(E, z), up(N, z), n, e, along(E, N).n, base, .7);
   const slit = (A, B, C, D, u, v) => { const m = (p, q, t) => p.map((c, k) => c + (q[k] - c) * t), q = m(m(A, B, u), m(D, C, u), v); kit.box('wood', q[0], q[1], q[2], .16, .5, .95, Math.atan2(B[1] - A[1], B[0] - A[0]), [.05, .05, .05]); };
   for (const [u, v] of [[.42, .62], [.8, .5]]) slit(up(S, z), up(E, z), e, s, u, v); for (const [u, v] of [[.2, .72], [.5, .6], [.82, .74]]) slit(up(E, z), up(N, z), n, e, u, v);
   slope(kit, up([-1341, -1589.6], z), up(S, z), s, up([-1341, -1584], top + 2.6), [0, -1], base); return [[-1341, -1589.6], S, E, N, [-1347, -1571]];
@@ -81,12 +81,12 @@ function bastion(kit, near, P, top, {lean = 0, knee = 0, course = false, soft = 
       const mid = k => [(F[k][0] * .42 + P[k][0] * .58), (F[k][1] * .42 + P[k][1] * .58), foot[k] + (K[k] - foot[k]) * .5], n = along(p, q).n, tone0 = toned('sandstone', c);
       slope(kit, [...F[i], foot[i]], [...F[j], foot[j]], mid(j), mid(i), n, tone0); slope(kit, mid(i), mid(j), [...q, K[j]], [...p, K[i]], n, tone0);
     }
-    const holes = win(i, l).filter(o => top - o.down - .3 > Math.max(K[i], K[j]) && o.t > o.w / 2 + .35 && o.t < l - o.w / 2 - .35).map(o => ({kind: 'window', frame: .15, stoneCol: DRESSED, col: DARK, deep: .35, ...o, z: top - o.down}));
+    const holes = win(i, l).filter(o => top - o.down - .3 > Math.max(K[i], K[j]) && o.t > o.w / 2 + .35 && o.t < l - o.w / 2 - .35).map(o => ({kind: 'window', frame: .15, stoneCol: BELFRY, col: DARK, deep: .35, ...o, z: top - o.down}));
     facade(kit, near, p, q, [K[i], K[j]], top, holes, {wall: stone, col: mason(weathered(toned(stone, c)), .1 * sunny(along(p, q).n)), stone: 'ashlar', stoneCol: DRESSED});
   });
-  if (course) { const G = grow(P, .16), c = DRESSED; const z = Math.max(...K); kit.skin('ashlar', G, z - .14, G, z + .14, c, soft); kit.skin('ashlar', G, z + .14, P, z + .26, c, soft); kit.skin('ashlar', P, z - .3, G, z - .14, c, soft); }
+  if (course) { const G = grow(P, .16), c = BELFRY; const z = Math.max(...K); kit.skin('ashlar', G, z - .14, G, z + .14, c, soft); kit.skin('ashlar', G, z + .14, P, z + .26, c, soft); kit.skin('ashlar', P, z - .3, G, z - .14, c, soft); }
   // Inner face of the parapet and the roof behind it.
-  const I = grow(P, -.5), r = top - walk; P.forEach((p, i) => { const j = (i + 1) % P.length; kit.poly('plaster_old', [[...I[j], r], [...I[i], r], [...I[i], top], [...I[j], top]], LIME); kit.poly('sandstone', [[...p, top], [...P[j], top], [...I[j], top], [...I[i], top]], toned('sandstone', colour(i))); });
+  const I = grow(P, -.5), r = top - walk; P.forEach((p, i) => { const j = (i + 1) % P.length; kit.poly('plaster_old', [[...I[j], r], [...I[i], r], [...I[i], top], [...I[j], top]], LIME); kit.poly('sandstone', [[...p, top], [...P[j], top], [...I[j], top], [...I[i], top]], weathered(toned('sandstone', colour(i)))); });
   kit.flat(roof, P, r, roofCol); merlons(kit, P, top, {limed, tone, bare});
 }
 
@@ -229,7 +229,9 @@ export const TERRACES = [
   [[[-1404, -1625], [-1390, -1626.8], [-1377, -1628.6], [-1362, -1629.4]], 1.7],
   [[[-1396, -1629], [-1386.2, -1631.1], [-1362, -1631.6], [-1348, -1631.2]], 1.3],
   [[[-1425, -1626], [-1413, -1630.4], [-1402, -1635], [-1391, -1637.6]], 1, true]];
-const TREES = [[-1395.5, -1612.4, 3, 'pine'], [-1401, -1613.4, 2.6, 'pine'], [-1383.4, -1617.4, 1.5, 'cypress'], [-1364.4, -1617.6, 1.7, 'cypress'], [-1352.6, -1621.6, 2.8, 'pine'], [-1346, -1621.6, 2.8, 'pine'], [-1343.4, -1617.6, 2.4, 'carob'], [-1376, -1622.4, 1.2, 'cypress'], [-1386, -1625.2, 1.3, 'cypress'], [-1359.5, -1627, 1.9, 'pine'], [-1370, -1628.2, 1.2, 'cypress'], [-1350, -1629.4, 1.4, 'cypress'], [-1374.5, -1633.8, 2, 'carob'], [-1400, -1622.6, 1.5, 'fig'], [-1411, -1624.2, 1.7, 'olive']];
+const TREES = [[-1395.5, -1612.4, 3, 'pine'], [-1401, -1613.4, 2.6, 'pine'], [-1383.4, -1617.4, 1.5, 'cypress'], [-1364.4, -1617.6, 1.7, 'cypress'], [-1352.6, -1621.6, 2.8, 'pine'], [-1346, -1621.6, 2.8, 'pine'], [-1343.4, -1617.6, 2.4, 'carob'], [-1376, -1622.4, 1.2, 'cypress'], [-1386, -1625.2, 1.3, 'cypress'], [-1359.5, -1627, 1.9, 'pine'], [-1370, -1628.2, 1.2, 'cypress'], [-1350, -1629.4, 1.4, 'cypress'], [-1374.5, -1633.8, 2, 'carob'], [-1400, -1622.6, 1.5, 'fig'], [-1411, -1624.2, 1.7, 'olive'],
+  // Dark trees at the foot of the north walls, between the towers.
+  [-1384, -1571.5, 3.8, 'pine'], [-1388, -1572.6, 3.4, 'carob'], [-1393.4, -1575, 3.8, 'pine'], [-1380, -1568, 3.2, 'carob'], [-1372, -1567.8, 2.8, 'carob'], [-1384, -1560, 2.6, 'pine'], [-1378, -1559.6, 2.2, 'carob'], [-1390, -1561, 2.4, 'carob'], [-1390.6, -1573.6, 1.4, 'mastic'], [-1382, -1569.8, 1.3, 'mastic']];
 function garden(kit) {
   world.planted ||= [];
   for (const [P, high, white] of TERRACES) for (let i = 1; i < P.length; i++) {

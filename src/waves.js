@@ -67,4 +67,8 @@ const LINED = [[-1831, 238, 130]];
 export const lined = (x, y) => LINED.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);
 // Bays where seagrass grows from a metre down: x, y, radius.
 export const MEADOW = [-125, -2160, 330];
+// Shallow bay of Agriolivado: turquoise clearings between large fields of seagrass: x, y, radius.
+export const FIELDS = [-690, 2140, 400];
+// Bay of Meloi, whose bed falls away a few steps from the sand: x, y, radius.
+export const FALL = [-690, 1050, 330];
 export const broad = (x, y) => BROAD.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);

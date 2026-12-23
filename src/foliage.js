@@ -254,20 +254,25 @@ const QUAD = new THREE.PlaneGeometry(2, 2); let flatMats;
 export const FROM = {value: 90};
 export function flatMaterial() {
   if (flatMats) return flatMats; const f = flatSheet(), shared = s => Object.assign(s.uniforms, {uFlatC: {value: f.c.texture}, uFlatN: {value: f.n.texture}, uFrames: {value: f.frames}, uFrom: FROM, uEyeAt: eye});
-  const vertex = s => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 plant; varying vec2 vFlat; varying vec2 vYaw; uniform vec4 uFrames[${ROWN}]; uniform float uFrom; uniform vec3 uEyeAt;`).replace('#include <begin_vertex>', `
+  const vertex = s => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 plant; varying vec2 vFlat; varying vec2 vYaw; varying float vDeep; uniform vec4 uFrames[${ROWN}]; uniform float uFrom; uniform vec3 uEyeAt;`).replace('#include <begin_vertex>', `
   vec4 fr = uFrames[int(plant.x + 0.5)]; mat4 inst = instanceMatrix; float sx = length(inst[0].xyz), sy = length(inst[1].xyz); vYaw = vec2(inst[0].x, -inst[0].z) / sx; vec3 mid = inst[3].xyz + inst[1].xyz * fr.y + inst[0].xyz * fr.z + inst[2].xyz * fr.w;
   vec3 eyeward = isOrthographic ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(cameraPosition - mid); float gap = distance(uEyeAt, inst[3].xyz), lift = asin(clamp(eyeward.y, -1.0, 1.0));
   float turn = atan(eyeward.x, eyeward.z) - atan(vYaw.y, vYaw.x), side = mod(floor(turn / 6.2832 * ${VIEWS}.0 + 0.5), ${VIEWS}.0), high = lift > ${((LIFT[0] + LIFT[1]) / 2).toFixed(2)} ? 1.0 : 0.0;
-  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), eyeward) + vec3(1e-5, 0.0, 0.0)), over = cross(eyeward, right); float shown = gap > uFrom * plant.y ? 1.0 : 0.0;
+  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), eyeward) + vec3(1e-5, 0.0, 0.0)), over = cross(eyeward, right); float shown = gap > uFrom * plant.y ? 1.0 : 0.0; vDeep = plant.y > 0.9 ? smoothstep(110.0, 380.0, gap) : 0.0;
   vFlat = (vec2(high * ${VIEWS}.0 + side, plant.x) + 0.5 + position.xy * 0.496) / vec2(${2 * VIEWS}.0, ${ROWN}.0);
   vec3 transformed = shown * fr.x * (right * position.x * sx + over * position.y * mix(sy, sx, high * 0.5)); vec3 flatMid = mid;`)
     .replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * vec4(flatMid + transformed, 1.0); gl_Position = projectionMatrix * mvPosition;').replace('#include <worldpos_vertex>', '#if defined(USE_ENVMAP) || defined(DISTANCE) || defined(USE_SHADOWMAP) || defined(USE_TRANSMISSION) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = modelMatrix * vec4(flatMid + transformed, 1.0);\n#endif'); };
   const m = hook(new THREE.MeshStandardMaterial({side: THREE.DoubleSide, alphaTest: .4, roughness: .85, metalness: 0}), s => {
     shared(s); vertex(s);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFlat, vYaw; uniform sampler2D uFlatC, uFlatN; const float leafy = 1.0;').replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + THROUGH)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFlat, vYaw; varying float vDeep; uniform sampler2D uFlatC, uFlatN; const float leafy = 1.0;').replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + THROUGH)
       .replace('#include <map_fragment>', 'vec4 fc = texture2D(uFlatC, vFlat), fn = texture2D(uFlatN, vFlat); { vec2 q = vFlat * ' + `vec2(${2 * VIEWS * CELL}.0, ${ROWN * CELL}.0)` + '; float lod = 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q)))); diffuseColor.a = fc.a * (1.0 + 0.25 * max(0.0, lod)); } fc.rgb /= max(fc.a, 0.05); diffuseColor.rgb = fc.rgb * fc.rgb;')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 fm = fn.xyz / max(fc.a, 0.05) * 2.0 - 1.0; fm = vec3(vYaw.x * fm.x + vYaw.y * fm.z, fm.y, -vYaw.y * fm.x + vYaw.x * fm.z); vec3 normal = normalize((viewMatrix * vec4(fm, 0.0)).xyz), nonPerturbedNormal = normal;')
-      .replace('#include <aomap_fragment>', '{ float shade = clamp(fn.a / max(fc.a, 0.05), 0.0, 1.0); reflectedLight.indirectDiffuse *= vec3(1.16, 1.08, 0.72) * (0.4 + 0.8 * shade + 0.55 * max(0.0, fm.y)); reflectedLight.indirectSpecular *= shade * 0.3; reflectedLight.directDiffuse *= 0.2 + 0.42 * shade; reflectedLight.directSpecular *= 0.5 * shade; }');
+      .replace('#include <aomap_fragment>', `{ float shade = clamp(fn.a / max(fc.a, 0.05), 0.0, 1.0); reflectedLight.indirectDiffuse *= vec3(1.16, 1.08, 0.72) * (0.4 + 0.8 * shade + 0.55 * max(0.0, fm.y)); reflectedLight.indirectSpecular *= shade * 0.3; reflectedLight.directDiffuse *= 0.2 + 0.42 * shade; reflectedLight.directSpecular *= 0.5 * shade;
+        // Far off a crown is black-green on its shaded side and at its foot, where near models show the gaps between their boughs.
+        #if NUM_DIR_LIGHTS > 0
+        float open = 0.75 * fm.y + 0.55 * dot(normal, directionalLights[0].direction), deep = mix(1.0, 0.3 + 0.75 * smoothstep(-0.25, 0.75, open), vDeep); reflectedLight.directDiffuse *= deep; reflectedLight.indirectDiffuse *= deep;
+        #endif
+      }`);
   }, 'flat');
   const d = hook(new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, alphaTest: .4, side: THREE.DoubleSide}), s => { shared(s); vertex(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFlat; uniform sampler2D uFlatC;').replace('#include <map_fragment>', 'diffuseColor.a = texture2D(uFlatC, vFlat).a;'); }, 'flatDepth');
   return flatMats = {m, d};

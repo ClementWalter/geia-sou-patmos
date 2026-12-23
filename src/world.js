@@ -177,8 +177,10 @@ function groundMaterial(map, box) {
   // Pebbles a few centimetres long: two turned layers in patches, so that none repeats in sight, dark between the stones, in clouds of grey and warm.
   Matter pebbly(vec2 q, vec2 dx, vec2 dy, vec3 N, float cloud) {
     const mat2 M = mat2(0.8, 0.6, -0.6, 0.8); const vec3 X = vec3(1.0, 0.0, 0.0), Z = vec3(0.0, 0.0, -1.0); float t = smoothstep(0.42, 0.58, nn(q * 0.43 + 3.0)); Matter r;
+    // Far off the picture softens and specks that never repeat take over from its stones.
+    float melt = smoothstep(0.03, 0.09, min(length(dx), length(dy))); dx *= 1.0 + 3.0 * melt; dy *= 1.0 + 3.0 * melt;
     if (t < 0.99) r = laid(PEBBLES, q * 1.7, dx * 1.7, dy * 1.7, X, Z, N, 2.4); if (t > 0.01) { Matter b = laid(PEBBLES, M * q * 1.45, M * dx * 1.45, M * dy * 1.45, 0.8 * X - 0.6 * Z, 0.6 * X + 0.8 * Z, N, 2.4); if (t > 0.99) r = b; else r = blend(r, b, t); }
-    r.c = pow(mix(r.c, vec3(dot(r.c, vec3(0.333))), 0.35), vec3(1.6)) * mix(0.55, 1.05, r.m.r) * mix(vec3(0.9, 0.93, 0.97), vec3(1.1, 1.05, 0.98), 0.6 * cloud + 0.4 * nn(q * 0.9)); return r;
+    r.c = pow(mix(r.c, vec3(dot(r.c, vec3(0.333))), 0.35), vec3(1.6)) * mix(0.55, 1.05, r.m.r) * mix(vec3(0.9, 0.93, 0.97), vec3(1.1, 1.05, 0.98), 0.6 * cloud + 0.4 * nn(q * 0.9)); if (melt > 0.0) r.c *= 1.0 + melt * (0.55 * (nn(M * q * 4.7 + 9.0) - 0.5) + 0.6 * (nn(q * 9.1) - 0.5)); return r;
   }
   // Sand laid at two sizes, one turned, in patches; its dark marks melt with distance, where their repeat would show as dots.
   Matter sandy(vec2 q, vec2 g1, vec2 g2, vec3 X, vec3 Z, vec3 N) {
@@ -186,6 +188,14 @@ function groundMaterial(map, box) {
     if (t < 0.99) s = laid(SAND, q, g1, g2, X, Z, N, 1.0);
     if (t > 0.01) { Matter o = laid(SAND, R * q + 3.7, R * g1, R * g2, 0.545 * X - 0.839 * Z, 0.839 * X + 0.545 * Z, N, 1.0); if (t > 0.99) s = o; else s = blend(s, o, t); }
     s.c = max(s.c, vec3(0.88 * smoothstep(0.008, 0.035, max(length(g1), length(g2))))); return s;
+  }
+  // Tracks trodden over the flat of Psili Ammos: past the huts to the beach on either side, and down the middle. 0 to 1.
+  float leg(vec2 q, vec2 a, vec2 b) { vec2 d = b - a; return length(q - a - d * clamp(dot(q - a, d) / dot(d, d), 0.0, 1.0)); }
+  float tracks(vec2 q) {
+    if (length(q - vec2(-1435.0, -4850.0)) > 75.0) return 0.0; vec2 w = q + 2.4 * (vec2(nn(q * 0.09), nn(q * 0.09 + 31.0)) - 0.5) + 0.5 * (vec2(nn(q * 0.6), nn(q * 0.6 + 17.0)) - 0.5);
+    float d = min(min(leg(w, vec2(-1381.0, -4804.0), vec2(-1401.0, -4812.0)), leg(w, vec2(-1401.0, -4812.0), vec2(-1421.0, -4828.0))), min(leg(w, vec2(-1421.0, -4828.0), vec2(-1433.0, -4847.0)), leg(w, vec2(-1433.0, -4847.0), vec2(-1450.0, -4888.0))));
+    d = min(d, min(leg(w, vec2(-1421.0, -4828.0), vec2(-1444.0, -4831.0)), min(leg(w, vec2(-1444.0, -4831.0), vec2(-1467.0, -4838.0)), leg(w, vec2(-1467.0, -4838.0), vec2(-1478.0, -4888.0)))));
+    return (1.0 - smoothstep(0.5, 1.7, d)) * (0.65 + 0.35 * nn(q * 0.35));
   }
   // Dry sand full of footprints: worn bowls of 25 to 40 cm side by side, lit on one flank and shaded on the other. xy: slope, z: height 0 to 1.
   vec3 bowls(vec2 q) {
@@ -217,8 +227,8 @@ function groundMaterial(map, box) {
       vec3 dry = mix(vec3(0.05, 0.04, 0.02), vec3(0.17, 0.112, 0.06), smoothstep(0.025, 0.13, told)); dry = mix(dry, vec3(0.34, 0.245, 0.145), smoothstep(0.12, 0.36, told)) * mix(vec3(1.04, 0.97, 0.95), vec3(1.05, 1.0, 0.82), nn(q * 0.007) * 0.6 + n0 * 0.4);
       vec3 land = mix(photo * vec3(0.8, 0.72, 0.6), dry, (0.8 - 0.3 * smoothstep(0.35, 0.6, told)) * open);
       // Earth, bushes and broken stone in the colours of each hill; level ground keeps more of its own.
-      vec3 earth, bush, broken; float near;
-${world.scrub.map(([x, y, r, ...c], i) => { const [e, b, k] = c.map(h => `vec3(${lin(h).toArray().map(v => v.toFixed(4))})`); return i ? `  near = 1.0 - smoothstep(${(r * .6).toFixed(1)}, ${r.toFixed(1)}, distance(q, vec2(${x.toFixed(1)}, ${y.toFixed(1)}))); earth = mix(earth, ${e}, near); bush = mix(bush, ${b}, near); broken = mix(broken, ${k}, near);` : `  earth = ${e}; bush = ${b}; broken = ${k};`; }).join('\n')}
+      vec3 earth, bush, broken; float near; vec3 strewing = vec3(1.0, 0.0, 0.0);
+${world.scrub.map(([x, y, r, ...c], i) => { const [e, b, k] = c.slice(0, 3).map(h => `vec3(${lin(h).toArray().map(v => v.toFixed(4))})`); return i ? `  near = 1.0 - smoothstep(${(r * .6).toFixed(1)}, ${r.toFixed(1)}, distance(q, vec2(${x.toFixed(1)}, ${y.toFixed(1)}))); earth = mix(earth, ${e}, near); bush = mix(bush, ${b}, near); broken = mix(broken, ${k}, near); strewing = mix(strewing, vec3(${[c[3] ?? 1, c[4] ?? 0, c[5] ?? 0].map(v => v.toFixed(2))}), near);` : `  earth = ${e}; bush = ${b}; broken = ${k};`; }).join('\n')}
   // Close by, the scrub stands by itself on earth lighter than hill and scrub together.
   earth *= mix(1.9, 1.0, smoothstep(25.0, 140.0, d));
   land = mix(land, earth * (0.62 + 0.76 * smoothstep(0.05, 0.4, told)), hill * mix(0.25, 1.0, smoothstep(0.04, 0.14, slope)));
@@ -227,19 +237,28 @@ ${world.scrub.map(([x, y, r, ...c], i) => { const [e, b, k] = c.map(h => `vec3($
   if (grassy < 0.99) mt = laid(SOIL, q, g1, g2, X, Z, N, 1.2); if (grassy > 0.01) { Matter t = laid(GRASS, q1, mat2(0.8, 0.6, -0.6, 0.8) * g1, mat2(0.8, 0.6, -0.6, 0.8) * g2, X, Z, N, 1.0); if (grassy > 0.99) mt = t; else mt = blend(mt, t, grassy); }
   vec3 c = land * mt.c * (0.86 + 0.28 * n1);
   // Unevenness of the ground at four sizes, for what lies close by.
-  float t5 = nn(q2 * 0.21 + 9.0), t1 = nn(q1 * 1.1 + 4.0), t03 = mix(0.5, nn(q * 3.7), SEEN(0.3)), t01 = mix(0.5, nn(q2 * 11.0), SEEN(0.1)), close = open * (1.0 - smoothstep(60.0, 170.0, d));
-  // Close by: greyer earth, darker crumbs, straw and pale dust, mixed at a hand to half a metre.
-  float dusty = smoothstep(0.44, 0.6, 0.2 * (1.0 - t1) + 0.42 * t03 + 0.38 * t01), straw = smoothstep(0.5, 0.64, 0.6 * nn(q1 * 1.7 + 31.0) + 0.4 * t03), crumb = 1.0 - smoothstep(0.32, 0.46, 0.45 * t03 + 0.55 * t01);
-  vec3 pale = mix(c, vec3(dot(c, vec3(0.333))) * vec3(1.12, 1.0, 0.9), 0.4) * 1.55; pale *= mix(vec3(1.0), vec3(1.14, 1.1, 0.96), straw); pale *= mix(vec3(1.0), vec3(1.35, 1.33, 1.3), 0.4 * dusty); pale *= mix(1.0, 0.75, crumb); c = mix(c, pale, close);
+  float t5 = nn(q2 * 0.21 + 9.0), t1 = nn(q1 * 1.1 + 4.0), t03 = 0.5, t01 = 0.5, fine = 1.0 - smoothstep(14.0, 25.0, d), close = open * (1.0 - smoothstep(60.0, 170.0, d)); if (fine > 0.0) { t03 = mix(0.5, nn(q * 3.7), fine); t01 = mix(0.5, nn(q2 * 11.0), fine * SEEN(0.1)); }
+  // Close by: greyer earth; within 25 m darker crumbs, straw and pale dust, mixed at a hand to half a metre.
+  if (close > 0.0) { vec3 pale = mix(c, vec3(dot(c, vec3(0.333))) * vec3(1.12, 1.0, 0.9), 0.4) * 1.55, tone = vec3(1.06, 1.05, 1.0);
+    if (fine > 0.0) { float dusty = smoothstep(0.44, 0.6, 0.2 * (1.0 - t1) + 0.42 * t03 + 0.38 * t01), straw = smoothstep(0.5, 0.64, 0.6 * nn(q1 * 1.7 + 31.0) + 0.4 * t03), crumb = 1.0 - smoothstep(0.32, 0.46, 0.45 * t03 + 0.55 * t01);
+      tone = mix(tone, mix(vec3(1.0), vec3(1.14, 1.1, 0.96), straw) * mix(vec3(1.0), vec3(1.35, 1.33, 1.3), 0.4 * dusty) * mix(1.0, 0.75, crumb), fine); }
+    c = mix(c, pale * tone, close); }
+  // Patches of very unequal size, 1 to 15 m, with ragged edges, broad in some places and mere specks in others: uneven parts rock from earth, crowded gathers scrub and leaves gaps.
+  vec2 bent = q1 + 9.0 * vec2(nn(q2 * 0.09 + 3.0), nn(q * 0.09 + 21.0)); float uneven = 0.36 * nn(bent * 0.066) + 0.28 * nn(bent.yx * 0.17 + 5.0) + 0.2 * n1 + 0.16 * n2 + 0.32 * (nn(q2 * 0.017 + 8.0) - 0.5), crowded = smoothstep(0.4, 0.6, 0.45 * nn(bent.yx * 0.055 + 40.0) + 0.3 * nn(bent * 0.21 + 11.0) + 0.25 * n2);
+  if (strewing.z > 0.01) uneven = mix(uneven, 0.38 * n1 + 0.36 * nn(q2 * 0.62 + 3.0) + 0.26 * n2, strewing.z);
   // Cushions of scrub seen from afar, thicker where the photo is dark.
   float thick = clamp(0.52 + 0.6 * smoothstep(0.2, 0.05, lum) + 0.7 * (n0 - 0.5) + 0.4 * vCrag, 0.08, 0.95) * 1.2 * (1.0 - 0.55 * smoothstep(0.55, 1.0, slope));
   // Drifts where the scrub closes, tens of metres wide.
   float drift = smoothstep(0.42, 0.68, 0.6 * nn(q1 * 0.02 + 5.0) + 0.4 * nn(q2 * 0.075)); thick += 0.3 * drift; c = mix(c, bush * (1.3 + 0.8 * n1), 0.5 * drift * hill * (1.0 - close));
-  for (int k = 0; k < 2; k++) { float s = k == 0 ? 2.3 : 5.2, a = SEEN(s * 0.5) * (k == 0 ? smoothstep(26.0, 58.0, d) : 0.8 * smoothstep(40.0, 90.0, d)); if (a * hill < 0.01) continue;
-    vec3 b = discs(k == 0 ? q1 : q2, s, thick), t = bush * (0.6 + 0.8 * b.z); c = mix(c, t * (0.5 + 0.8 * b.y) * (0.7 + 0.6 * n2), a * hill * b.x); }
+  // On flat ground they melt into dry grass, and nowhere do they stand out one by one at less than 200 m.
+  float lush = mix(0.08, 1.0, smoothstep(0.12, 0.3, slope)) * mix(0.4, 1.0, smoothstep(70.0, 220.0, d));
+  for (int k = 0; k < 2; k++) { float s = k == 0 ? 2.3 : 5.2, a = lush * SEEN(s * 0.5) * (k == 0 ? smoothstep(26.0, 58.0, d) : 0.8 * smoothstep(40.0, 90.0, d)); if (a * hill < 0.01) continue;
+    vec3 b = discs(k == 0 ? q1 : q2, s, thick * (0.2 + 1.3 * crowded)), t = bush * (0.6 + 0.8 * b.z); c = mix(c, t * (0.5 + 0.8 * b.y) * (0.7 + 0.6 * n2), a * hill * b.x); }
+  // Scrub closed into clumps of 3 to 10 m.
+  if (strewing.y > 0.01) c = mix(c, bush * (0.8 + 0.7 * n2), strewing.y * hill * (1.0 - close) * smoothstep(0.5, 0.58, 0.55 * nn(q1 * 0.13 + 17.0) + 0.3 * nn(q2 * 0.37) + 0.15 * n2 + 0.1 * smoothstep(25.0, 60.0, vP.y)));
   // Broken stone lying between the cushions, seen from afar; the largest towards the summits.
   for (int k = 0; k < 3; k++) { float s = k == 0 ? 1.7 : k == 1 ? 4.1 : 10.5, a = (k == 2 ? smoothstep(35.0, 80.0, vP.y) : 1.0) * SEEN(s * 0.5) * smoothstep(20.0, 50.0, d) * hill * smoothstep(0.14, 0.28, slope); if (a < 0.01) continue;
-    vec3 b = discs((k == 0 ? q2 : q1) + 31.0 + 9.0 * float(k), s, (k == 0 ? 0.55 : 0.8) * vCrag * (0.5 + n0)); c = mix(c, broken * (0.85 + 0.3 * b.z) * (0.45 + 0.9 * smoothstep(0.0, 0.5, b.y)) * (0.75 + 0.5 * n2), 0.9 * a * smoothstep(0.1, 0.5, b.x)); }
+    vec3 b = discs((k == 0 ? q2 : q1) + 31.0 + 9.0 * float(k), s, (k == 0 ? 0.55 : 0.8) * vCrag * 2.0 * smoothstep(0.42, 0.62, uneven) * strewing.x); c = mix(c, broken * (0.85 + 0.3 * b.z) * (0.45 + 0.9 * smoothstep(0.0, 0.5, b.y)) * (0.75 + 0.5 * n2), 0.9 * a * smoothstep(0.1, 0.5, b.x)); }
   // Dry-stone walls along the contours.
   float zone = min(sin(q.x * 0.0091 + 1.3 * sin(q.y * 0.0047)) + sin(q.y * 0.0083 + 1.1 * sin(q.x * 0.0053) + 2.0), 0.55 + sin(q.x * 0.043 + 1.6 * sin(q.y * 0.029)) + sin(q.y * 0.037 + 1.4 * sin(q.x * 0.023))), lv = vP.y / ${RISE.toFixed(1)} + 0.18 * sin(q.x * 0.05) + 0.16 * sin(q.y * 0.061), off = (fract(lv + 0.5) - 0.5) * ${RISE.toFixed(1)} / max(slope, 0.12);
   float steps = 0.0;
@@ -255,22 +274,24 @@ ${world.rugged.filter(w => !w[3]).map(([x, y, r]) => `  untilled = max(untilled,
   float up = (fract(lv + 0.5) - 0.5) * ${RISE.toFixed(1)}, sharp = max(0.12, px * slope); c = mix(c, c * vec3(1.3, 1.22, 1.0), steps * 0.8 * (0.3 + 0.7 * kept) * (1.0 - smoothstep(0.6, 1.7, up)) * step(0.0, up));
   c = mix(c, vec3(0.05, 0.043, 0.032) * (0.6 + 0.8 * n2), steps * smoothstep(60.0, 200.0, d) * (1.0 - smoothstep(0.5 - sharp, 0.5 + sharp, abs(up + 0.3))) * 0.75 * kept);
   // Bare rock on steep ground and along the water: ochre by the sea, grey-pink above.
-  float sea = 1.0 - smoothstep(25.0, 80.0, vTown.y + 40.0 * (n0 - 0.5)), rocky = open * max(smoothstep(0.5, 0.72, slope + 0.4 * (n1 - 0.5) + 0.9 * vCrag * smoothstep(0.42, 0.62, n1 * 0.45 + n2 * 0.55)), sea * smoothstep(0.3, 0.5, slope + 0.3 * (n1 - 0.5)));
+  float sea = 1.0 - smoothstep(25.0, 80.0, vTown.y + 40.0 * (n0 - 0.5)), rocky = open * max(smoothstep(0.5, 0.72, slope + 0.4 * (n1 - 0.5) + 0.9 * vCrag * smoothstep(0.45, 0.6, uneven)), sea * smoothstep(0.3, 0.5, slope + 0.3 * (n1 - 0.5)));
   rocky = max(rocky, open * (1.0 - smoothstep(3.0, 9.0, vTown.y + 5.0 * n1)) * (1.0 - smoothstep(2.0, 5.0, vTown.w)));
   rocky *= 1.0 - 0.95 * steps;
   float bare = 0.0;
   if (rocky > 0.01) {
-    // The same rock at two sizes: joints a hand wide close by, faces as tall as a house from afar.
+    // The same rock at two sizes: joints a hand wide close by, faces as tall as a house from afar, bent to unequal sizes and paler with distance.
     float far = smoothstep(25.0, 160.0, d), big = 7.0; Matter r = Matter(vec3(1.0), N, vec3(0.9, 0.85, 0.0));
-    if (far < 0.99) r = rock(sea > 0.5 ? COAST : CLIFF, vP, P1, P2, N, 1.5); { Matter t = rock(CLIFF, vP / big, P1 / big, P2 / big, N, 1.8); r = Matter(r.c * mix(vec3(1.0), t.c, 0.5 + 0.5 * far), normalize(r.n + 1.5 * t.n), vec3(r.m.r * t.m.r, r.m.g, 0.0)); }
-    vec3 stone = mix(broken, mix(vStrand, vStrand * vec3(0.72, 0.52, 0.45), smoothstep(0.55, 0.75, n0 * 0.6 + n1 * 0.4)), sea * 0.75); stone = mix(stone, vec3(0.3, 0.26, 0.215), 0.7 * sea * (1.0 - smoothstep(0.8, 3.0, vP.y)) * smoothstep(0.15, 0.3, vStrand.r));
+    if (far < 0.99) r = rock(sea > 0.5 ? COAST : CLIFF, vP, P1, P2, N, 1.5); { float veil = 1.0 - 0.7 * smoothstep(120.0, 450.0, d); Matter t = rock(CLIFF, (vP + 7.0 * vec3(bent - q1, n0 * 9.0).xzy / 9.0) / big, P1 / big, P2 / big, N, 1.8); r = Matter(r.c * mix(vec3(1.0), t.c, (0.5 + 0.5 * far) * veil), normalize(r.n + 1.5 * veil * t.n), vec3(r.m.r * t.m.r, r.m.g, 0.0)); }
+    // Rust belongs to ochre rock, not to grey or black.
+    float ochre = smoothstep(1.25, 1.7, vStrand.r / max(vStrand.b, 0.001));
+    vec3 stone = mix(broken, mix(vStrand, vStrand * mix(vec3(0.6), vec3(0.72, 0.52, 0.45), ochre), smoothstep(0.55, 0.75, n0 * 0.6 + n1 * 0.4)), sea * 0.75); stone = mix(stone, vec3(0.3, 0.26, 0.215), 0.7 * sea * (1.0 - smoothstep(0.8, 3.0, vP.y)) * smoothstep(0.15, 0.3, vStrand.r));
     float t = smoothstep(0.25 - 0.22 * close, 0.75 + 0.22 * close, rocky + (0.5 * (dot(r.c, vec3(0.333)) - 1.0) + close * (0.9 * (t1 - 0.5) + 0.9 * (t03 - 0.5) + 0.5 * (t01 - 0.5))) * (1.0 - rocky * rocky)); bare = t; mt = blend(mt, r, t); r.c = pow(r.c, vec3(1.9));
     // Beds dipping through the face, some rusty, and gullies running down it.
     float bed = nn(vec2(vP.y * 0.9 + 0.22 * q.x + 0.12 * q.y + 2.5 * n0, 0.06 * q.y)), gully = nn(vec2(0.2 * (q.x + q.y) + n1, 0.03 * vP.y)) * 0.6 + 0.4 * nn(vec2(0.55 * (q.x - q.y), 0.08 * vP.y));
-    stone *= mix(1.0, (0.68 + 0.5 * smoothstep(0.3, 0.6, bed)) * (0.6 + 0.5 * smoothstep(0.3, 0.55, gully)), smoothstep(0.35, 0.7, slope)); stone = mix(stone, stone * vec3(1.05, 0.72, 0.5), 0.6 * sea * smoothstep(0.55, 0.75, n0 * 0.7 + bed * 0.3)); c = mix(c, stone * mix(vec3(dot(r.c, vec3(0.333))), r.c, 0.4), t);
+    stone *= mix(1.0, (0.68 + 0.5 * smoothstep(0.3, 0.6, bed)) * (0.6 + 0.5 * smoothstep(0.3, 0.55, gully)), smoothstep(0.35, 0.7, slope)); stone = mix(stone, stone * vec3(1.05, 0.72, 0.5), 0.6 * ochre * sea * smoothstep(0.55, 0.75, n0 * 0.7 + bed * 0.3)); c = mix(c, stone * mix(vec3(dot(r.c, vec3(0.333))), r.c, 0.4), t);
   }
   // Grit of 1 to 3 cm bedded in the earth, laid on the plane the ground faces most, thicker where rock comes out.
-  float strewn = close * (1.0 - bare) * (1.0 - smoothstep(0.5, 1.0, vTown.w)); if (strewn > 0.01) {
+  float strewn = fine * close * (1.0 - bare) * (1.0 - smoothstep(0.5, 1.0, vTown.w)); if (strewn > 0.01) {
     vec3 T = X, B = Z, W = abs(N); vec2 along = q; if (W.x > W.y && W.x > W.z) { T = -Z; B = vec3(0.0, 1.0, 0.0); along = vP.zy; } else if (W.z > W.y) { B = vec3(0.0, 1.0, 0.0); along = vP.xy; }
     for (int k = 0; k < 2; k++) { float s = k == 0 ? 0.035 : 0.065, a = 0.8 * strewn * SEEN(s * 0.7); if (a < 0.01) continue; vec3 h = chips(along + 5.0 * float(k), s, (k == 0 ? 0.3 : 0.16) + 0.3 * smoothstep(0.5, 0.7, t5) + 0.45 * smoothstep(0.03, 0.4, rocky)); if (h.z < 0.0) continue;
       vec3 n = normalize(N + 1.1 * (T * h.x + B * h.y)); float t = a * smoothstep(0.0, 0.25, h.z); c = mix(c * (1.0 - 0.45 * a * (1.0 - t)), mix(c, broken, 0.6) * (0.75 + 0.7 * hh(floor((along + 5.0 * float(k)) / s) + 41.0)) * (0.85 + 0.3 * t01), t); mt.n = normalize(mix(mt.n, n, t)); } }
@@ -279,15 +300,18 @@ ${world.rugged.filter(w => !w[3]).map(([x, y, r]) => `  untilled = max(untilled,
   float strand = (vTown.w > 1.0 ? 1.0 - smoothstep(vTown.w * 0.75, vTown.w * 1.1, vTown.y + 3.0 * (n1 - 0.5)) : 0.0) * smoothstep(0.1, 0.2, lum + (vTown.w > 9.0 ? 1.0 : 0.4) * (1.0 - smoothstep(4.0, 14.0, vTown.y)) + step(29.0, vTown.w)) * open * (1.0 - rocky); strand *= 1.0 - smoothstep(0.2, 0.34, slope);
   if (strand > 0.01) {
     float stones = smoothstep(0.35, 0.65, vTown.z + 0.3 * (n1 - 0.5)); Matter s; if (stones < 0.99) s = trodden(sandy(q, g1, g2, X, Z, N), q, smoothstep(2.2, 4.2, vTown.y + 1.6 * nn(q * 0.6)) * (1.0 - 1.6 * vTown.z) * mix(0.35, 1.0, smoothstep(0.25, 0.6, nn(q * 0.23 + 2.0))) * mix(1.0, 0.4, smoothstep(9.0, 15.0, vTown.y)) * (1.0 - smoothstep(0.03, 0.22, max(length(g1), length(g2))))); if (stones > 0.01) { Matter t = pebbly(q, g1, g2, N, n1); t.c *= mix(0.5, 1.0, smoothstep(3.0, 15.0, d) + 1.0 - smoothstep(0.62, 0.7, vTown.z)); if (stones > 0.99) s = t; else s = blend(s, t, stones); }
-    float brown = 1.0 - smoothstep(0.8, 2.6, vTown.y + 1.2 * n1), damp = (1.0 - smoothstep(0.0, 0.2, vTown.z)) * (1.0 - smoothstep(2.3, 2.9, vTown.y + 1.3 * nn(q * 0.45) + 0.3 * nn(q * 2.1))) * smoothstep(-1.2, 0.0, vTown.y) * (1.0 - 0.85 * smoothstep(17.0, 23.0, vTown.w));
+    // At Agriolivado the damp band is narrow, plain brown, darker at the very edge.
+    float plain = 1.0 - smoothstep(280.0, 300.0, length(q - vec2(-720.0, 2110.0))), brown = 1.0 - smoothstep(0.8, 2.6, vTown.y + 1.2 * n1), damp = (1.0 - smoothstep(0.0, 0.2, vTown.z)) * (1.0 - smoothstep(2.3, 2.9, vTown.y + 1.2 * plain + 1.3 * nn(q * 0.45) + 0.3 * nn(q * 2.1))) * smoothstep(-1.2, 0.0, vTown.y) * (1.0 - 0.85 * smoothstep(17.0, 23.0, vTown.w));
     // The gravel of Grikos is paler and greyer where the water reaches it.
     vec3 dry = vStrand * mix(vec3(1.0), vec3(0.861, 0.983, 1.266), (1.0 - smoothstep(2.0, 4.0, vTown.y + 1.2 * n1)) * (1.0 - smoothstep(400.0, 420.0, length(q - vec2(-125.0, -2115.0)))));
-    vec3 bed = dry * mix(vec3(1.0), vec3(0.8, 0.75, 0.55), 0.3 * brown) * mix(vec3(1.0), vec3(0.86, 0.60, 0.28), damp); c = mix(c, bed * s.c * (0.88 + 0.24 * n1), strand); mt = blend(mt, s, strand);
+    // The flat of Psili Ammos: ochre in uneven patches, paler where people walk.
+    if (vTown.w > 17.0 && vTown.z < 0.05) dry *= mix(vec3(0.84, 0.80, 0.74), vec3(1.08), smoothstep(0.25, 0.75, 0.6 * nn(q * 0.07 + 4.0) + 0.4 * nn(q * 0.31))) * (1.0 + 0.34 * tracks(q));
+    vec3 bed = dry * mix(vec3(1.0), vec3(0.8, 0.75, 0.55), 0.3 * brown) * mix(vec3(1.0), mix(vec3(0.86, 0.60, 0.28), vec3(0.80, 0.71, 0.58) * mix(0.72, 1.0, smoothstep(0.1, 0.9, vTown.y + 0.5 * n1)), plain), damp); c = mix(c, bed * s.c * (0.88 + 0.24 * n1), strand); mt = blend(mt, s, strand);
   }
   // Worn paving between the houses of a village.
   float paved = vTown.x * (1.0 - smoothstep(60.0, 260.0, d)) * smoothstep(0.35, 0.55, vTown.x * 0.7 + 0.3 * n1); if (paved > 0.01) { Matter t = laid(PAVE, q, g1, g2, X, Z, N, 1.0); c = mix(c, uMean[int(PAVE)] * t.c, paved); mt = blend(mt, t, paved); }
   // Wet at the edge of the water: darker and glossy, less so on a broad beach of pale sand; red shingle turns dark, not orange.
-  float wet = (1.0 - smoothstep(0.16, 0.4, vP.y)) * (1.0 - smoothstep(1.5, 2.6, vTown.y)); c *= mix(vec3(1.0), mix(mix(vec3(0.42, 0.39, 0.28), vec3(0.33, 0.33, 0.36), smoothstep(0.75, 1.0, vTown.z) * smoothstep(0.45, 0.58, 1.0 - vStrand.b / max(vStrand.r, 0.01))), vec3(0.62, 0.57, 0.47), smoothstep(17.0, 23.0, vTown.w) * (1.0 - smoothstep(0.0, 0.2, vTown.z))), wet); gGloss = mix(mt.m.g, 0.45, wet); gShade = mt.m.r; gDull = 1.0 - 0.85 * wet; gN = mt.n;
+  float wet = (1.0 - smoothstep(0.16, 0.4, vP.y)) * (1.0 - smoothstep(1.5, 2.6, vTown.y + 1.0 - smoothstep(280.0, 300.0, length(q - vec2(-720.0, 2110.0))))); c *= mix(vec3(1.0), mix(mix(vec3(0.42, 0.39, 0.28), vec3(0.33, 0.33, 0.36), smoothstep(0.75, 1.0, vTown.z) * smoothstep(0.45, 0.58, 1.0 - vStrand.b / max(vStrand.r, 0.01))), vec3(0.62, 0.57, 0.47), smoothstep(17.0, 23.0, vTown.w) * (1.0 - smoothstep(0.0, 0.2, vTown.z))), wet); gGloss = mix(mt.m.g, 0.45, wet); gShade = mt.m.r; gDull = 1.0 - 0.85 * wet; gN = mt.n;
   diffuseColor.rgb = clamp(c, 0.0, 0.85);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gGloss, 0.2, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade * gDull;');
   };

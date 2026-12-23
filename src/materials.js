@@ -73,21 +73,6 @@ Matter matterWorld(sampler2D tc, sampler2D tn, sampler2D tm, vec3 p, vec3 n, flo
 float alongWall(vec3 p, vec3 n) { float a = (floor(atan(n.z, n.x) / 0.3926991 + 0.63) - 0.13) * 0.3926991; return dot(p, vec3(-sin(a), 0.0, cos(a))); }
 // Slow changes of tone over metres, so that a large surface is never one flat colour.
 float patina(vec3 p, float amount) { vec2 a = p.xz * 0.23 + p.y * vec2(0.17, -0.29); return 1.0 + amount * (mnoise(a) * 0.6 + mnoise(a * 3.7 + 11.0) * 0.4 - 0.5); }
-// Value noise with its slope: (height, d/dx, d/dy).
-vec3 mslope(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f); float a = mhash(i), b = mhash(i + vec2(1, 0)), c = mhash(i + vec2(0, 1)), k = a - b - c + mhash(i + 1.0); return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, d * vec2(b - a + k * u.y, c - a + k * u.x)); }
-// One size of relief, f to the metre, gone before it is finer than the pixels (w metres wide).
-vec3 coat(vec2 q, vec2 f, float w) { return (mslope(q * f) - vec3(0.5, 0.0, 0.0)) * vec3(1.0, f) * (1.0 - smoothstep(0.25, 0.7, w * f.y)); }
-/* A wall limed coat upon coat over rubble: lumps, then trowel marks and grit that read from 2 to 10 m.
-   coarse: share of the lumps kept with the grain. Slope along the wall and upwards, and shade: the hollows keep some grey even out of the sun. */
-vec3 lumps(vec3 p, vec3 n, float coarse) {
-  vec3 g = fwidth(p); float upright = 1.0 - smoothstep(0.3, 0.6, abs(n.y)), w = max(length(g.xz), g.y); if (upright < 0.001) return vec3(0.0);
-  vec2 q = vec2(alongWall(p, n), p.y);
-  vec3 wave = coat(q + 4.0, vec2(0.9), w), lump = coat(q, vec2(2.6, 3.4), w), knob = coat(q + 9.0, vec2(6.1, 7.3), w), big = 0.045 * wave + 0.056 * lump + 0.023 * knob;
-  vec3 trowel = coat(q + 2.0, vec2(11.0, 19.0), w), grit = coat(q + 7.0, vec2(43.0, 47.0), w);
-  return upright * vec3(0.45 * coarse * big.yz + 0.0075 * trowel.yz + 0.0028 * grit.yz, coarse * (0.04 * wave.x + 0.1 * lump.x + 0.12 * knob.x) + 0.08 * trowel.x + 0.06 * grit.x);
-}
-// Rain marks down a pale wall: some broad and faint, some a few centimetres wide; fading, warm grey.
-vec3 streaks(vec3 p, vec3 n) { float a = alongWall(p, n), thin = smoothstep(0.62, 0.85, mnoise(vec2(a * 9.0 + 0.5 * mnoise(p.yy * 2.0), p.y * 0.3))) * mnoise(vec2(a * 0.9 + 17.0, p.y * 0.7)), s = 0.45 * thin + mnoise(vec2(a * 2.1 + 0.8 * mnoise(p.yy * 1.3 + a * 0.4), p.y * 0.45)) * mnoise(vec2(a * 1.1 + 5.0, p.y * 0.8)); return mix(vec3(1.0), vec3(0.86, 0.845, 0.815), smoothstep(0.22, 0.7, s) * (1.0 - smoothstep(0.4, 0.8, abs(n.y)))); }
 `;
 /* Share of the sun that reaches a point of a limed wall between its own stones: from the height kept in the blue of `tn`,
    along the ray to the sun, on the same copy of the picture as `matterAt`. */
@@ -97,9 +82,9 @@ float stony(vec3 p) { return max(1.0 - smoothstep(400.0, 430.0, distance(p.xz, v
 float sunOver(sampler2D tn, vec3 p, vec3 n, float size, vec3 sun) {
   float facing = dot(sun, n), turn = atan(n.z, n.x) / 0.3926991 + 0.13, a = (floor(turn + 0.5) - 0.13) * 0.3926991; if (sun.y <= 0.0 || facing <= 0.0 || abs(n.y) > 0.6) return 1.0;
   vec3 T = vec3(sin(a), 0.0, -cos(a)), q = p / size, qx = dFdx(q), qy = dFdy(q); vec2 uv = vec2(dot(q, T), q.y), dx = vec2(dot(qx, T), qx.y), dy = vec2(dot(qy, T), qy.y), way = vec2(dot(sun, T), sun.y);
-  float k = mnoise(uv * 0.31) * 8.0, i = floor(k) + step(0.5, k - floor(k)), along = max(length(way), 1e-3), hid = 0.0, reach = 0.005; uv += sin(vec2(3.0, 7.0) * i) * 0.5; way /= along * size;
+  float k = mnoise(uv * 0.31) * 8.0, i = floor(k) + step(0.5, k - floor(k)), along = max(length(way), 1e-3), hid = 0.0, reach = 0.007; uv += sin(vec2(3.0, 7.0) * i) * 0.5; way /= along * size;
   float from = textureGrad(tn, uv, dx, dy).b * ${RISE};
-  for (int s = 0; s < 6; s++) { hid = max(hid, (textureGrad(tn, uv + way * reach, dx, dy).b * ${RISE} - from - reach * facing / along) / (0.008 + 0.45 * reach)); reach *= 1.8; }
+  for (int s = 0; s < 4; s++) { hid = max(hid, (textureGrad(tn, uv + way * reach, dx, dy).b * ${RISE} - from - reach * facing / along) / (0.008 + 0.45 * reach)); reach *= 2.4; }
   return 1.0 - clamp(hid, 0.0, 1.0);
 }`;
 // Limewash years old: beside the eye (`beside` 1) tones above `KNEE` are drawn in, so that the sun leaves their grain, and a lighter wall stays the lighter one. Far off all is clean and bright. `drawn`: what is left of the tone; where the sun does not reach, light from around gives `GIVEN` of the loss back.
@@ -160,6 +145,7 @@ const TARRED = `
     float drift = 1.0 - smoothstep(0.0, 0.12 + 0.5 * a * b + 0.2 * c, rim), grit = step(0.9, mhash(floor(p * 55.0))) * (1.0 - smoothstep(0.1, 1.5, rim)) * smoothstep(0.35, 0.6, c) * TOLD(0.03);
     tar = mix(tar, vec3(0.36, 0.275, 0.185) * (0.78 + 0.3 * c + 0.2 * fine), 0.85 * smoothstep(0.15, 0.75, drift + 0.4 * (fine - 0.5))); tar = mix(tar, vec3(0.42, 0.36, 0.29) * (0.5 + 0.8 * mhash(floor(p * 55.0) + 3.0)), 0.4 * grit);
     diffuseColor.rgb = tar; }`;
+// Rain marks lie in the blue of the third picture of a pale wall, which has no metal; the lumps of the trowel in its normals.
 // Old thin coats, a little darker, among fresh ones, in patches of one to three metres.
 const COATS = ` { vec2 at = vec2(alongWall(vPlace, worldN), vPlace.y); float old = 0.6 * mnoise(at * vec2(0.32, 0.43) + 3.0) + 0.4 * mnoise(at * vec2(0.9, 0.77) + 8.0);
   diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.795, 0.78), vec3(0.95), smoothstep(0.25, 0.6, old)), beside); }`;
@@ -169,11 +155,11 @@ function byPlace(m, size, loose, pale, worn, pull = 0, tarred = false, stones = 
     s.vertexShader = `varying vec3 vPlace;${worn ? 'attribute vec3 worn; varying vec3 vWorn;' : ''}\n` + s.vertexShader.replace('#include <project_vertex>', PLACE + (worn ? '\nvWorn = worn;' : '') + (pull ? `\nmvPosition.xyz *= ${(1 - pull).toFixed(4)}; gl_Position = projectionMatrix * mvPosition;` : ''));
     // Small stones melt together with distance: `lumpy` is what stays of their relief.
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace; uniform float uSize;${worn ? 'varying vec3 vWorn;' : ''}\n${stones ? '#define LIMED_STONES\n' : ''}` + MATTER + (stones ? SHADED : ''))
-      .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); ${pale ? 'float beside = 1.0 - smoothstep(22.0, 42.0, length(vViewPosition)); ' : ''}${stones ? `float stone = ${clean ? '0.0' : 'stony(vPlace)'}, lumpy = stone * (1.0 - 0.7 * smoothstep(6.0, 28.0, length(vViewPosition)) - 0.3 * smoothstep(28.0, 70.0, length(vViewPosition))); mt.n = normalize(mix(worldN, mt.n, lumpy)); mt.m.r = mix(1.0, mt.m.r, 0.5 * lumpy); ` : ''}diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.08 * beside' : '0.3'})${pale ? ' * mix(vec3(1.0), streaks(vPlace, worldN), ' + (clean ? '0.0' : stones ? 'mix(0.5, 0.25, stone)' : '0.5') + ' * beside)' : ''};${pale ? ` if (beside > 0.0) { vec3 lu = lumps(vPlace, worldN, 0.35); lu *= beside * ${clean ? '0.15' : stones ? 'mix(vec3(1.5), vec3(0.5), stone)' : '1.5'}; mt.n = normalize(mt.n - lu.x * normalize(vec3(-worldN.z, 0.0, worldN.x) + 1e-5) - vec3(0.0, lu.y, 0.0)); diffuseColor.rgb *= 1.0 + lu.z; }${LIMED}${stones && !clean ? COATS : ''}` : ''}${worn && tarred ? TARRED : ''}${worn ? WORN : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mt.m.g;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * mt.m.b;')
+      .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); ${pale ? 'float beside = 1.0 - smoothstep(22.0, 42.0, length(vViewPosition)); ' : ''}${stones ? `float stone = ${clean ? '0.0' : 'stony(vPlace)'}, lumpy = mix(${clean ? '0.03' : '0.16'}, 1.0, stone) * (1.0 - 0.7 * smoothstep(6.0, 28.0, length(vViewPosition)) - 0.3 * smoothstep(28.0, 70.0, length(vViewPosition))); mt.n = normalize(mix(worldN, mt.n, lumpy)); mt.m.r = mix(1.0, mt.m.r, 0.5 * lumpy); ` : ''}diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.08 * beside' : '0.3'})${pale && !clean ? ` * mix(vec3(1.0), vec3(0.86, 0.845, 0.815), mt.m.b * ${stones ? 'mix(0.5, 0.25, stone)' : '0.5'} * beside)` : ''};${pale ? `${LIMED}${stones && !clean ? COATS : ''}` : ''}${worn && tarred ? TARRED : ''}${worn ? WORN : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mt.m.g;').replace('#include <metalnessmap_fragment>', pale ? 'float metalnessFactor = 0.0;' : 'float metalnessFactor = metalness * mt.m.b;')
       .replace('#include <normal_fragment_maps>', `normal = normalize(mix(normal, (viewMatrix * vec4(mt.n, 0.0)).xyz, normalScale.x));`)
       .replace('#include <lights_fragment_maps>', pale ? AROUND : '#include <lights_fragment_maps>')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (stones && !SMALL ? `\n#if NUM_DIR_LIGHTS > 0\nif (lumpy > 0.0) { vec3 from = unlit < 0.5 ? inverseTransformDirection(directionalLights[ 0 ].direction, viewMatrix) : normalize(worldN + vec3(0.0, 1.3, 0.0)); float open = mix(1.0, sunOver(normalMap, vPlace, worldN, uSize, from), lumpy); reflectedLight.directDiffuse *= open; reflectedLight.directSpecular *= open; reflectedLight.indirectDiffuse *= mix(mix(${HOLLOW}, 0.75, unlit), 1.0, open) * (1.0 + ${UPWARD} * lumpy * unlit * (mt.n.y - worldN.y)); }\n#endif` : ''))
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (stones && !SMALL ? `\n#if NUM_DIR_LIGHTS > 0\nif (stone > 0.0 && length(vViewPosition) < mix(70.0, 24.0, unlit)) { vec3 from = unlit < 0.5 ? inverseTransformDirection(directionalLights[ 0 ].direction, viewMatrix) : normalize(worldN + vec3(0.0, 1.3, 0.0)); float open = mix(1.0, sunOver(normalMap, vPlace, worldN, uSize, from), lumpy * mix(1.0, 1.0 - smoothstep(14.0, 24.0, length(vViewPosition)), unlit)); reflectedLight.directDiffuse *= open; reflectedLight.directSpecular *= open; reflectedLight.indirectDiffuse *= mix(mix(${HOLLOW}, 0.75, unlit), 1.0, open) * (1.0 + ${UPWARD} * lumpy * unlit * (mt.n.y - worldN.y)); }\n#endif` : ''))
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace(/texture2D\( aoMap, vAoMapUv \)\.r/, 'mt.m.r'));
   };
   m.customProgramCacheKey = () => `place${loose}${pale}${worn}${m.side}${stones}${tarred}${clean}${pull}`;

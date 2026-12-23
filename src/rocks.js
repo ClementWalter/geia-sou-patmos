@@ -20,6 +20,21 @@ function smooth(g) {
   for (let i = 0; i < p.count; i++) { const s = met.get(key(i)).normalize(); n.setXYZ(i, s.x, s.y, s.z); }
   return g;
 }
+// A row of broken blocks with sharp edges, leaning one way; about 1 to each side.
+export function ledge(seed) {
+  const pos = [], v = new THREE.Vector3();
+  for (let k = 0; k < 8; k++) {
+    const u = n => hash(k, seed, n), g = new THREE.BoxGeometry(.35 + .55 * u(1), .5 + .8 * u(2) * u(2), .3 + .45 * u(3)).toNonIndexed(), p = g.attributes.position, turn = .7 * (u(4) - .5), at = [-.95 + 1.9 * (k + u(5)) / 8, .05 + .35 * u(6) * (1 - Math.abs(k - 3.5) / 5), .9 * (u(7) - .5)];
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const c = (v.x > 0) + 2 * (v.y > 0) + 4 * (v.z > 0), j = n => .26 * (hash(8 * k + c, seed, n) - .5); v.set(v.x + j(11), v.y + j(12), v.z + j(13)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn); pos.push(v.x + at[0], v.y + at[1], v.z + at[2]); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+// Share of a steep shore covered by ledges: crowded by the water, in groups, none high up.
+const crowdedLedge = (x, y, z) => ramp(15, 5, z) * ramp(-.5, .7, Math.sin(x * .11 + 2 * Math.sin(y * .047)) + Math.sin(y * .093 + 1.6 * Math.sin(x * .061)) + ramp(6, 1, z));
+// Rocks of the hills lie in groups: 0 between them, 2 in their midst.
+const grouped = (x, y) => 2 * ramp(.1, 1, Math.sin(x * .061 + 2 * Math.sin(y * .023)) + Math.sin(y * .053 + 1.7 * Math.sin(x * .031)) + .5 * Math.sin(x * .19 + y * .13));
+// Lightness of loose rock on a hill, 1 on most: dark where the hill itself is of dark stone.
+const lightness = (x, y) => world.scrub.reduce((m, [a, b, r, , , stone], i) => i && Math.hypot(a - x, b - y) < r ? Math.max(.3, Math.min(1, ((stone >> 8) & 255) / 100)) : m, 1);
 // Rocks of a chunk, scattered once: the large ones, being solid, would push themselves off their own places the next time.
 export const rocksOf = c => c.bed ||= scatter(c);
 // Each as {x, y, z, r, h, coast}, h a number of its own; none on roads, in houses, on strands or where a place keeps clear.
@@ -27,8 +42,8 @@ function scatter(c) {
   const X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, STEP = 5, n = Math.floor(world.chunk / STEP), out = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const h = hash(X0 / STEP + i, Y0 / STEP + j, 31), x = X0 + (i + hash(i, j, X0 + 32)) * STEP, y = Y0 + (j + hash(i, j, Y0 + 33)) * STEP, s = shore(x, y); if (s < -3) continue;
-    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y); if (coast && !slab && [[25, 0], [-25, 0], [0, 25], [0, -25]].some(([a, b]) => town(x + a, y + b) > .05)) continue; if (coast ? h > (slab ? .8 : .34) || beach(x, y)[0] > 3 : h > .015 + .75 * crag) continue; const g = steep(x, y); if (g > (slab ? 1.6 : coast ? 1.1 : .55)) continue;
-    const z = ground(x, y), q = hash(i, j, X0 + 34), r = slab ? 1.6 + 2.6 * q * q : coast ? .3 + 1.5 * q * q * q : .28 + (.7 + 1.7 * crag) * q * q * q; if (town(x, y) > .1 || onRoad(x, y, r + 1) || blocked(x, y, z, r + 1) || cleared(x, y)) continue;
+    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3 && steep(x, y) > .25, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y); if (coast && !slab && [[25, 0], [-25, 0], [0, 25], [0, -25]].some(([a, b]) => town(x + a, y + b) > .05)) continue; if (coast ? h > (slab ? .97 * crowdedLedge(x, y, ground(x, y)) : .34) || beach(x, y)[0] > 3 : h > (.015 + .75 * crag) * grouped(x, y)) continue; const g = steep(x, y); if (g > (slab ? 1.6 : coast ? 1.1 : .55)) continue;
+    const z = ground(x, y), q = hash(i, j, X0 + 34), r = slab ? 1.1 + 3.6 * q * q * q : coast ? .3 + 1.5 * q * q * q : .28 + (.7 + 1.7 * crag) * q * q * q; if (town(x, y) > .1 || onRoad(x, y, r + 1) || blocked(x, y, z, r + 1) || cleared(x, y)) continue;
     // Bedded in the slope, so that no underside shows.
     out.push({x, y, z: z - .6 * r * g, r, h: hash(i, j, 77), coast, slab});
     // Smaller ones lean against a large one.
@@ -41,9 +56,9 @@ const O = new THREE.Object3D(), C = new THREE.Color(), HILL = [0xf2e4d6, 0xdcd2c
 function place(m, i, t) {
   O.position.copy(V(t.x, t.y, t.z + .02 * t.r)); O.rotation.set(.5 * hash(i, 3) - .25, t.h * 40, .5 * hash(i, 4) - .25); O.scale.set(t.r * (1 + .7 * hash(i, 5)), t.r * (.8 + .6 * hash(i, 6)), t.r); 
   // Ledges all dip the same way.
-  if (t.slab) { O.rotation.set(.42, .5 + .3 * (t.h - .5), .16); O.scale.set(t.r * (1.5 + hash(i, 5)), t.r * (.45 + .4 * hash(i, 6)), t.r * .9); }
+  if (t.slab) { O.rotation.set(.3, .5 + .9 * (t.h - .5), .16); O.scale.set(t.r * (1.2 + hash(i, 5)), t.r * (.6 + .7 * hash(i, 6)), t.r * (.8 + .5 * hash(i, 8))); }
   O.updateMatrix(); m.setMatrixAt(i, O.matrix);
-  m.setColorAt(i, (t.coast ? C.set(shoreRock(t.x, t.y)).lerp(WHITE, t.slab ? .12 : .5).multiplyScalar(t.slab ? 1.7 : 2.3) : C.set(HILL[Math.floor(t.h * 3.99)])).multiplyScalar((t.coast ? .85 : .66) + .3 * hash(i, 7)));
+  m.setColorAt(i, (t.coast ? C.set(shoreRock(t.x, t.y)).lerp(WHITE, t.slab ? .12 : .5).multiplyScalar(t.slab ? 1.7 : 2.3) : C.set(HILL[Math.floor(t.h * 3.99)]).multiplyScalar(lightness(t.x, t.y))).multiplyScalar((t.coast ? .85 : .66) + .3 * hash(i, 7)));
 }
 export const stone = () => matter('boulder', {world: true, relief: 1.4});
 // The rocks of a chunk with their matrices and colours; the large ones stop the walker.
@@ -82,18 +97,18 @@ export function wallsMesh(c, far = false) {
 }
 
 // Rocks around the eye, for all chunks together: near ones in one of four fine shapes with their shadow, the others coarse, as long as they are large enough to be seen.
-let near, far, last = null; const FINE = 60, MOST = 400, FAR = 6000, SEEN = .004;
+let near, far, ledges, last = null; const FINE = 60, MOST = 400, FAR = 6000, SEEN = .004;
 const crowd = (g, n) => { const m = new THREE.InstancedMesh(g, stone(), n); m.setColorAt(0, C.set(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'rocks'; return m; };
 export function dressRocks(scene, chunks, x, y) {
-  if (!near) { near = [3, 8, 14, 21].map(seed => crowd(block(seed, 6), MOST)); far = crowd(block(3, 1), FAR); for (const m of near) m.castShadow = true; scene.add(far, ...near); }
+  if (!near) { near = [3, 8, 14, 21].map(seed => crowd(block(seed, 6), MOST)); far = crowd(block(3, 1, 0), FAR); far.geometry.computeVertexNormals(); ledges = [5, 12].map(seed => crowd(ledge(seed), 700)); for (const m of [...near, ...ledges]) m.castShadow = true; scene.add(far, ...near, ...ledges); }
   const ready = [...chunks.values()].filter(c => c.near && c.rocks);
   for (const c of chunks.values()) if (c.walls) { const away = Math.hypot(Math.max(0, Math.abs(x - c.x) - world.chunk / 2), Math.max(0, Math.abs(y - c.y) - world.chunk / 2)); c.walls.visible = away < 250; c.walls.castShadow = away < 60; if (c.wallsFar) c.wallsFar.visible = away >= 250 && away < 1500; }
-  if (last && last[2] === ready.length && Math.hypot(x - last[0], y - last[1]) < 10) return; last = [x, y, ready.length]; for (const m of [far, ...near]) m.count = 0;
+  if (last && last[2] === ready.length && Math.hypot(x - last[0], y - last[1]) < 10) return; last = [x, y, ready.length]; for (const m of [far, ...near, ...ledges]) m.count = 0;
   for (const {rocks: {list, at, tint}} of ready) for (let i = 0; i < list.length; i++) {
-    const t = list[i], d = Math.hypot(t.x - x, t.y - y); if (t.r < SEEN * d) continue; const m = d < FINE ? near[Math.floor(t.h * 97) % 4] : far; if (m.count >= m.instanceMatrix.count) continue;
+    const t = list[i], d = Math.hypot(t.x - x, t.y - y); if (t.r < SEEN * d) continue; const m = t.slab ? ledges[Math.floor(t.h * 97) % 2] : d < FINE ? near[Math.floor(t.h * 97) % 4] : far; if (m.count >= m.instanceMatrix.count) continue;
     m.instanceMatrix.array.set(at.subarray(16 * i, 16 * i + 16), 16 * m.count); m.instanceColor.array.set(tint.subarray(3 * i, 3 * i + 3), 3 * m.count++);
   }
-  for (const m of [far, ...near]) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+  for (const m of [far, ...near, ...ledges]) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
 }
 // Stones of a chunk, laid in turns so that no frame waits for all of them; settles once the rocks lie, for plants to grow around them.
 export async function layStones(c, group) {

@@ -87,7 +87,7 @@ function vagia(kit) {
 }
 
 export function build(scene) {
-  for (const [name, f, x, y] of [['meloi', meloi, -760, 930], ['agriolivado', agriolivado, -730, 2110], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010], ['church', kit => annunciation(kit, floors, lights), -698, 3256]]) {
+  for (const [name, f, x, y] of [['meloi', meloi, -760, 930], ['agriolivado', agriolivado, -730, 2110], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010], ['church', (kit, scene) => annunciation(kit, floors, lights, scene), -698, 3256]]) {
     const kit = new Kit('north-' + name), add = Array.prototype.push;
     floors.push = (...list) => { for (const q of list) { const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]); add.call(floors, Object.assign(q, {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)})); } return floors.length; };
     f(kit, scene); scene.add(within(kit.group(), x, y, 1400), within(kit.small.group(), x, y, 600));

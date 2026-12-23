@@ -7,7 +7,7 @@ const TWO = THREE.DoubleSide;
 const MATTER = {
   paint: () => matter('wood_paint', {world: true, vertexColors: true}), wood: () => matter('wood', {world: true, vertexColors: true}), lime: () => matter('limewash', {world: true, vertexColors: true}),
   cloth: () => matter('plaster', {world: true, vertexColors: true, side: TWO, relief: .3}), straw: () => matter('dry_grass', {world: true, vertexColors: true, side: TWO, scale: .9}), stone: () => matter('fieldstone', {world: true, vertexColors: true}),
-  concrete: () => matter('concrete', {world: true, vertexColors: true}), paving: () => matter('paving', {world: true, vertexColors: true}), metal: () => matter('metal', {world: true, vertexColors: true}), rock: () => matter('coast_rock', {world: true, vertexColors: true}), buff: () => matter('ashlar', {world: true, vertexColors: true}), cobble: () => matter('setts', {world: true, vertexColors: true, scale: .8}),
+  concrete: () => matter('concrete', {world: true, vertexColors: true}), paving: () => matter('paving', {world: true, vertexColors: true}), metal: () => matter('metal', {world: true, vertexColors: true}), rock: () => matter('coast_rock', {world: true, vertexColors: true}), buff: () => matter('ashlar', {world: true, vertexColors: true}), cobble: () => matter('paving', {world: true, vertexColors: true, scale: 1.2}), smooth: () => matter('limewash', {world: true, vertexColors: true, clean: true}), aged: () => matter('trachyte', {world: true, vertexColors: true}),
 };
 let glass; const pane = () => glass ||= new THREE.MeshStandardMaterial({color: 0x10181c, roughness: .08, metalness: 0});
 

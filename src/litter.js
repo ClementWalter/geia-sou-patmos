@@ -32,15 +32,24 @@ export const wrack = (x, y) => 3.6 + .6 * Math.sin(x * .31 + y * .23) + .3 * Mat
 // Mats of seagrass along that line, 0 between them to 1.
 export const mat = (x, y) => ramp(.5, .85, .5 + .3 * Math.sin(x * 1.1 + y * .8) + .2 * Math.sin(x * 2.3 - y * 2.9));
 
-// How thick each kind lies at a point, 0 to 1. `under`: 1 at the foot of a tree, 0 out of its crown; `d`: metres from the tide line; `foot`: at the foot of a terrace wall.
-export function thick(kind, {under, d, strand, pebbles, wall, foot, verge, built, slope, heap, p}) {
+// Strands the surf keeps clean of seagrass: [x, y, radius].
+const CLEAN = [[-1470, -4965, 230]];
+// Lines of dried mud and weed round the dry lagoon of Petra, broken and winding, 0 between them to 1.
+export function crust(x, y) {
+  const u = (x + 140) / 46, v = (y + 2975) / 54, l = Math.hypot(u, v); if (l > 1) return 0;
+  const turn = l * 26 + 1.5 * Math.sin(x * .19 + 1.3 * Math.sin(y * .13)) + .7 * Math.sin(x * .53 - y * .47), gap = .5 + .3 * Math.sin(x * .23 - y * .17) + .2 * Math.sin(x * .61 + y * .71);
+  return ramp(.62, .95, Math.sin(turn)) * ramp(.28, .5, gap) * ramp(.15, .35, l);
+}
+
+// How thick each kind lies at a point, 0 to 1. `flat`: open level ground behind a shore; `mud`: on a crust of the lagoon; `under`: 1 at the foot of a tree, 0 out of its crown; `d`: metres from the tide line; `foot`: at the foot of a terrace wall.
+export function thick(kind, {under, d, strand, pebbles, wall, foot, verge, built, slope, heap, p, flat = false, mud = 0}) {
   if (kind === 'leaf') return Math.max(under * (.15 + .85 * p * p), foot || wall ? .12 * p : 0, verge ? .03 * p : .006 * p);
-  if (kind === 'twig') return Math.max(under * (.3 + .7 * p), foot ? .3 * p : .01 * p);
-  if (kind === 'weed') return strand ? ramp(.25 + .4 * heap, .05, Math.abs(d)) * (.12 + .88 * heap) : 0;
+  if (kind === 'twig') return Math.max(under * (.3 + .7 * p), foot ? .3 * p : flat ? .12 * p : strand ? 0 : .01 * p, .3 * mud);
+  if (kind === 'weed') return Math.max(.3 * mud, strand ? ramp(.25 + .4 * heap, .05, Math.abs(d)) * (.12 + .88 * heap) : 0);
   if (kind === 'ball') return strand ? ramp(.9, .1, Math.abs(d)) * (.1 + .9 * heap) : 0;
   if (kind === 'cobble') return strand || built > .3 ? 0 : Math.min(1, ramp(.06, .3, slope) * p + (foot ? .5 : verge ? .12 : 0));
-  if (kind === 'tuft') return wall || foot ? .7 * p : 0;
-  return built > .5 && !verge ? 0 : Math.max(verge ? .9 : 0, foot ? .5 : 0, pebbles, strand ? .05 * p : .02 * p + .15 * ramp(.06, .3, slope) * p);
+  if (kind === 'tuft') return wall || foot ? .7 * p : flat ? .1 * p * p : 0;
+  return built > .5 && !verge ? 0 : Math.max(verge ? .9 : 0, foot ? .5 : 0, pebbles, flat ? .08 * p : 0, strand ? .05 * p : .02 * p + .15 * ramp(.06, .3, slope) * p);
 }
 
 // Trees whose crown reaches the cell (i, j).
@@ -48,16 +57,16 @@ const over = (i, j) => { const x = (i + .5) * CELL, y = (j + .5) * CELL; return 
 // Litter of the cell (i, j), by kind: [x, y, z, half length, turn, colour, shade]. The ground a place keeps clear of plants is bare too, save its sand.
 export function litter(i, j, trees = over(i, j)) {
   const x0 = i * CELL, y0 = j * CELL, mx = x0 + CELL / 2, my = y0 + CELL / 2, out = Object.fromEntries(NAMES.map(n => [n, []])), s = shore(mx, my); if (s < -CELL) return out;
-  const [wide, share] = beach(mx, my), sandy = s < wide, shingle = cove(mx, my), built = town(mx, my), road = onRoad(mx, my, CELL + .6), walls = blocked(mx, my, ground(mx, my), CELL), slope = steep(mx, my), terrace = !sandy && walled(mx, my);
+  const [wide, share] = beach(mx, my), sandy = s < wide, shingle = cove(mx, my), built = town(mx, my), road = onRoad(mx, my, CELL + .6), walls = blocked(mx, my, ground(mx, my), CELL), slope = steep(mx, my), terrace = !sandy && walled(mx, my), clean = CLEAN.some(([x, y, r]) => Math.hypot(mx - x, my - y) < r), flat = !sandy && !shingle && !built && slope < .06 && s < 130;
   NAMES.forEach((kind, n) => {
-    const {dense, size, tones} = KINDS[kind]; if ((kind === 'weed' || kind === 'ball') && !sandy || kind === 'tuft' && !walls && !terrace || kind === 'stone' && shingle) return;
+    const {dense, size, tones} = KINDS[kind]; if ((kind === 'weed' || kind === 'ball') && (!sandy || clean) || kind === 'tuft' && !walls && !terrace && !flat || kind === 'stone' && shingle) return;
     for (let k = 0, tries = Math.round(dense * CELL * CELL * COARSE); k < tries; k++) {
       const h = c => hash(i, j, 8 * (k + 1000 * n) + c), x = x0 + CELL * h(0), y = y0 + CELL * h(1), far = shore(x, y); if (far < .3) continue;
       let under = 0; for (const t of trees) under = Math.max(under, 1 - ramp(.35, 1.2, Math.hypot(t.x - x, t.y - y) / t.r));
       const z = ground(x, y), down = terrace ? (Math.ceil(level(x, y, z)) - level(x, y, z)) * RISE / slope : 0;
-      const verge = road && onRoad(x, y, .5), near = {under, foot: down > .3 && down < .6, slope, heap: mat(x, y), d: far - wrack(x, y), strand: sandy, pebbles: sandy ? .2 * share : 0, verge, built, p: patch(x, y), wall: walls && kind === 'tuft'};
+      const verge = road && onRoad(x, y, .5), near = {under, foot: down > .3 && down < .6, slope, heap: mat(x, y), d: far - wrack(x, y), strand: sandy, flat, mud: crust(x, y), pebbles: sandy ? .2 * share : 0, verge, built, p: patch(x, y), wall: walls && kind === 'tuft'};
       if (h(2) > thick(kind, near) || road && onRoad(x, y, .02) || placeTop(x, y) !== null || !sandy && cleared(x, y)) continue;
-      if (z < .15 || walls && blocked(x, y, z, .02) || near.wall && !near.foot && !blocked(x, y, z, .14)) continue;
+      if (z < .15 || walls && blocked(x, y, z, .02) || near.wall && !near.foot && !flat && !blocked(x, y, z, .14)) continue;
       out[kind].push([x, y, z, size[0] + (size[1] - size[0]) * h(3) ** 1.7, 2 * Math.PI * h(4), tones[Math.floor(h(5) * tones.length)], .75 + .5 * h(6)]);
     }
   });

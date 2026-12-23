@@ -5,14 +5,14 @@ import {matter} from './materials.js';
 
 const TAR = new Set(['secondary', 'tertiary', 'unclassified', 'residential']), PACE = 2.5, CELL = 20;
 // Height of each covering over the ground: where two overlap, the higher one shows.
-export const LIFT = {verge: .05, earth: .07, tar: .09, stone: .11, setts: .12, kalderimi: .13, slabs: .14};
+export const LIFT = {verge: .05, earth: .07, tar: .09, stone: .11, flags: .12, kalderimi: .13, slabs: .14};
 // Ways whose outer edges come down to the ground, and the height left there.
 const RIM = .01;
 // Ways that cars drive on: they lie smooth, without a step.
 const CARS = new Set(['service', 'residential', 'unclassified', 'tertiary', 'secondary', 'track']);
 // Paved squares: outline, covering.
 const PLAZAS = [
-  {cover: 'setts', p: [-1537, -1510, -1514, -1510, -1514, -1480, -1531, -1480, -1531, -1495, -1537, -1495, -1537, -1510]},
+  {cover: 'flags', p: [-1537, -1510, -1514, -1510, -1514, -1480, -1531, -1480, -1531, -1495, -1537, -1495, -1537, -1510]},
   {cover: 'slabs', p: [-1524, -1487, -1515, -1487, -1515, -1481, -1524, -1481, -1524, -1487]},
 ];
 // The old paved way from Skala to Chora by the Cave of the Apocalypse.
@@ -255,7 +255,7 @@ export function raiseWalls() {
   for (const r of world.roads) for (const w of r.walls) addSolid(w.solid, Math.max(w.z0, w.z1) + TALL);
 }
 
-const MATTER = {verge: ['gravel', {tint: 0xe8e0d4}], earth: ['gravel', {}], tar: ['asphalt', {tint: 0xb5b0ab}], stone: ['paving', {}], flags: ['flags', {}], setts: ['setts', {scale: .7}], slabs: ['ashlar', {tint: 0xf2e9dc, scale: 1.4}], kalderimi: ['kalderimi', {tint: 0xdfe3dc}], wall: ['fieldstone', {}]};
+const MATTER = {verge: ['gravel', {tint: 0xe8e0d4}], earth: ['gravel', {}], tar: ['asphalt', {tint: 0xb5b0ab}], stone: ['paving', {}], flags: ['flags', {}], slabs: ['ashlar', {tint: 0xf2e9dc, scale: 1.4}], kalderimi: ['kalderimi', {tint: 0xdfe3dc}], wall: ['fieldstone', {}]};
 const cover = (k, upright) => matter(MATTER[k][0], {...MATTER[k][1], world: true, worn: true, relief: upright ? .99 : 1});
 // Seen from afar: over the coarser ground there, stains of the tar too wide to show as a pattern.
 const farCover = k => matter(MATTER[k][0], {...MATTER[k][1], world: true, worn: true, pull: .012, ...(k === 'tar' ? {scale: 17} : {})});

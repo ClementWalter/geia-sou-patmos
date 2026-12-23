@@ -21,9 +21,10 @@ import {avatar, poseAvatar, loadFigure, scooter, yieldTo} from './figure.js';
 import {t, own, greek, onLanguage, loadLanguage} from './language.js';
 import * as sound from './sound.js';
 import {get} from './get.js';
+import {minimap, speed, commands, startCommands} from './hud.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, touch = matchMedia('(pointer: coarse)').matches;
-const EYE = 1.6, SWIM = 1.3, WALK = 2.1, RUN = 6.2, RIDE = 15, SAVE = 'patmos-a-pied';
+const EYE = 1.6, SWIM = 1.3, WALK = 2.1, RUN = 6.2, RIDE = 25, RUSH = 36, SAVE = 'patmos-a-pied';
 const picture = createView($('#view'), touch), {renderer} = picture;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .15, 90000), town = new THREE.Group(); scene.add(town);
 const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
@@ -59,9 +60,9 @@ function move(dt) {
   if (me.scooter && depth > .35) { me.scooter = false; say(t('dry'), ''); }
   let pace;
   if (me.scooter) {
-    const ahead = floor(me.x - Math.sin(me.face) * 3, me.y + Math.cos(me.face) * 3), slope = (ahead - here) / 3, top = RIDE * (1 - .45 * ramp(.1, .5, slope));
-    me.speed += (fw > 0 ? (top * fw - me.speed) * .7 : fw < 0 ? -(me.speed > .3 ? 14 : 2.5) : -me.speed * .5) * dt; me.speed = Math.max(-2.5, me.speed);
-    const turn = -sd * Math.min(1.7, 9 / (Math.abs(me.speed) + 2.2)) * Math.min(1, Math.abs(me.speed) / 2) * Math.sign(me.speed) * dt; me.face += turn; me.yaw += turn; me.lean = (me.lean || 0) + (sd * Math.min(1, me.speed / 12) * .3 - (me.lean || 0)) * 6 * dt;
+    const ahead = floor(me.x - Math.sin(me.face) * 3, me.y + Math.cos(me.face) * 3), slope = (ahead - here) / 3, quick = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(stick.x, stick.y) > .97, top = (quick ? RUSH : RIDE) * (1 - .45 * ramp(.1, .5, slope));
+    me.speed += (fw > 0 ? Math.max(-14, Math.min(10, (top * fw - me.speed) * .9)) : fw < 0 ? -(me.speed > .3 ? 14 : 2.5) : -me.speed * .5) * dt; me.speed = Math.max(-2.5, me.speed);
+    const turn = -sd * Math.min(1.7, 13 / (Math.abs(me.speed) + 2.2)) * Math.min(1, Math.abs(me.speed) / 2) * Math.sign(me.speed) * dt; me.face += turn; me.yaw += turn; me.lean = (me.lean || 0) + (sd * Math.min(1, me.speed / 12) * .3 - (me.lean || 0)) * 6 * dt;
     const n = Math.max(1, Math.ceil(Math.abs(me.speed) * dt / .4)); for (let k = 0; k < n; k++) if (!step(-Math.sin(me.face) * me.speed * dt / n, Math.cos(me.face) * me.speed * dt / n)) { me.speed *= .82; }
     pace = 0;
   } else {
@@ -110,6 +111,9 @@ function compass() {
   [...box.children].forEach((el, i) => { if (i < 8) put(el, i * TAU / 8); else { const g = goal(); if (g) put(el, Math.atan2(g.x - me.x, g.y - me.y)); else el.hidden = true; } });
 }
 
+// Places on the small map: those already seen and the next one.
+const marks = () => { const g = goal(); return places.places.filter(p => p === g || me.seen.has(p.id)).map(p => ({x: p.x, y: p.y, next: p === g})); };
+
 // --- Map ---------------------------------------------------------------------
 const sheet = new Image(); sheet.src = 'world/island.jpg'; // Part of the island on the sheet (west, north, metres per unit), on 1000 x 1600 units.
 const WEST = -3500, NORTH = 6300, SPOT = 8;
@@ -136,8 +140,8 @@ $('#map').addEventListener('click', ev => {
 });
 
 // --- Controls ----------------------------------------------------------------
-const acts = {jump() { if (!me.air && !me.scooter && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air) return; me.scooter = !me.scooter; me.speed = me.vx = me.vy = 0; if (me.scooter) me.yaw = me.face; }, use: ring, map: () => openMap(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
-const BIND = {Space: 'jump', KeyF: 'scooter', KeyE: 'use', KeyM: 'map', Semicolon: 'map', KeyT: 'hour'};
+const acts = {jump() { if (!me.air && !me.scooter && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air) return; me.scooter = !me.scooter; me.speed = me.vx = me.vy = 0; if (me.scooter) me.yaw = me.face; }, use: ring, map: () => openMap(), help: () => commands(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
+const BIND = {Space: 'jump', KeyF: 'scooter', KeyE: 'use', KeyM: 'map', Semicolon: 'map', KeyT: 'hour', KeyH: 'help'};
 addEventListener('keydown', ev => { if (!me.playing || ev.ctrlKey || ev.metaKey || ev.altKey) return; if (ev.code === 'Escape') return openMap(false); const letter = ev.key.toLowerCase(), act = letter === 'm' || letter === 'μ' ? 'map' : BIND[ev.code]; if (act && !(act === 'map' && !'mμ'.includes(letter))) { ev.preventDefault(); if (!ev.repeat || act === 'hour') acts[act](); return; } if (!$('#map').hidden) return; if (/^(Key[WASD]|Arrow|Shift)/.test(ev.code)) { ev.preventDefault(); keys.add(ev.code); } });
 addEventListener('keyup', ev => keys.delete(ev.code)); addEventListener('blur', () => keys.clear());
 const look = (dx, dy) => { me.yaw -= dx * .0032; me.pitch = Math.max(-1.2, Math.min(.55, me.pitch - dy * .0026)); };
@@ -149,6 +153,8 @@ view.addEventListener('wheel', ev => { ev.preventDefault(); me.dist = Math.max(1
 const pad = $('#stick'), knob = pad.firstElementChild, tilt = ev => { const r = pad.getBoundingClientRect(); let x = (ev.clientX - r.left - 62) / 46, y = -(ev.clientY - r.top - 62) / 46; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = `translate(${x * 38}px,${-y * 38}px)`; };
 pad.addEventListener('pointerdown', ev => { pad.setPointerCapture(ev.pointerId); tilt(ev); }); pad.addEventListener('pointermove', ev => { if (pad.hasPointerCapture(ev.pointerId)) tilt(ev); }); for (const e of ['pointerup', 'pointercancel']) pad.addEventListener(e, () => { stick.x = stick.y = 0; knob.style.transform = ''; });
 $('#pads').addEventListener('click', ev => { const a = ev.target.dataset?.act; if (a) acts[a](); });
+// A button keeps no focus, so that the space bar goes on jumping.
+for (const [q, a] of [['#help', 'help'], ['#mini', 'map']]) $(q).addEventListener('click', ev => { ev.currentTarget.blur(); acts[a](); });
 
 // --- Loop --------------------------------------------------------------------
 // The four wall lanterns nearest the walker light the lane at night.
@@ -165,8 +171,8 @@ export function frame(dt) {
   if (game.view) { const {at, to, fov} = game.view; camera.position.copy(V(...at)); camera.lookAt(V(...to)); camera.fov = fov; camera.updateProjectionMatrix(); eye.value.copy(camera.position); }
   else if (me.playing) aim(dt); else { const a = clock.value * .025 + 2.2; camera.position.copy(V(-1330 + 520 * Math.cos(a), -1560 + 520 * Math.sin(a), 330)); camera.lookAt(V(-1330, -1600, 185)); eye.value.copy(camera.position); }
   setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z, camera); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
-  mouldOn(2); if (++tick % 12 === 0) { stream(); lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: me.scooter ? .07 : 0, rev: 48 + 9 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
-  if (me.playing) compass(); hideBehindHills(scene, ground, camera.position); picture.draw(scene, camera);
+  mouldOn(.8); if (++tick % 12 === 0) { stream(); lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: me.scooter ? .07 : 0, rev: 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
+  if (me.playing) { compass(); speed(me); minimap(me, marks()); } hideBehindHills(scene, ground, camera.position); picture.draw(scene, camera);
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (game.paused) return; frame(dt); if (dt < .05) picture.pace(dt); }
 
@@ -179,7 +185,7 @@ async function boot() {
   const old = Number.isFinite(saved.x); land(...(old ? [saved.x, saved.y, saved.yaw] : places.start)); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); }
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
 }
-function play() { sound.startSound(); me.playing = true; $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); setTimeout(() => { $('#keys').style.opacity = 0; }, 16000); if (!me.seen.size) say(t('title'), t('arrive')); }
+function play() { sound.startSound(); me.playing = true; $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); startCommands(touch); if (!me.seen.size) say(t('title'), t('arrive')); }
 $('#play').addEventListener('click', play);
 $('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; me.scooter = false; land(...places.start); store(); play(); });
 export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, ground, discover, goal, openMap, paused: false,

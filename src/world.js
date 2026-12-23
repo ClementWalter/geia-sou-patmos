@@ -59,12 +59,25 @@ export function segDist(x, y, a, b) {
   const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / l));
   return Math.hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - y);
 }
+/* Those of a list whose reach meets the square of 64 m around a point, in the order of the list; each square is searched once. `list` gives the list, `frame` the box [x0, x1, y0, y1] of an item. */
+export function among(list, frame) {
+  const SIDE = 64; let from, cells;
+  return (x, y) => {
+    const all = list(); if (all !== from) { from = all; cells = new Map(); }
+    const i = Math.floor(x / SIDE), j = Math.floor(y / SIDE), key = i * 65536 + j; let some = cells.get(key);
+    if (!some) cells.set(key, some = all.filter(q => { const [x0, x1, y0, y1] = frame(q); return x1 >= i * SIDE && x0 <= (i + 1) * SIDE && y1 >= j * SIDE && y0 <= (j + 1) * SIDE; }));
+    return some;
+  };
+}
+const disc = (more, times = 1) => ([a, b, r]) => { const R = r * times + more; return [a - R, a + R, b - R, b + R]; };
 // How built-up a place is, 0 to 1: houses whose centre lies within 26 m.
-let homes;
+let homes, blocks;
 export function town(x, y) {
-  if (!homes) { homes = new Map(); for (const b of world.houses) { const k = Math.floor(b.x / 26) + '_' + Math.floor(b.y / 26); if (!homes.has(k)) homes.set(k, []); homes.get(k).push(b); } }
-  const i = Math.floor(x / 26), j = Math.floor(y / 26); let n = 0;
-  for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) for (const b of homes.get(u + '_' + v) || []) n += 1 - ramp(16, 26, Math.hypot(b.x - x, b.y - y));
+  if (!homes) { homes = new Map(); blocks = new Map(); for (const b of world.houses) { const k = Math.floor(b.x / 26) + '_' + Math.floor(b.y / 26); if (!homes.has(k)) homes.set(k, []); homes.get(k).push(b); } }
+  const i = Math.floor(x / 26), j = Math.floor(y / 26), key = i * 65536 + j; let some = blocks.get(key), n = 0;
+  if (!some) { some = []; for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) some.push(...homes.get(u + '_' + v) || []); blocks.set(key, some); }
+  if (!some.length) return 0;
+  for (const b of some) n += 1 - ramp(16, 26, Math.hypot(b.x - x, b.y - y));
   return ramp(1.2, 4, n);
 }
 // Solids the walker meets: {pts, z, base} polygons with their top and underside, in 20 m cells.
@@ -100,7 +113,7 @@ export function rocky(m) {
   return m;
 }
 // Colour of the rock by the water.
-const rockAt = (x, y) => world.rocks.find(([a, b, r]) => Math.hypot(a - x, b - y) < r) || [0, 0, 0, OCHRE, 0];
+const rocksBy = among(() => world.rocks, disc(1)), rockAt = (x, y) => rocksBy(x, y).find(([a, b, r]) => Math.hypot(a - x, b - y) < r) || [0, 0, 0, OCHRE, 0];
 export const shoreRock = (x, y) => rockAt(x, y)[3], ledged = (x, y) => !!rockAt(x, y)[4];
 export const steep = (x, y) => Math.hypot(ground(x + 7, y) - ground(x - 7, y), ground(x, y + 7) - ground(x, y - 7)) / 14;
 // Strand at a point: [width in metres, pebbles 0 to 1, colour, share of loose stones]; none under a steep shore.
@@ -116,11 +129,12 @@ const between = (a, b, t) => [16, 8, 0].reduce((c, k) => c | Math.round((a >> k 
 function melt(under, d, w, p, c) { const t = Math.min(1, .5 + d / (2 * SEAM)), [w0, p0, c0, l0] = under; return t <= 0 ? under : t >= 1 ? [w, p, c, +(p >= LOOSE)] : [w0 + (w - w0) * t, p0 + (p - p0) * t, w0 < 1 ? c : between(c0, c, t), l0 + ((p >= LOOSE) - l0) * t]; }
 const turned = new Map(), under = list => { if (!turned.has(list)) turned.set(list, [...list].reverse()); return turned.get(list); };
 const boxes = new Map(), frameOf = pts => { if (!boxes.has(pts)) { const X = pts.map(p => p[0]), Y = pts.map(p => p[1]); boxes.set(pts, [Math.min(...X) - 14, Math.max(...X) + 14, Math.min(...Y) - 14, Math.max(...Y) + 14]); } return boxes.get(pts); };
+const beachesBy = among(() => under(world.beaches), disc(6)), sandsBy = among(() => under(world.sands), ([outline]) => frameOf(outline));
 export function beach(x, y) {
-  const s = shore(x, y), n = wander(x, y); let out = [0, 0, PLAIN, 0];
+  const s = shore(x, y), strands = s <= 250 ? beachesBy(x, y) : [], sands = sandsBy(x, y), n = strands.length || sands.length ? wander(x, y) : 0; let out = [0, 0, PLAIN, 0];
   // The first of a list lies on top.
-  if (s <= 250 && !ledged(x, y)) { const slope = steep(x, y), flat = 1 - ramp(.15, .32, slope); out = [7 * (1 - ramp(.08, .2, slope)), .6, PLAIN, 0]; for (const [a, b, r, w, p, c] of under(world.beaches)) out = melt(out, r - Math.hypot(a - x, b - y) + n, w * flat, p, c); }
-  for (const [outline, p, c] of under(world.sands)) { const [x0, x1, y0, y1] = frameOf(outline); if (x > x0 && x < x1 && y > y0 && y < y1) {
+  if (s <= 250 && !ledged(x, y)) { const slope = steep(x, y), flat = 1 - ramp(.15, .32, slope); out = [7 * (1 - ramp(.08, .2, slope)), .6, PLAIN, 0]; for (const [a, b, r, w, p, c] of strands) out = melt(out, r - Math.hypot(a - x, b - y) + n, w * flat, p, c); }
+  for (const [outline, p, c] of sands) { const [x0, x1, y0, y1] = frameOf(outline); if (x > x0 && x < x1 && y > y0 && y < y1) {
     // Behind a strand the pebbles are gone, 8 m before the sand that lies there.
     const d = inside(x, y, outline) + n, w = out[0], gone = ramp(w * 1.1, w * 1.1 + Math.max(6, w * .6), s) * Math.max(0, Math.min(1, (d + SEAM + 8) / 8));
     out = melt([w, out[1] * (1 - gone), out[2], out[3] * (1 - gone)], d, 30 + 1.5 * Math.max(0, s), p, c); } }
@@ -128,18 +142,19 @@ export function beach(x, y) {
 }
 // Old terraces: where hills carry them (above zero), and their level; a dry-stone wall stands at each whole level.
 // Hillsides kept in steps to this day, 0 to 1.
-export const stepped = (x, y) => Math.max(...world.stepped.map(([a, b, r]) => ramp(r, r * .7, Math.hypot(a - x, b - y))));
+const steppedBy = among(() => world.stepped, disc(1)), ruggedBy = among(() => world.rugged, disc(1, 1.3));
+export const stepped = (x, y) => steppedBy(x, y).reduce((m, [a, b, r]) => Math.max(m, ramp(r, r * .7, Math.hypot(a - x, b - y))), 0);
 // Hills of broken rock, never terraced.
-export const wild = (x, y) => Math.max(...world.rugged.map(([a, b, r, f]) => f ? 0 : ramp(r * 1.3, r * .9, Math.hypot(a - x, b - y))));
+export const wild = (x, y) => ruggedBy(x, y).reduce((m, [a, b, r, f]) => f ? m : Math.max(m, ramp(r * 1.3, r * .9, Math.hypot(a - x, b - y))), 0);
 export const terraced = (x, y) => Math.max(Math.min(Math.sin(x * .0091 + 1.3 * Math.sin(y * .0047)) + Math.sin(y * .0083 + 1.1 * Math.sin(x * .0053) + 2), .55 + Math.sin(x * .043 + 1.6 * Math.sin(y * .029)) + Math.sin(y * .037 + 1.4 * Math.sin(x * .023))), .5 * stepped(x, y)) - 4 * wild(x, y);
 export const RISE = 3.4, level = (x, y, z) => z / RISE + .18 * Math.sin(x * .05) + .16 * Math.sin(y * .061);
 // Where rock breaks through: crests and knolls standing out of their surroundings, on slopes; 0 to 1.
 export function craggy(x, y) {
-  const s = steep(x, y); let bare = 0; for (const [a, b, r, f = 0] of world.rugged) if (f) bare = Math.max(bare, f * ramp(r, r * .6, Math.hypot(a - x, b - y)));
+  const s = steep(x, y), hills = ruggedBy(x, y); let bare = 0; for (const [a, b, r, f = 0] of hills) if (f) bare = Math.max(bare, f * ramp(r, r * .6, Math.hypot(a - x, b - y)));
   // Banks cut by a road show their rock.
   if (s < .1) return bare; if (s > .3 && onRoad(x, y, 7)) return .5; if (stepped(x, y) > .5) return 0;
   const out = ground(x, y) - (ground(x + 9, y) + ground(x - 9, y) + ground(x, y + 9) + ground(x, y - 9)) / 4, patch = .5 + .5 * Math.sin(x * .013 + 2 * Math.sin(y * .008)) * Math.sin(y * .011 + 1.7 * Math.sin(x * .009));
-  let wild = 0; for (const [a, b, r] of world.rugged) wild = Math.max(wild, ramp(r, r * .6, Math.hypot(a - x, b - y)));
+  let wild = 0; for (const [a, b, r] of hills) wild = Math.max(wild, ramp(r, r * .6, Math.hypot(a - x, b - y)));
   return Math.max(bare, ramp(.1, .3, s) * Math.max(wild * (.3 + .4 * patch), ramp(.15, .9, out), .45 * ramp(.6, .9, patch) * (1 - ramp(0, .3, terraced(x, y)))));
 }
 // Matter of the ground, by its rank in the array textures.
@@ -366,9 +381,10 @@ const seen = [0, 0];
 const mould = (c, s) => { for (const _ of moulding(c, s)); };
 // Near chunks being moulded a few points per frame, nearest first; their coarse shape stays in view meanwhile.
 const works = new Map();
+export const shaping = () => works.size;
 export function mouldOn(ms) {
-  const t = performance.now();
-  for (const [c, work] of works) { while (!work.next().done) if (performance.now() - t > ms) return; works.delete(c); }
+  const t = performance.now(), far = c => chunkDist(c, ...seen);
+  while (works.size) { const c = [...works.keys()].reduce((m, q) => far(q) < far(m) ? q : m), work = works.get(c); while (!work.next().done) if (performance.now() - t > ms) return; works.delete(c); }
 }
 function refineChunk(c, x, y) {
   const side = TILE * world.step, W = world.chunk / world.step + 1, pick = c.dry.map(([a, b]) => { const u = c.cx * world.chunk + (a + .5) * side, v = c.cy * world.chunk + (b + .5) * side, d = Math.hypot(Math.max(0, Math.abs(x - u) - side / 2), Math.max(0, Math.abs(y - v) - side / 2)); return SPACINGS.find(([, r]) => d < r)[0]; });

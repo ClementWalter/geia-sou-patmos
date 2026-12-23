@@ -22,7 +22,30 @@
   <div id="score"></div>
   <div id="card" role="status"></div>
   <p id="hint"></p>
-  <div id="keys"><kbd data-t="kMove">Z Q S D</kbd> <span data-t="walk">marcher</span> <kbd data-t="kShift">Maj</kbd> <span data-t="run">courir</span> <kbd data-t="kSpace">Espace</kbd> <span data-t="jump">sauter</span> <kbd>F</kbd> <span data-t="scooter">scooter</span> <kbd>M</kbd> <span data-t="map">carte</span> <kbd>T</kbd> <span data-t="hour">avancer l'heure</span></div>
+  <button id="help" aria-expanded="false" aria-controls="commands"><kbd class="keyed">H</kbd><span class="keyed" data-t="commands">Commandes</span><span class="touched">?</span></button>
+  <ul id="commands" hidden>
+    <li class="foot keyed"><kbd data-t="kMove"></kbd> <span data-t="walk"></span></li>
+    <li class="foot keyed"><kbd data-t="kShift"></kbd> <span data-t="run"></span></li>
+    <li class="foot keyed"><kbd data-t="kSpace"></kbd> <span data-t="jump"></span></li>
+    <li class="ride keyed"><kbd data-t="kGo"></kbd> <span data-t="go"></span></li>
+    <li class="ride keyed"><kbd data-t="kTurn"></kbd> <span data-t="turn"></span></li>
+    <li class="ride keyed"><kbd data-t="kShift"></kbd> <span data-t="faster"></span></li>
+    <li class="foot keyed"><kbd>F</kbd> <span data-t="mount"></span></li>
+    <li class="ride keyed"><kbd>F</kbd> <span data-t="dismount"></span></li>
+    <li class="keyed"><kbd data-t="kMouse"></kbd> <span data-t="look"></span></li>
+    <li class="keyed"><kbd data-t="kWheel"></kbd> <span data-t="zoom"></span></li>
+    <li class="keyed"><kbd>E</kbd> <span data-t="ring"></span></li>
+    <li class="keyed"><kbd>M</kbd> <span data-t="map"></span></li>
+    <li class="keyed"><kbd>T</kbd> <span data-t="hour"></span></li>
+    <li class="keyed"><kbd>H</kbd> <span data-t="fold"></span></li>
+    <li class="foot touched"><kbd data-t="kStick"></kbd> <span data-t="walk"></span></li>
+    <li class="foot touched"><kbd data-t="kStickFar"></kbd> <span data-t="run"></span></li>
+    <li class="ride touched"><kbd data-t="kStick"></kbd> <span data-t="steer"></span></li>
+    <li class="ride touched"><kbd data-t="kStickFar"></kbd> <span data-t="faster"></span></li>
+    <li class="touched"><kbd data-t="kDrag"></kbd> <span data-t="look"></span></li>
+    <li class="touched"><kbd data-t="kMini"></kbd> <span data-t="map"></span></li>
+  </ul>
+  <div id="dash"><p id="speed"><b>0</b> <span data-t="kmh">km/h</span></p><button id="mini" data-act="map"><canvas></canvas><i data-t="north">N</i></button></div>
   <div id="stick"><span></span></div>
   <div id="pads"><button data-act="jump" data-t="bJump">Saut</button><button data-act="scooter" data-t="bScooter">Scooter</button><button data-act="use" data-t="bBell">Cloche</button><button data-act="map" data-t="bMap">Carte</button></div>
 </div>

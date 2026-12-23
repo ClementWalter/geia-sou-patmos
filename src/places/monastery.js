@@ -30,13 +30,13 @@ const mason = (base, ochre = 0) => p => {
   const u = p[0] - p[1] * .63, z = p[2], fine = smooth(u / .8, z / .55), brown = ramp(.5, .72, fine), grey = ramp(.5, .75, smooth(u / 1.2 + 20, z / .8 + 7)), m = ramp(.28, .62, .7 * smooth(u / 3.1, z / 2.3) + .3 * fine) * ochre, v = (.5 + .88 * smooth(u / 4.5 + 5, z / 5.5)) * (.66 + .34 * ramp(HEEL, HEEL + 11, z + 3 * smooth(u / 3 + 9, 2)));
   return base.map((c, k) => c * v * (1 - k0 * brown * [.2, .29, .36][k]) * (1 + k0 * grey * [-.05, .02, .14][k]) * (1 + m * [.25, .05, -.4][k]));
 };
-/* Lichen on a foot from A to B under a ledge that goes from height a to b: honey ochre in mottled patches, strongest under the ledge, some of them beginning lower, broken towards the ground at `low`.
+/* Lichen on a foot from A to B under a ledge that goes from height a to b: honey ochre in mottled patches, strongest under the ledge, some of them beginning lower, broken towards the ground at `low`; within reach of a passer-by the stone is bare but for single patches.
    `honey(f)` and `rust(f)` are its shares at the fraction f of the way from A to B; rust keeps to the upper part. */
 const lichen = (base, A, B, a, b, low, honey, rust = () => 0) => { const stone = mason(base), L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, d = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], seed = Math.round(A[0] * 3 + A[1]); return p => {
   const t = (p[0] - A[0]) * d[0] + (p[1] - A[1]) * d[1], f = Math.min(1, Math.max(0, t / L)), top = a + (b - a) * f, u = top - p[2], deep = u / Math.max(1, top - low), fine = smooth(t / .8 + seed, u / .7);
-  const head = ramp(0, 1.4, u + .5 - 5 * ramp(.6, .9, smooth(t / 1.7 + seed, 7))), patch = ramp(.3, .62, .7 * smooth(t / 2 + seed, u / 2.6) + .3 * fine), h = honey(f) * head * (.5 + .5 * patch) * (1 - .6 * ramp(.35, 1, deep) * (1 - .6 * patch)) * (.75 + .25 * fine);
+  const head = ramp(0, 1.4, u + .5 - 5 * ramp(.6, .9, smooth(t / 1.7 + seed, 7))), patch = ramp(.3, .62, .7 * smooth(t / 2 + seed, u / 2.6) + .3 * fine), bare = Math.max(ramp(4.5, 8.5, p[2] - low - 1.2), .75 * ramp(.66, .8, smooth(t / 1.4 + seed + 9, p[2] / 1.3))), h = honey(f) * head * bare * (.5 + .5 * patch) * (1 - .6 * ramp(.35, 1, deep) * (1 - .6 * patch)) * (.75 + .25 * fine);
   const m = rust(f) * head * ramp(.38, .68, .6 * smooth(t / 1.5 + seed + 5, u / 3) + .4 * fine) * (1 - ramp(.25, .7, deep));
-  return stone(p).map((v, k) => v * (1 + h * [.42, .17, -.38][k]) * (1 + m * [.3, -.08, -.4][k])); }; };
+  return stone(p).map((v, k) => v * (1 + h * [.29, .12, -.26][k]) * (1 + m * bare * [.24, -.06, -.3][k])); }; };
 const sunny = n => ramp(.1, .8, .92 * n[0] - .38 * n[1]);
 // Grey-brown weathering of the walls, warmer on the feet that lean south.
 const weathered = base => base.map((v, k) => v * [.46, .465, .455][k]), warmed = base => base.map((v, k) => v * [.54, .53, .49][k]);
@@ -190,8 +190,8 @@ function court(kit, near, z) {
 }
 // Chapel of bare stone: walls, an octagonal drum under a low dome of tiles laid in rings.
 const CHAPEL = () => toned('sandstone', [.62, .62, .6]);
-function domed(kit, cx, cy, cz, w, d, h, turn) {
-  const stone = CHAPEL(), k0 = w / 6.4, O = round(cx, cy, 2.4 * k0, 8), t = cz + h; kit.box('sandstone', cx, cy, cz - 1, w, d, h + 1, turn, stone);
+function domed(kit, cx, cy, cz, w, d, h, turn, foot = cz - 1) {
+  const stone = CHAPEL(), k0 = w / 6.4, O = round(cx, cy, 2.4 * k0, 8), t = cz + h; kit.box('sandstone', cx, cy, foot, w, d, t - foot, turn, stone);
   O.forEach((p, k) => { const q = O[(k + 1) % 8], l = along(p, q).l; facade(kit, null, p, q, t, t + 1.7, k % 2 ? [{t: l / 2, z: t + .5, w: .36, h: .85, arch: true, kind: 'slit', frame: 0, deep: .3}] : [], {wall: 'sandstone', col: stone}); });
   for (let k = 0; k < 6; k++) { const R = 2.52 * k0, a = r => Math.cos(r / (R * 1.08) * Math.PI / 2) ** .8 * 1.6 * k0, r0 = R * (1 - k / 6), r1 = R * (1 - (k + 1) / 6); kit.skin('roof_tile', round(cx, cy, r0, 24), t + 1.7 + a(r0) - .02, round(cx, cy, Math.max(.02, r1), 24), t + 1.74 + a(r1), [.3, .37, .43], true); }
   { const E = round(cx, cy, 2.52 * k0, 24), v = t + 1.72; kit.skin('roof_tile', E, v - .06, E, v + .24 * k0, [.3, .37, .43], true); kit.flat('sandstone', E, v - .06, stone, true); }
@@ -200,8 +200,8 @@ function domed(kit, cx, cy, cz, w, d, h, turn) {
 // Chapel of the Holy Apostles at the foot of the entrance, its small apse to the east.
 const HOLY = [-1352.3, -1559.2];
 function apostles(kit, near) {
-  const [x, y] = HOLY, a = .3, z = ground(x, y), R = rect(x, y, 5.4, 3.4, a), e = [x + Math.cos(a) * 2.7, y + Math.sin(a) * 2.7], stone = CHAPEL(); domed(kit, x, y, z, 5.4, 3.4, 3.3, a); kit.flat('roof_tile', R, z + 3.34, [.3, .37, .43]);
-  const A = round(...e, 1, 16); kit.prism('sandstone', A, z - 1, z + 2.5, stone); kit.skin('roof_tile', grow(A, .1), z + 2.5, round(...e, .05, 16), z + 3.2, [.3, .37, .43], true); addSolid(R, z + 5); addSolid(A, z + 3);
+  const [x, y] = HOLY, a = .3, z = ground(x, y), R = rect(x, y, 5.4, 3.4, a), e = [x + Math.cos(a) * 2.7, y + Math.sin(a) * 2.7], stone = CHAPEL(), foot = Math.min(...[...R, ...round(...e, 1, 8)].map(p => ground(...p))) - .4; domed(kit, x, y, z, 5.4, 3.4, 3.3, a, foot); kit.flat('roof_tile', R, z + 3.34, [.3, .37, .43]);
+  const A = round(...e, 1, 16); kit.prism('sandstone', A, foot, z + 2.5, stone); kit.skin('roof_tile', grow(A, .1), z + 2.5, round(...e, .05, 16), z + 3.2, [.3, .37, .43], true); addSolid(R, z + 5); addSolid(A, z + 3);
   // A narrow framed window in each long side.
   for (const g of [-1, 1]) { const q = [x - Math.sin(a) * 1.7 * g, y + Math.cos(a) * 1.7 * g]; kit.box('ashlar', ...q, z + 1.7, .62, .1, 1.15, a, BELFRY); kit.box('wood', ...q, z + 1.82, .3, .14, .9, a, [.05, .05, .05]); }
   const w = [x - Math.cos(a) * 2.72, y - Math.sin(a) * 2.72]; kit.box('wood', ...w, ground(...w), .12, 1, 2, a, DARK); kit.box('ashlar', ...w, ground(...w) + 2, .2, 1.4, .25, a, DRESSED);

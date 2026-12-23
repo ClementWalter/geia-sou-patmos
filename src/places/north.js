@@ -43,11 +43,11 @@ function shaded(kit, x, y, shade, bed, seed, turn = 0) {
 function beds(kit, line, rows, step, shade, bed) {
   rows.forEach((d, r) => walk(line, step, d).forEach(([x, y], k) => { if (free(x, y, .9)) shaded(kit, x, y, shade(k + 40 * r), bed, k + 40 * r); }));
 }
-// Umbrellas of Agriolivado: a loose row along the curve at the edge of the shade, in three groups with uneven gaps; the middle one has a few more nearer the water. [x, y, number]
+// Umbrellas of Agriolivado: two rows close together along the curve at its left end, open where paths cross to the water. [x, y, number]
+const PATHS = [[24, 28.5], [55, 59]];
 export function shades() {
-  const out = []; [[[[-768, 2030], [-758, 2068]], 10.5, 0], [[[-752, 2088], [-740, 2115], [-714, 2148]], 11, 1], [[[-684, 2179], [-655, 2205], [-628, 2214]], 10, 0]].forEach(([line, d, more], g) => {
-    let next = 0; walk(line, .5, d).forEach(([x, y], i) => { if (i * .5 < next) return; const k = out.length, h = hash(i, g, 51); next = i * .5 + 3.9 + 3.6 * h * h; out.push([...snap(x, y, d + 2 * (hash(i, g, 52) - .5)), k]); if (more && hash(i, g, 54) < .5) out.push([...snap(x, y, d - 4.4 - hash(i, g, 55)), k + 1]); });
-  });
+  const line = [[-757, 2076], [-752, 2090], [-740, 2115], [-712, 2150]], out = [];
+  [11, 6.9].forEach((d, r) => { let next = r; walk(line, .5, d).forEach(([x, y], i) => { const u = i * .5; if (u < next || PATHS.some(([a, b]) => u > a && u < b)) return; next = u + 3.1 + .7 * hash(i, r, 51); out.push([...snap(x, y, d + .7 * (hash(i, r, 52) - .5)), out.length]); }); });
   return out;
 }
 // Laid tables on the beach itself.
@@ -66,7 +66,7 @@ function meloi(kit) {
 }
 function agriolivado(kit) {
   taverna(kit, floors, lights, TAVERNAS.agriolivado);
-  for (const [x, y, k] of shades()) if (free(x, y, .9)) shaded(kit, x, y, canvas(0xf6f3ea), lounger(WHITE, k % 3 ? CREAM : WHITE), k, .5 * (hash(k, 7, 53) - .5));
+  for (const [x, y, k] of shades()) if (free(x, y, .9)) shaded(kit, x, y, canvas(0xf6f3ea), lounger(WHITE, k % 3 ? CREAM : WHITE), k, .2 * (hash(k, 7, 53) - .5));
   for (const l of WALLS) lowWall(kit, l, .75, .45, (x, y) => onRoad(x, y, .6) || !free(x, y, .3));
   // Timber bar at the end of the road.
   const x = -776, y = 2083, a = .9, z = ground(x, y) + .05; kit.put([['wood', box(5, 2.5, 3, 2.5, 1.25, -1.5), 0xd9c2a0], ['wood', box(5.4, .12, 5.6, 2.5, 2.62, -.6), 0xb89572], ['wood', box(4.2, 1.05, .5, 2.5, .52, .3), 0xc9a878], ['paint', box(4.6, .06, .7, 2.5, 1.08, .3), WHITE], ...[.1, 4.9].map(u => ['wood', rod(.06, 2.6, u, 1.3, 2), 0xa58762])], x, y, z, a); addSolid(rect(x, y, a, 0, 5, -3, .6), z + 2.6);

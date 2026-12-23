@@ -101,7 +101,7 @@ export const parasol = (seed = 0, r = 1.45) => [['wood', rod(.05, 2.5, 0, 1.2, 0
 export function canvas(color, r = 1.25) {
   const pos = [], tri = (...p) => pos.push(...p.flat()), C = [[-r, -r], [r, -r], [r, r], [-r, r]], N = 4;
   C.forEach((a, k) => { const b = C[(k + 1) % 4], at = (s, t) => { const x = a[0] + (b[0] - a[0]) * s, z = a[1] + (b[1] - a[1]) * s; return [x * t, 2.55 - .5 * t - .05 * Math.sin(Math.PI * s) * t - .05 * Math.sin(Math.PI * t), z * t]; };
-    for (let i = 0; i < N; i++) { const s = i / N, q = (i + 1) / N; tri(at(0, 0), at(q, .5), at(s, .5)); tri(at(s, .5), at(q, .5), at(s, 1)); tri(at(q, .5), at(q, 1), at(s, 1)); const e = at(s, 1), f = at(q, 1), lo = p => [p[0], p[1] - .16, p[2]]; tri(e, f, lo(e)); tri(f, lo(f), lo(e)); } });
+    for (let i = 0; i < N; i++) { const s = i / N, q = (i + 1) / N; tri(at(0, 0), at(q, .5), at(s, .5)); tri(at(s, .5), at(q, .5), at(s, 1)); tri(at(q, .5), at(q, 1), at(s, 1)); const e = at(s, 1), f = at(q, 1), lo = (p, t) => [p[0] * .985, p[1] - .09 - .06 * Math.sin(Math.PI * t), p[2] * .985]; for (const [u, v] of [[0, .5], [.5, 1]]) { const m = w => e.map((c, n) => c + (f[n] - c) * w), g = m(u), h = m(v); tri(g, h, lo(g, u)); tri(h, lo(h, v), lo(g, u)); } } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   return [['cloth', g, color], ['wood', rod(.025, 2.6, 0, 1.3, 0), 0xc9a878], ['concrete', rod(.24, .09, 0, .045, 0, 0, 0, 12), 0xffffff]];
 }

@@ -4,7 +4,7 @@ import {world, NOISE, daylight, clock, ramp} from './world.js';
 
 export const light = {night: 0, sunset: 0};
 // Direction and colour of the sun, sky luminance by direction, colour bounced by the ground.
-export const uSun = {value: new THREE.Vector3(0, 1, 0)}, uSunLight = {value: new THREE.Color()}, uLut = {value: null}, uNight = {value: 0}, uBounce = {value: new THREE.Color()};
+export const uSun = {value: new THREE.Vector3(0, 1, 0)}, uSunLight = {value: new THREE.Color()}, uLut = {value: null}, uNight = {value: 0}, uWisps = {value: 0}, uBounce = {value: new THREE.Color()};
 // Droplets and dust per metre at sea level.
 export const uMist = {value: 1.3e-5};
 // Way to the light that casts shadows, sun or moon; height under which the hills keep it off, and the ground it covers.
@@ -37,13 +37,13 @@ const scatter = () => full(`varying vec2 vUv; uniform vec3 uTo; uniform float uP
     for (int i = 0; i < 32; i++) { float t = (float(i) + 1.0) / 32.0; t *= t * l; float s = t - last; vec3 q = p + d * (last + 0.5 * s), e = dens(q) * s; o += 0.5 * e; vec3 sun = toSun(q); vec3 more = 0.0795775 * mix(vec3(dot(sun, vec3(0.333))), sun, 0.6) * 0.8;
       c += through(o) * (AIR * e.x * (sun * ray + more) + HAZE * e.y * (sun * mie + more)); o += 0.5 * e; last = t; }
     // High sun: deep blue above, pale and luminous blue at the horizon.
-    c *= mix(vec3(1.0), mix(vec3(0.85, 1.3, 2.3), vec3(0.9, 1.02, 1.4), smoothstep(0.0, 0.6, vUv.y)), smoothstep(0.12, 0.45, uTo.y));
+    c *= mix(vec3(1.0), mix(vec3(1.02, 1.27, 2.2), vec3(1.05, 0.98, 1.42), smoothstep(0.0, 0.6, vUv.y)), smoothstep(0.12, 0.45, uTo.y));
     // Low sun: peach and orange all around, gold on its side.
     c *= mix(vec3(1.0), mix(vec3(1.95, 0.98, 0.82), vec3(1.35, 0.92, 1.08), smoothstep(0.1, 0.8, vUv.y)), smoothstep(0.3, 0.06, uTo.y) * smoothstep(-0.12, 0.0, uTo.y));
     // Shadow of the earth: a blue band that climbs opposite the sunset, rose above it.
     float away = smoothstep(0.0, 0.8, -dot(normalize(d.xz), normalize(uTo.xz))) * smoothstep(0.06, -0.02, uTo.y) * smoothstep(-0.18, -0.08, uTo.y), brim = 0.07 + max(0.0, -uTo.y);
     c = mix(c, dot(c, vec3(0.2126, 0.7152, 0.0722)) * mix(vec3(0.5, 0.95, 1.7), vec3(1.5, 0.82, 1.3), smoothstep(brim - 0.05, brim + 0.05, el)), away * smoothstep(brim + 0.55, brim + 0.1, el) * 0.8);
-    c = c * ${`vec3(${SOLAR.map(v => v.toFixed(2)).join(', ')})`} * uPower * 1.9 + uGlow * mix(mix(vec3(0.085, 0.15, 0.31), vec3(0.022, 0.045, 0.14), sqrt(vUv.y)), mix(vec3(0.028, 0.05, 0.105), vec3(0.005, 0.01, 0.032), sqrt(vUv.y)), uNight);
+    c = c * ${`vec3(${SOLAR.map(v => v.toFixed(2)).join(', ')})`} * uPower * 1.9 * (1.0 + 0.15 * smoothstep(0.1, 0.45, uTo.y)) + uGlow * mix(mix(vec3(0.085, 0.15, 0.31), vec3(0.022, 0.045, 0.14), sqrt(vUv.y)), mix(vec3(0.028, 0.05, 0.105), vec3(0.005, 0.01, 0.032), sqrt(vUv.y)), uNight);
     gl_FragColor = vec4(c, 1.0);
   }`, {uTo, uPower, uGlow, uNight});
 // Height of the hills' shadow over each point of the relief: the highest line of light cut on the way to the sun.
@@ -58,7 +58,7 @@ export function sunlight(el) {
   return AIR.map((a, k) => Math.exp(-(a * o[0] + HAZE * 1.11 * o[1] + OZONE[k] * o[2])));
 }
 
-const DOME = `varying vec3 vD; uniform vec3 uSun, uSunLight, uBounce; uniform float uNight, uTime;` + NOISE + SKY + `
+const DOME = `varying vec3 vD; uniform vec3 uSun, uSunLight, uBounce; uniform float uNight, uTime, uWisps;` + NOISE + SKY + `
   vec3 dome(vec3 d) { return skyAt(d) * (1.0 + 0.4 * max(d.y, 0.0)); }`;
 let relief, shaded, lut, scattering, pmrem, baked, envScene, stamp = 9;
 const quad = new THREE.Mesh(triangle), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false;
@@ -69,18 +69,18 @@ export const CASCADES = {high: [[20, 2, 260], [95, 5, 500], [620, 60, 1600]], mi
 let suns = [], sizes = [];
 export function buildSky(scene, tier) {
   lut = new THREE.WebGLRenderTarget(256, 128, {type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping}); uLut.value = lut.texture; scattering = scatter();
-  const uniforms = {uSun, uSunLight, uLut, uNight, uBounce, uTime: clock};
+  const uniforms = {uSun, uSunLight, uLut, uNight, uWisps, uBounce, uTime: clock};
   const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms,
     vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }',
     fragmentShader: DOME + `
     void main() {
       vec3 d = normalize(vD), c = dome(d); float up = max(d.y, 0.0), s = dot(d, uSun);
       c += uSunLight * (70.0 * smoothstep(0.99996, 0.999985, s) + 0.05 * pow(max(s, 0.0), 900.0));
-      // Thin high cirrus, combed by the wind and drifting; it leaves the light on the ground alone.
-      if (up > 0.004 && uNight < 1.0) {
-        vec2 a = d.xz / (up + 0.12) + uTime * vec2(0.0006, 0.0002), w = a + 0.22 * vec2(nn(a * 1.1), nn(a * 1.1 + 7.0)), v = vec2(dot(w, vec2(0.86, 0.5)) * 0.55, dot(w, vec2(-0.5, 0.86)) * 2.2);
-        float veil = nn(v) * 0.46 + nn(v * 2.3 + 3.0) * 0.27 + nn(v * vec2(5.0, 6.1)) * 0.17 + nn(v * vec2(12.0, 15.0)) * 0.1;
-        c = mix(c, uSunLight * vec3(0.115, 0.13, 0.15) + c * 0.55, 0.3 * smoothstep(0.45, 0.85, veil) * smoothstep(0.35, 0.7, nn(a * 0.45 + 2.0)) * smoothstep(0.01, 0.12, up) * (1.0 - uNight));
+      // Wisps of high cirrus, broken and thin, fading overhead; they leave the light on the ground alone.
+      if (up > 0.004 && uWisps > 0.0) {
+        vec2 a = d.xz / (up + 0.3) * 2.2 + uTime * vec2(0.0012, 0.0004), w = a + 0.5 * vec2(nn(a * 1.7), nn(a * 1.7 + 7.0)), v = vec2(dot(w, vec2(0.86, 0.5)) * 1.1, dot(w, vec2(-0.5, 0.86)) * 2.2);
+        float veil = nn(v) * 0.42 + nn(v * 2.3 + 3.0) * 0.28 + nn(v * 5.1) * 0.18 + nn(v * 11.0) * 0.12, l = dot(uSunLight, vec3(0.2126, 0.7152, 0.0722));
+        c += (mix(uSunLight, vec3(l) * vec3(0.92, 1.0, 1.1), smoothstep(0.1, 0.4, uSun.y)) * 0.13 - c * 0.3) * 0.26 * uWisps * smoothstep(0.52, 0.85, veil) * smoothstep(0.45, 0.7, nn(a * 0.7 + 2.0)) * smoothstep(0.01, 0.12, up) * smoothstep(0.55, 0.25, up);
       }
       vec2 g = vec2(atan(d.z, d.x) * 300.0 * max(0.2, sqrt(1.0 - up * up)), d.y * 330.0); float st = hh(floor(g)); c += uNight * step(0.9965, st) * smoothstep(0.2, 0.04, length(fract(g) - 0.5)) * (0.8 + 0.4 * sin(uTime * 2.0 + st * 6000.0)) * smoothstep(0.02, 0.2, up);
       // Faint band of the galaxy, with its dark lanes.
@@ -95,7 +95,7 @@ export function buildSky(scene, tier) {
   envScene = new THREE.Scene(); const all = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms,
     vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     // Light that reaches a surface has met walls and soil on its way: paler than the sky, and warmer.
-    fragmentShader: DOME + 'void main() { vec3 d = normalize(vD); vec3 c = min(dome(d), vec3(6.0)); c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.6) + uBounce * 0.3; c = mix(uBounce, c, smoothstep(-0.04, 0.02, d.y)); /* More light comes from the side of the sun: shaded walls differ by their bearing. */ gl_FragColor = vec4(c * (1.0 + 0.5 * dot(d.xz, uSun.xz) / max(length(uSun.xz), 0.05)), 1.0); }'})); envScene.add(all);
+    fragmentShader: DOME + 'void main() { vec3 d = normalize(vD); vec3 c = min(dome(d), vec3(6.0)); c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.6) + uBounce * 0.3; c = mix(uBounce, c, smoothstep(-0.04, 0.02, d.y)); /* More light comes from the side of the sun: shaded walls differ by their bearing, and those turned away keep most of theirs. */ float s = dot(d.xz, uSun.xz) / max(length(uSun.xz), 0.05); gl_FragColor = vec4(c * (1.0 + (s > 0.0 ? 0.95 : 0.2) * s), 1.0); }'})); envScene.add(all);
   const {nx, ny, step, bounds: [x0, , y0]} = world, half = new Uint16Array(nx * ny); for (let k = 0; k < half.length; k++) half[k] = THREE.DataUtils.toHalfFloat(world.h[k] / 10);
   const heights = new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType); heights.minFilter = heights.magFilter = THREE.LinearFilter; heights.needsUpdate = true;
   relief = hills(); relief.uniforms.tRelief.value = heights; uGround.value.set(x0 - step / 2, y0 - step / 2, nx * step, ny * step); shaded = new THREE.WebGLRenderTarget(nx >> 1, ny >> 1, {type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false}); uHills.value = shaded.texture;
@@ -104,16 +104,19 @@ export function buildSky(scene, tier) {
 }
 // Hour 0-24 -> sun, colours of the air; the shadows follow `at`.
 const dir = new THREE.Vector3(), side = new THREE.Vector3(), over = new THREE.Vector3(), moon = new THREE.Vector3(.35, .55, .5).normalize(), spot = new THREE.Vector3(); let turn = 0;
+// Share of the wisps in the sky: early morning, a while after noon and evening; clear the rest of the day.
+export const wisps = hour => Math.max(ramp(8.5, 7.5, hour), .7 * ramp(12.5, 13.2, hour) * ramp(15, 14.3, hour), ramp(18, 19, hour));
 export function setHour(scene, hour, at, ahead) {
   const a = (hour - 13.2) / 24 * 2 * Math.PI, dec = .36, lat = .651;
   const s = uSun.value.set(-Math.cos(dec) * Math.sin(a), Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(a), Math.cos(dec) * Math.cos(a) * Math.sin(lat) - Math.sin(dec) * Math.cos(lat)).normalize();
   const el = s.y, day = ramp(-.1, .16, el), night = 1 - ramp(-.2, -.02, el); Object.assign(light, {night, sunset: ramp(.42, .02, el) * ramp(-.2, -.02, el)});
   daylight.value = .035 + .965 * day; uNight.value = night; uTo.value.copy(s);
+  uWisps.value = wisps(hour) * (1 - night);
   // Blue of the evening, there before the stars.
   uGlow.value = 1 - ramp(-.11, .05, el);
   uMist.value = 1.3e-5 + 6e-5 * ramp(.35, .05, el) * (1 - night);
   // The eye opens as the sun goes down, and shade opens with it.
-  ambient.value = 2.2 - .85 * night + .9 * ramp(.4, .05, el) * ramp(-.12, .02, el) + 1.35 * night;
+  ambient.value = 1.8 - .45 * night + .9 * ramp(.4, .05, el) * ramp(-.12, .02, el) + 1.35 * night;
   uPower.value = 1 + 1.1 * ramp(.35, 0, el) + 4.5 * ramp(.03, -.12, el);
   const T = sunlight(Math.max(.002, Math.asin(el))), up = uPower.value * ramp(-.012, .012, el); uSunLight.value.setRGB(...T.map((v, k) => v * SOLAR[k] * up));
   dir.copy(night > .5 ? moon : s); if (dir.y < .05) dir.setY(.05).normalize(); uDir.value.copy(dir);

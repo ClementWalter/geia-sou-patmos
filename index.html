@@ -26,13 +26,13 @@
   <div id="stick"><span></span></div>
   <div id="pads"><button data-act="jump" data-t="bJump">Saut</button><button data-act="scooter" data-t="bScooter">Scooter</button><button data-act="use" data-t="bBell">Cloche</button><button data-act="map" data-t="bMap">Carte</button></div>
 </div>
-<div id="map" hidden><canvas></canvas><p><span data-t="mapHelp">Clique un lieu déjà visité pour y retourner.</span> <kbd>M</kbd> <span data-t="mapClose">pour fermer.</span></p></div>
+<div id="map" hidden><canvas></canvas><p><span data-t="mapHelp">Clique un lieu déjà visité pour y retourner.</span> <span class="keyed"><kbd>M</kbd> <span data-t="mapClose">pour fermer.</span></span><span class="touched" data-t="mapTouch">Touche à côté de la carte pour la fermer.</span></p></div>
 <main id="title">
   <h1 data-t="title">Patmos</h1>
   <p data-t="intro">L'île entière, à pied : trente-quatre kilomètres carrés de relief réel, ses villages, ses plages et ses chapelles.</p>
   <button id="play" data-t="loading" disabled>Chargement de l'île…</button>
   <button id="reset" data-t="reset" hidden>Recommencer depuis le port</button>
-  <small data-t="credits">Photos Esri World Imagery · relief Copernicus GLO-30 · cartes © les contributeurs d'OpenStreetMap</small>
+  <small><a href="data/credits.html" data-t="credits">Photos Esri World Imagery · relief Copernicus GLO-30 · cartes © les contributeurs d'OpenStreetMap</a></small>
 </main>
 <select id="lang" aria-label="Langue" hidden></select>
 <script type="module" src="src/main.js"></script>

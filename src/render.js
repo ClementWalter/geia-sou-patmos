@@ -60,7 +60,7 @@ L.depth.fragmentShader = L.depth.fragmentShader.replace('float fragCoordZ = 0.5 
 #endif`);
 
 // Quality by machine: `?tier=` wins, then touch screens and software renderers get the light one.
-export const TIERS = {high: {samples: 4, ratio: 1.5, ao: 14, bloom: 5}, mid: {samples: 2, ratio: 1, ao: 8, bloom: 4}, phone: {samples: 0, ratio: 1.25, ao: 0, bloom: 3}};
+export const TIERS = {high: {samples: 4, ratio: 1.5, ao: 14, near: 10, glow: 4}, mid: {samples: 2, ratio: 1, ao: 8, glow: 3}, phone: {samples: 0, ratio: 1.25, ao: 0, glow: 2}};
 export function pickTier(search, coarse, gpu) {
   const asked = new URLSearchParams(search).get('tier'); if (Object.hasOwn(TIERS, asked ?? '')) return asked;
   return coarse || /swiftshader|llvmpipe|software/i.test(gpu) ? 'phone' : /intel/i.test(gpu) ? 'mid' : 'high';
@@ -90,7 +90,7 @@ export const HAZE = `
   vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = 3.2e-5 * smoothstep(7.0e3, 3.0e4, m) + vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + uMist * exp(-h / 900.0), gone = exp(-k * m); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone) * (1.0 - 0.2 * smoothstep(7.0e3, 2.0e4, m)); }
 `;
 // Red: openness to the sky; green: depth; blue: sun let through by what stands close by.
-const occlusion = (n, defines) => full(`varying vec2 vUv; uniform vec2 uPx; uniform vec3 uDir; uniform mat3 uTurn; ` + DEPTH + `
+const occlusion = (n, near, defines) => full(`varying vec2 vUv; uniform vec2 uPx; uniform vec3 uDir; uniform mat3 uTurn; ` + DEPTH + `
   // Middle of the pixel a place falls in, where its depth holds.
   vec2 mid(vec2 uv) { return (floor(uv / uPx) + 0.5) * uPx; }
   void main() {
@@ -101,16 +101,22 @@ const occlusion = (n, defines) => full(`varying vec2 vUv; uniform vec2 uPx; unif
     // Corners are looked for within reach of an arm close by, of a house far away.
     float R = clamp(0.5 + z * 0.07, 0.6, 9.0), reach = min(R / (z * uSpan.y) * 0.5, 0.22), turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), sum = 0.0;
     for (int i = 0; i < ${n}; i++) { float f = pow((float(i) + 0.5) / ${n}.0, 1.6), w = turn + float(i) * 2.399963; vec2 uv = mid(vUv + vec2(cos(w) * uSpan.y / uSpan.x, sin(w)) * reach * f); float q = far(uv); vec3 v = at(uv, q) - p; float d2 = dot(v, v), near = 1.0 - smoothstep(0.4 * R * R, 2.2 * R * R, d2); sum += near * max(0.0, dot(v, N) - 0.012 * z * uSpan.y - 0.01) / (sqrt(d2) + 1e-3) * step(1e-6, d2); }
+    // Where white meets a step, a sill or a cornice: a second look within a foot of the wall, never darker than plain shade.
+    float tight = 0.0;${near ? `
+    if (z < 70.0) { float C = 0.32, span = min(C / (z * uSpan.y) * 0.5, 0.12);
+      for (int i = 0; i < ${near}; i++) { float f = (float(i) + 0.5) / ${near}.0, w = turn + 1.3 + float(i) * 2.399963; vec2 uv = mid(vUv + vec2(cos(w) * uSpan.y / uSpan.x, sin(w)) * span * f); float q = far(uv); vec3 v = at(uv, q) - p; float d2 = dot(v, v); tight += (1.0 - smoothstep(0.3 * C * C, 1.6 * C * C, d2)) * max(0.0, dot(v, N) - 0.006 * z * uSpan.y - 0.006) / (sqrt(d2) + 1e-3) * step(1e-6, d2); }
+      tight *= smoothstep(70.0, 35.0, z) / ${near}.0; }` : ''}
     // A short walk towards the sun finds the pebble, the sill or the stem that hides it.
     float sun = 1.0; vec3 L = uDir * uTurn; if (z < 60.0 && dot(N, L) > 0.05) { float arm = 0.12 + z * 0.02; vec3 o = p + N * (0.004 + z * 0.0012); for (int i = 0; i < 8; i++) { vec3 q = o + L * arm * (float(i) + fract(turn * 0.159155 + 0.5)) / 8.0; vec2 uv = q.xy / (-q.z * uSpan) * 0.5 + 0.5; float gap = -q.z - far(mid(uv)); if (gap > 0.002 + z * 0.0008 && gap < arm * 0.7) { sun = smoothstep(35.0, 60.0, z); break; } } }
-    gl_FragColor = vec4(pow(clamp(1.0 - sum * 1.9 / ${n}.0, 0.0, 1.0), 1.5), z, sun, 1.0);
+    gl_FragColor = vec4(pow(clamp(1.0 - sum * 1.9 / ${n}.0, 0.0, 1.0), 1.5) * (1.0 - 0.55 * (1.0 - exp(-7.0 * tight))), z, sun, 1.0);
   }`, {...behind, uDir}, {defines});
 const smooth = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
   void main() { vec2 c = texture2D(tMap, vUv).rg, s = vec2(0.0); float w = 0.0; for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) { vec3 q = texture2D(tMap, vUv + (vec2(x, y) + 0.5) * uPx).rgb; float k = max(0.0, 1.0 - abs(q.y - c.y) / (0.04 * c.y + 0.05)) + 1e-3; s += q.xz * k; w += k; } gl_FragColor = vec4(s.x / w, c.y, s.y / w, 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}});
 const shrink = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
   void main() { vec3 c = 4.0 * texture2D(tMap, vUv).rgb; for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2) c += texture2D(tMap, vUv + vec2(x, y) * uPx).rgb; gl_FragColor = vec4(min(c / 8.0, vec3(24.0)), 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}});
-const grow = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
-  void main() { vec3 c = vec3(0.0); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += texture2D(tMap, vUv + vec2(x, y) * uPx).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0); gl_FragColor = vec4(c / 16.0, 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}}, {blending: THREE.AdditiveBlending, transparent: true});
+// Glow of strong light: `n` widths of blur at once, read from the smaller copies the card makes of one small picture; each further pass would cost more than its pixels.
+const gather = n => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
+  void main() { vec3 c = vec3(0.0); for (int k = 0; k < ${n}; k++) { vec2 s = uPx * exp2(float(k)) * 1.2; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += textureLod(tMap, vUv + vec2(x, y) * s, float(k)).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0); } gl_FragColor = vec4(c / 16.0, 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}});
 // Occlusion on the share of light that comes from all around, then the air.
 const lay = defines => full(`varying vec2 vUv; uniform sampler2D tScene, tAo, uHills; uniform mat3 uTurn; uniform vec3 uEye, uDir; uniform vec4 uGround; uniform vec2 uHalf;` + DEPTH + SKY + HAZE + `
   void main() {
@@ -122,20 +128,22 @@ const lay = defines => full(`varying vec2 vUv; uniform sampler2D tScene, tAo, uH
       // Hills keep the sun off all that stands under the line of light they cut.
       vec2 g = (vec2(P.x, -P.z) - uGround.xy) / uGround.zw; if (g == clamp(g, 0.0, 1.0)) { float soft = 1.5 + 0.004 * z; sun *= smoothstep(-soft, soft, P.y - texture2D(uHills, g).r - 1.0); }
       // Tight corners also lose a part of the direct light: grain and joints too fine for the shadow maps.
-      c *= mix(sun * mix(1.0, open, 0.8), open, s.a); c = haze(c, uEye, ray / len, z * len); }
+      c *= mix(sun * mix(1.0, open, 0.8), open, s.a) * mix(vec3(1.0), vec3(0.93, 0.98, 1.08), 1.0 - open); c = haze(c, uEye, ray / len, z * len); }
+    // The open sky is deeper in tint than the things under it.
+    else c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.29), 0.0);
     gl_FragColor = vec4(c, 1.0);
   }`, {...behind, tAo: {value: null}, uHalf: {value: new THREE.Vector2()}, uLut, uDir, uHills, uGround}, {defines});
-const develop = () => full(`varying vec2 vUv; uniform sampler2D tMap, tBloom; uniform float uExposure;
-  // Film: a gentle toe, a long shoulder, colours that pale only near white.
-  vec3 film(vec3 c) { c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c; c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081); return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0); }
+const develop = () => full(`varying vec2 vUv; uniform sampler2D tMap, tGlow; uniform float uExposure;
+  // Film: deep shade that keeps the tint of mid tones and deepens it only in the dark, a long slope that keeps differences in sunlit white, and light that pales only when very strong.
+  vec3 film(vec3 c) { float top = max(c.r, max(c.g, c.b)); c = mix(c, vec3(top), vec3(0.62, 0.56, 0.4) * smoothstep(1.5, 40.0, top)); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c *= mix(c / (c + 0.11), vec3(l / (l + 0.11)), smoothstep(0.1, 0.5, l)); return min(0.95 * c / (1.0 + 0.68 * c), 1.0); }
   void main() {
-    vec3 c = mix(texture2D(tMap, vUv).rgb, texture2D(tBloom, vUv).rgb, 0.022);
-    c *= uExposure; c = min(film(max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.16), 0.0)) * 1.1, 1.0); c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(0.41666)) - 0.055, step(0.0031308, c));
+    vec3 c = texture2D(tMap, vUv).rgb; c = mix(c, min(c, vec3(24.0)) + texture2D(tGlow, vUv).rgb, 0.022);
+    c *= uExposure; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = film(max(mix(vec3(l), c, 1.22 - 0.12 * smoothstep(0.1, 0.5, l)), 0.0)); c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(0.41666)) - 0.055, step(0.0031308, c));
     // A lens: corners a little darker, a trace of grain.
     c *= 1.0 - 0.07 * pow(length(vUv - 0.5) * 1.414, 3.0); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
-  }`, {tMap: {value: null}, tBloom: {value: null}, uExposure: {value: 1.0}});
+  }`, {tMap: {value: null}, tGlow: {value: null}, uExposure: {value: 1.15}});
 // Edges left jagged are smoothed along their own direction.
 const edges = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
   void main() { vec4 m = texture2D(tMap, vUv); float a = texture2D(tMap, vUv + vec2(-0.5, -0.5) * uPx).a, b = texture2D(tMap, vUv + vec2(0.5, -0.5) * uPx).a, c = texture2D(tMap, vUv + vec2(-0.5, 0.5) * uPx).a, d = texture2D(tMap, vUv + vec2(0.5, 0.5) * uPx).a, lo = min(m.a, min(min(a, b), min(c, d))), hi = max(m.a, max(max(a, b), max(c, d)));
@@ -152,13 +160,13 @@ export function createView(canvas, coarse) {
   if (turned) { const gl = renderer.getContext(), clip = gl.getExtension('EXT_clip_control'); clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT); gl.clearDepth(0); }
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = tier === 'phone' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
   const half = {type: THREE.HalfFloatType, depthBuffer: false}, hdr = new THREE.WebGLRenderTarget(4, 4, {type: THREE.HalfFloatType, samples: T.samples}); hdr.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType);
-  const ao = T.ao ? [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, {...half, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter})) : [], glow = Array.from({length: T.bloom}, () => new THREE.WebGLRenderTarget(4, 4, half)), whole = new THREE.WebGLRenderTarget(4, 4, half), print = new THREE.WebGLRenderTarget(4, 4, {depthBuffer: false});
-  if (turned) depthDefines.REVERSED = 1; const defines = {...depthDefines, ...(T.ao && {AO: 1})}, water = new THREE.Scene(), M = {ao: T.ao && occlusion(T.ao, defines), smooth: smooth(), shrink: shrink(), grow: grow(), lay: lay(defines), develop: develop(), edges: edges()};
+  const ao = T.ao ? [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, {...half, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter})) : [], small = new THREE.WebGLRenderTarget(4, 4, {...half, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter}), glow = new THREE.WebGLRenderTarget(4, 4, half), whole = new THREE.WebGLRenderTarget(4, 4, half), print = new THREE.WebGLRenderTarget(4, 4, {depthBuffer: false});
+  if (turned) depthDefines.REVERSED = 1; const defines = {...depthDefines, ...(T.ao && {AO: 1})}, water = new THREE.Scene(), M = {ao: T.ao && occlusion(T.ao, T.near, defines), smooth: smooth(), shrink: shrink(), gather: gather(T.glow), lay: lay(defines), develop: develop(), edges: edges()};
   const forced = Object.hasOwn(TIERS, new URLSearchParams(location.search).get('tier') ?? ''); let scale = 1, spent = 0, count = 0;
   const px = (m, w, h) => m.uniforms.uPx.value.set(1 / w, 1 / h);
   const size = () => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, T.ratio) * scale); renderer.setSize(innerWidth, innerHeight, false);
-    const {x: w, y: h} = renderer.getDrawingBufferSize(new THREE.Vector2()); hdr.setSize(w, h); whole.setSize(w, h); print.setSize(w, h); for (const t of ao) t.setSize(w + 1 >> 1, h + 1 >> 1); glow.forEach((t, i) => t.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)));
+    const {x: w, y: h} = renderer.getDrawingBufferSize(new THREE.Vector2()); hdr.setSize(w, h); whole.setSize(w, h); print.setSize(w, h); for (const t of ao) t.setSize(w + 1 >> 1, h + 1 >> 1); for (const t of [small, glow]) t.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
   };
   const view = {
     // Things drawn over the finished scene, reading it through `behind`.
@@ -172,9 +180,8 @@ export function createView(canvas, coarse) {
       behind.tScene.value = hdr.texture; behind.tDepth.value = hdr.depthTexture; behind.uSpan.value.set(1 / e[0], 1 / e[5]); behind.uRange.value.set(camera.near, camera.far); behind.uPx.value.set(1 / w, 1 / h); behind.uTurn.value.setFromMatrix4(camera.matrixWorld); behind.uEye.value.setFromMatrixPosition(camera.matrixWorld);
       if (T.ao) { pass(renderer, M.ao, ao[0]); M.smooth.uniforms.tMap.value = ao[0].texture; px(M.smooth, ao[0].width, ao[0].height); pass(renderer, M.smooth, ao[1]); M.lay.uniforms.tAo.value = ao[1].texture; M.lay.uniforms.uHalf.value.set(1 / ao[1].width, 1 / ao[1].height); }
       pass(renderer, M.lay, whole); renderer.autoClear = false; renderer.setRenderTarget(whole); renderer.render(water, camera); renderer.setRenderTarget(null); renderer.autoClear = true;
-      let from = whole; for (const t of glow) { M.shrink.uniforms.tMap.value = from.texture; px(M.shrink, from.width, from.height); pass(renderer, M.shrink, t); from = t; }
-      renderer.autoClear = false; for (let i = glow.length - 1; i > 0; i--) { M.grow.uniforms.tMap.value = glow[i].texture; px(M.grow, glow[i].width, glow[i].height); pass(renderer, M.grow, glow[i - 1]); } renderer.autoClear = true;
-      M.develop.uniforms.tMap.value = whole.texture; M.develop.uniforms.tBloom.value = glow[0].texture; pass(renderer, M.develop, print); M.edges.uniforms.tMap.value = print.texture; px(M.edges, w, h); pass(renderer, M.edges, null);
+      M.shrink.uniforms.tMap.value = whole.texture; px(M.shrink, whole.width, whole.height); pass(renderer, M.shrink, small); M.gather.uniforms.tMap.value = small.texture; px(M.gather, small.width, small.height); pass(renderer, M.gather, glow);
+      M.develop.uniforms.tMap.value = whole.texture; M.develop.uniforms.tGlow.value = glow.texture; pass(renderer, M.develop, print); M.edges.uniforms.tMap.value = print.texture; px(M.edges, w, h); pass(renderer, M.edges, null);
     },
     // A machine that cannot keep up gets a softer picture rather than a slower one; a tier asked for by name stays sharp.
     pace(dt) { if (forced) return; spent += dt; if (++count < 240) return; const next = nextScale(scale, spent / count * 1000); spent = count = 0; if (next !== scale) { scale = next; size(); } },

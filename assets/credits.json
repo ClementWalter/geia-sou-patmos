@@ -1,10 +1,24 @@
 [
  {
+  "id": "Alegreya Sans",
+  "source": "Google Fonts",
+  "author": "Juan Pablo del Peral, Huerta Tipográfica",
+  "licence": "SIL OFL 1.1",
+  "url": "https://fonts.google.com/specimen/Alegreya+Sans"
+ },
+ {
   "id": "Foliage001",
   "source": "ambientCG",
   "author": "Lennart Demes",
   "licence": "CC0 1.0",
   "url": "https://ambientcg.com/view?id=Foliage001"
+ },
+ {
+  "id": "GFS Didot",
+  "source": "Google Fonts",
+  "author": "Greek Font Society",
+  "licence": "SIL OFL 1.1",
+  "url": "https://fonts.google.com/specimen/GFS+Didot"
  },
  {
   "id": "LeafSet017",
@@ -236,6 +250,13 @@
   "author": "Dimitrios Savva",
   "licence": "CC0 1.0",
   "url": "https://polyhaven.com/a/seaside_rock"
+ },
+ {
+  "id": "three.js 0.170",
+  "source": "npm",
+  "author": "three.js authors",
+  "licence": "MIT",
+  "url": "https://github.com/mrdoob/three.js"
  },
  {
   "id": "tree_small_02",

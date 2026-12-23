@@ -8,7 +8,7 @@ import {get} from '../get.js';
 // Middle of the rock, and distance (m) beyond which its coarse shape is enough.
 const MIDDLE = new THREE.Vector3(-14, 6, 2893), FAR = 420;
 export const claims = () => false;
-export const clear = [[[-27, -2913], [-2, -2925], [20, -2923], [37, -2921], [37, -2907], [24, -2900], [22, -2874], [0, -2862], [-22, -2856], [-52, -2852], [-54, -2872], [-38, -2876], [-35, -2890], [-27, -2895]]];
+export const clear = [[[-32, -2906], [-24, -2914], [-2, -2925], [20, -2923], [48, -2923], [48, -2907], [24, -2900], [22, -2874], [0, -2862], [-22, -2856], [-52, -2852], [-54, -2872], [-38, -2876], [-37, -2890]]];
 
 // Mottled stone; the colours of the rock are relative to this bright one, since the photo of the stone is dark.
 function stone() { const base = matter('boulder', {world: true, vertexColors: true, scale: 5}), m = base.clone(); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; m.onBeforeRender = base.onBeforeRender; m.color.setRGB(2, 1.95, 1.85); return m; }
@@ -27,7 +27,7 @@ export function unpack(buffer) {
 }
 
 // Shrubs rooted in the ledges of the body, under the head: [x, y, z, radius, kind].
-export const LEDGES = [[-6.4, -2882.0, 6.6, 0.92, 'mastic'], [1.6, -2883.2, 7.7, 0.4, 'thyme'], [-37.6, -2856.8, 6.3, 0.59, 'thyme'], [-20.0, -2864.4, 6.9, 0.91, 'mastic'], [-11.6, -2880.0, 5.9, 0.52, 'thyme'], [3.2, -2887.2, 10.0, 0.5, 'thyme'], [18.4, -2891.6, 6.9, 0.96, 'mastic'], [12.8, -2886.8, 7.2, 0.47, 'thyme'], [11.6, -2909.5, 9.8, 0.44, 'thyme'], [-37.6, -2856.8, 6.3, 1.04, 'mastic'], [-24.4, -2861.2, 8.3, 0.51, 'thyme'], [14.8, -2891.6, 7.4, 0.41, 'thyme'], [-22.4, -2864.0, 7.1, 1.08, 'mastic'], [-38.4, -2858.9, 5.8, 0.67, 'thyme'], [8.4, -2886.9, 8.2, 0.61, 'thyme'], [8.8, -2888.1, 9.8, 1.25, 'mastic'], [14.8, -2891.6, 7.4, 0.4, 'thyme'], [-39.2, -2855.6, 4.4, 0.35, 'thyme'], [8.8, -2888.1, 9.8, 1.25, 'mastic'], [-11.6, -2880.0, 5.9, 0.54, 'thyme'], [-28.4, -2862.8, 6.7, 0.64, 'thyme'], [-47.2, -2870.0, 3.2, 1.08, 'mastic'], [-8.4, -2880.8, 6.8, 0.58, 'thyme'], [-27.1, -2869.6, 6.6, 0.65, 'thyme'], [-37.2, -2860.0, 5.6, 0.94, 'mastic'], [-45.2, -2864.4, 3.5, 0.44, 'thyme'], [-7.6, -2880.8, 6.7, 0.48, 'thyme'], [12.8, -2887.6, 7.2, 1.19, 'mastic'], [14.0, -2892.0, 7.4, 0.53, 'thyme'], [-45.2, -2864.4, 3.5, 0.44, 'thyme']];
+export const LEDGES = [[-7.2, -2882.0, 7.1, 0.92, 'mastic'], [1.2, -2884.3, 7.1, 0.4, 'thyme'], [-36.8, -2857.6, 5.5, 0.59, 'thyme'], [-20.4, -2863.6, 7.1, 0.91, 'mastic'], [-11.2, -2880.8, 5.9, 0.52, 'thyme'], [4.0, -2888.0, 9.9, 0.5, 'thyme'], [18.0, -2891.6, 6.9, 0.96, 'mastic'], [12.8, -2888.0, 7.1, 0.47, 'thyme'], [12.5, -2908.7, 9.1, 0.44, 'thyme'], [-36.8, -2857.6, 5.5, 1.04, 'mastic'], [-24.0, -2861.2, 8.3, 0.51, 'thyme'], [15.2, -2892.4, 7.3, 0.41, 'thyme'], [-22.4, -2864.8, 7.3, 1.08, 'mastic'], [-38.4, -2859.2, 6.0, 0.67, 'thyme'], [7.6, -2887.7, 9.0, 0.61, 'thyme'], [8.4, -2888.4, 9.2, 1.25, 'mastic'], [15.2, -2892.4, 7.3, 0.4, 'thyme'], [-39.6, -2856.0, 4.7, 0.35, 'thyme'], [8.4, -2888.4, 9.2, 1.25, 'mastic'], [-11.2, -2880.8, 5.9, 0.54, 'thyme'], [-28.0, -2863.2, 6.8, 0.64, 'thyme'], [-47.6, -2870.0, 3.0, 1.08, 'mastic'], [-7.6, -2881.6, 6.9, 0.58, 'thyme'], [-26.8, -2870.4, 7.0, 0.65, 'thyme'], [-38.0, -2859.6, 6.0, 0.94, 'mastic'], [-45.6, -2863.6, 3.5, 0.44, 'thyme'], [-7.6, -2882.0, 7.0, 0.48, 'thyme'], [12.8, -2888.6, 7.4, 1.19, 'mastic'], [15.1, -2892.4, 7.0, 0.53, 'thyme'], [-45.6, -2863.6, 3.5, 0.44, 'thyme']];
 
 export async function build(scene) {
   buildTufts(LEDGES);

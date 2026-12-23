@@ -1,7 +1,7 @@
 // Buildings of stepped white volumes on a slope: walls down to the ground, windows where the air is free, parapets.
 import * as THREE from 'three';
 import {Kit, ccw, along, facade} from './kit.js';
-import {ground, inPoly, V} from './world.js';
+import {ground, inPoly, hash, V} from './world.js';
 
 // Local axes of a building: `a` along a bearing vector, `b` across it, both in metres from o.
 export const frame = ([ox, oy], [ax, ay], [bx, by]) => (a, b) => [ox + a * ax + b * bx, oy + a * ay + b * by];
@@ -42,3 +42,10 @@ export function raise(kit, near, L, vols, {wall = 'plaster_old', col = [1, 1, 1]
 export function nearby(kit, [x, y, z], reach) { const lod = new THREE.LOD(), g = kit.meshes(); lod.position.copy(V(x, y, z)); g.position.copy(lod.position).negate(); lod.addLevel(g, 0); lod.addLevel(new THREE.Group(), reach); return lod; }
 // Iron cross on a small plinth.
 export function cross(kit, x, y, z, turn = 0, h = .8, col = [.16, .05, .04]) { kit.dome('plaster_old', x, y, z - .05, .22, [1, 1, 1], .9, 10); kit.box('metal', x, y, z + .1, .045, .045, h, turn, col); kit.box('metal', x, y, z + .1 + h * .62, h * .55, .045, .05, turn, col); for (const s of [-1, 1]) kit.box('metal', x + s * Math.cos(turn) * h * .27, y + s * Math.sin(turn) * h * .27, z + .1 + h * .62 - .04, .05, .06, .13, turn, col); }
+
+// Broken field stone about r across its half: an uneven solid with flat faces, one of many by `seed`.
+export function fieldstone(r, seed) {
+  const g = new THREE.IcosahedronGeometry(r, r > .08 ? 1 : 0), p = g.attributes.position, near = v => Math.round(v / r * 50);
+  for (let k = 0; k < p.count; k++) { const [x, y, z] = [p.getX(k), p.getY(k), p.getZ(k)], f = .72 + .46 * hash(near(x) + 97 * seed, near(y) + 131 * near(z), 88); p.setXYZ(k, x * f, y * f, z * f); }
+  g.computeVertexNormals(); return g;
+}

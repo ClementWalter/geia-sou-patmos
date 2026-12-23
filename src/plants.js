@@ -7,6 +7,7 @@ import {block, stone} from './rocks.js';
 import {PLANTED, WOODS, OPEN} from './planted.js';
 import {models, loadModels, isReady, drawFlat, flats, crowd, FROM} from './foliage.js';
 import {get} from './get.js';
+import {dressShrubs} from './shrubs.js';
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 const place = (m, i, x, y, z, a, sx, sy, sz) => { Q.setFromAxisAngle(UP, a); m.setMatrixAt(i, M4.compose(P.set(x, z, -y), Q, S.set(sx, sy, sz))); };
@@ -35,7 +36,7 @@ export function kindOf(x, y, z) {
 // Summits and slopes without a tree: [x, y, radius, height above which they are bare].
 const BARE = [[-2000, -2565, 160], [-1370, -4930, 170], [210, -1930, 230, 12], [240, -2170, 170, 20], [1270, 4680, 260, 14]];
 // Shades of a species: a dusty or a fresh year, darker or lighter from one plant to the next.
-const TONE = {olive: [1.95, 2, 1.7], carob: [1.35, 1.5, 1.1], palm: [1.2, .98, 1.15], mastic: [1.1, 1.22, .98], tamarisk: [1.92, 1.88, 1.45], tamariskTall: [1.92, 1.88, 1.45], tamariskRound: [1.72, 1.7, 1.15], pine: [.86, .92, 1.42], pineYoung: [.66, .7, 1], cypress: [1.02, 1.12, .95], ficus: [1.7, 1.75, 1.3], eucalyptus: [1.75, 1.75, 1.4], fig: [.6, .63, .52], spurge: [1.95, 2, 1.5], twigs: [2.1, 2, 1.9], thyme: [2, 1.8, 1.4], grass: [1.18, 1.15, .98], oats: [1.2, 1.16, 1]};
+const TONE = {olive: [1.98, 2, 1.4], carob: [1.7, 1.5, 1.9], palm: [1.62, 1.2, 1.3], mastic: [1.15, 1.2, 1.2], tamarisk: [1.75, 1.68, 1.5], tamariskTall: [1.45, 1.36, 1.25], tamariskRound: [1.5, 1.46, 1.2], pine: [.95, .98, 1.35], pineYoung: [.7, .72, .85], pineOld: [.66, .66, .92], pineLow: [1.3, 1.5, 1.05], cypress: [1.02, 1.12, .95], ficus: [1.6, 1.55, 1.5], eucalyptus: [1.55, 1.48, 1.25], fig: [.6, .63, .52], spurge: [1.95, 2, 1.5], twigs: [2.1, 2, 1.9], thyme: [2, 1.8, 1.4], grass: [1.18, 1.15, .98], oats: [1.2, 1.16, 1]};
 const shade = (kind, h, q) => { const [r, g, b] = TONE[kind] || [1, 1, 1], l = .8 + .4 * h; return new THREE.Color(r * l * (.92 + .2 * q), g * l, b * l * (1.05 - .2 * q)); };
 /* A plant of a species whose crown is `r` metres in radius. */
 export function plant(kind, x, y, z, r, seed = 0) {
@@ -74,7 +75,7 @@ export async function plantChunk(c, group) {
   const [list] = await Promise.all([get(`world/chunks/${c.cx}_${c.cy}.json`).then(r => r.json()), loading]); if (!c.near) return;
   const taken = new Set(), out = [], key = (x, y, s) => Math.floor(x / s) * 8192 + Math.floor(y / s) + (s > 4 ? .5 : 0);
   const hold = (x, y, r) => { for (let a = -r; a <= r; a += 1.7) for (let b = -r; b <= r; b += 1.7) if (a * a + b * b <= r * r) taken.add(key(x + a, y + b, 3.4)); };
-  for (const [x, y, r, kind, high] of [...PLANTED, ...(world.planted || []).map(p => [p[0], p[1], p[2], p[6]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; out.push(t); hold(x, y, r * .9); }
+  for (const [x, y, r, kind, high, turned, way] of [...PLANTED, ...(world.planted || []).map(p => [p[0], p[1], p[2], p[6]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; if (turned) t.tint.multiply(new THREE.Color(...turned)); if (way !== undefined) t.turn = way; out.push(t); hold(x, y, r * .9); }
   for (const [pts, kinds, gap, lo, hi] of WOODS) {
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const r = lo + (hi - lo) * hash(i, j, 63); if (overhangs(x, y, r)) continue; out.push(plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r)); hold(x, y, Math.min(2.4, gap * .6)); }
@@ -88,9 +89,9 @@ export async function plantChunk(c, group) {
   if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.lumps = flats(out); group.add(c.lumps); moved = at = null;
 }
 // Light models stand up to where the flat views begin (m from the eye).
-// In a dense wood the flat views begin nearer, so that about WOOD trees stand as models.
-// The CLOSE nearest trees are full models, as far as FULL.
-const WOOD = 340, SPARSE = FROM.value, FULL = 40, CLOSE = 24, most = {near: 90, far: 520}, MANY = 2400; let crowds, moved = null;
+// In a dense wood the flat views begin nearer, so that about WOOD trees stand as models; the CLOSE nearest are full models, as far as FULL.
+// Among houses, which take most of the triangles, both numbers are lower: [open country, town].
+const WOOD = [340, 45], CLOSE = [24, 4], LEAST = [50, 14], SPARSE = FROM.value, FULL = 40, most = {near: 90, far: 520}, MANY = 2400; let crowds, moved = null;
 export const nearTrees = [];
 const stands = (scene, k) => { const list = models[k]; return list.map(m => ({near: crowd(m.near, most.near, true), far: crowd(m.far, COVER.includes(k) ? MANY : most.far, true)})).map(o => { scene.add(o.near, o.far); return o; }); };
 const share = (kinds, list, full, edge = Infinity) => {
@@ -103,9 +104,9 @@ export function dressTrees(scene, chunks, x, y) {
   if (!isReady()) return; if (globalThis.game && !drawFlat(globalThis.game.renderer)) return;
   if (!crowds) { crowds = {}; for (const k in models) crowds[k] = stands(scene, k); }
   const ex = eye.value.x, ey = -eye.value.z;
-  if (moved && Math.hypot(ex - moved[0], ey - moved[1]) < 5) return; moved = [ex, ey]; nearTrees.length = 0; const s = world.chunk / 2;
+  if (moved && Math.hypot(ex - moved[0], ey - moved[1]) < 5) return; moved = [ex, ey]; nearTrees.length = 0; const built = town(ex, ey), [wood, close, least] = [WOOD, CLOSE, LEAST].map(([a, b]) => Math.round(a + (b - a) * built)); const s = world.chunk / 2;
   for (const c of chunks.values()) if (c.trees && Math.hypot(Math.max(0, Math.abs(ex - c.x) - s), Math.max(0, Math.abs(ey - c.y) - s)) < SPARSE) for (const t of c.trees) { t.d = Math.hypot(t.x - ex, t.y - ey, t.z - eye.value.y); if (t.d < SPARSE + 6) nearTrees.push(t); }
-  nearTrees.sort((a, b) => a.d - b.d); FROM.value = Math.max(50, Math.min(SPARSE, nearTrees[WOOD]?.d ?? SPARSE)); while (nearTrees.length && nearTrees.at(-1).d >= FROM.value + 6) nearTrees.pop(); const trees = nearTrees.filter(t => !COVER.includes(t.kind)); share(Object.keys(models).filter(k => !COVER.includes(k) && models[k]), trees, Math.min(FULL, trees[CLOSE]?.d ?? FULL));
+  nearTrees.sort((a, b) => a.d - b.d); FROM.value = Math.max(least, Math.min(SPARSE, nearTrees[wood]?.d ?? SPARSE)); while (nearTrees.length && nearTrees.at(-1).d >= FROM.value + 6) nearTrees.pop(); const trees = nearTrees.filter(t => !COVER.includes(t.kind)); share(Object.keys(models).filter(k => !COVER.includes(k) && models[k]), trees, Math.min(FULL, trees[close]?.d ?? FULL));
 }
 
 // --- Phrygana ----------------------------------------------------------------
@@ -152,10 +153,11 @@ export function dressGround(scene, x, y) {
   if (!isReady() || !crowds) return; cover ||= new Map(); const ex = eye.value.x, ey = -eye.value.z;
   stones ||= new THREE.InstancedMesh(block(5, 1), stone(), 1500);
   if (!stones.parent) { stones.setColorAt(0, C.set(1, 1, 1)); stones.count = 0; stones.frustumCulled = false; stones.castShadow = stones.receiveShadow = true; scene.add(stones); }
+  dressShrubs(scene, (X, Y, z) => { const s = shore(X, Y); if (s < 6 || z < 1.2) return false; const [wide] = beach(X, Y); if (s < 95 && s < Math.max(12, wide * .5 + 3) && wide > 2) return false; return town(X, Y) < .45 && !barred(X, Y, z, .7); });
   fillCover(scene, ex, ey); if (at && Math.hypot(ex - at[0], ey - at[1]) < 5) return; at = [ex, ey]; const around = [], loose = [];
   for (const [k, e] of cover) {
     const d = Math.hypot(Math.max(0, Math.abs((e.i + .5) * SIDE - ex) - SIDE / 2), Math.max(0, Math.abs((e.j + .5) * SIDE - ey) - SIDE / 2)); if (d > SIGHT + 2 * SIDE) { if (e.mesh) { scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.dispose(); } cover.delete(k); continue; }
-    if (e.mesh) e.mesh.count = Math.ceil(e.out.length * Math.min(1, 130 / Math.max(1, d)) * ramp(SIGHT + 20, SIGHT - 60, d)); if (d > NEAR + 6) continue; for (const t of e.out) { t.d = Math.hypot(t.x - ex, t.y - ey, t.z - eye.value.y); if (t.d < NEAR + 2) around.push(t); } for (const r of e.rocks) if (Math.hypot(r[0] - ex, r[1] - ey) < 48) loose.push(r);
+    if (e.mesh) e.mesh.count = Math.ceil(e.out.length * Math.min(1, 130 / Math.max(1, d)) * ramp(SIGHT + 20, SIGHT - 60, d)); if (d > NEAR + 6) continue; for (const r of e.rocks) if (Math.hypot(r[0] - ex, r[1] - ey) < 48) loose.push(r);
   }
   for (const t of nearTrees) if (COVER.includes(t.kind) && t.d < NEAR + 2) around.push(t);
   around.sort((a, b) => a.d - b.d); share(COVER, around, 15);

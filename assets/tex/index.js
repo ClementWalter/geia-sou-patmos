@@ -72,6 +72,14 @@ export default {
    0.128
   ]
  },
+ "flags": {
+  "size": 1.8,
+  "mean": [
+   0.455,
+   0.358,
+   0.239
+  ]
+ },
  "gravel": {
   "size": 2.4,
   "mean": [
@@ -89,7 +97,7 @@ export default {
   ]
  },
  "limewash": {
-  "size": 2.8,
+  "size": 4.0,
   "mean": [
    0.782,
    0.78,
@@ -123,9 +131,9 @@ export default {
  "plaster": {
   "size": 2.0,
   "mean": [
-   0.815,
-   0.797,
-   0.784
+   0.764,
+   0.747,
+   0.735
   ]
  },
  "plaster_old": {

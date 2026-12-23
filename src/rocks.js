@@ -4,14 +4,21 @@ import {world, V, ground, shore, hash, ramp, onRoad, blocked, town, beach, steep
 import {cleared} from './places/index.js';
 import {matter} from './materials.js';
 
-// A block cut by random planes, its edges a little worn; radius about 1, `detail` as in IcosahedronGeometry.
+// A block cut by random planes, its edges worn round and its faces pitted; radius about 1, `detail` as in IcosahedronGeometry.
 export function block(seed, detail, worn = .06) {
   const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new THREE.Vector3(), cuts = Array.from({length: 13}, (_, k) => { const z = 1 - 2 * (k + .5) / 13, a = k * 2.4 + 2 * hash(k, seed), f = Math.sqrt(1 - z * z); return [new THREE.Vector3(f * Math.cos(a), z, f * Math.sin(a)), .62 + .34 * hash(k, seed, 1)]; });
   for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).normalize(); let r = 1.25; for (const [n, d] of cuts) { const c = v.dot(n); if (c > .05) r = Math.min(r, d / c); }
-    r += worn * (Math.sin(v.x * 5.3 + seed) * Math.sin(v.y * 6.1 + 2 * seed) + .6 * Math.sin(v.z * 11 + seed) * Math.sin(v.x * 9.7)); v.multiplyScalar(r); p.setXYZ(i, v.x, v.y * .8, v.z);
+    v.fromBufferAttribute(p, i).normalize(); let sum = Math.exp(-14 * 1.25); for (const [n, d] of cuts) { const c = v.dot(n); if (c > .05) sum += Math.exp(-14 * d / c); } let r = -Math.log(sum) / 14;
+    r += worn * (Math.sin(v.x * 5.3 + seed) * Math.sin(v.y * 6.1 + 2 * seed) + .6 * Math.sin(v.z * 11 + seed) * Math.sin(v.x * 9.7) + .35 * Math.sin(v.x * 23 + seed) * Math.sin(v.y * 19 + 3 * seed) * Math.sin(v.z * 21)); v.multiplyScalar(r); p.setXYZ(i, v.x, v.y * .8, v.z);
   }
-  g.computeVertexNormals(); return g;
+  g.computeVertexNormals(); return smooth(g);
+}
+// One normal for all corners that meet in a point.
+function smooth(g) {
+  const p = g.attributes.position, n = g.attributes.normal, met = new Map(), key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(q => Math.round(q * 1e4)).join();
+  for (let i = 0; i < p.count; i++) { const k = key(i), s = met.get(k) || met.set(k, new THREE.Vector3()).get(k); s.add(new THREE.Vector3().fromBufferAttribute(n, i)); }
+  for (let i = 0; i < p.count; i++) { const s = met.get(key(i)).normalize(); n.setXYZ(i, s.x, s.y, s.z); }
+  return g;
 }
 // Rocks of a chunk, scattered once: the large ones, being solid, would push themselves off their own places the next time.
 export const rocksOf = c => c.bed ||= scatter(c);
@@ -20,7 +27,7 @@ function scatter(c) {
   const X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, STEP = 5, n = Math.floor(world.chunk / STEP), out = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const h = hash(X0 / STEP + i, Y0 / STEP + j, 31), x = X0 + (i + hash(i, j, X0 + 32)) * STEP, y = Y0 + (j + hash(i, j, Y0 + 33)) * STEP, s = shore(x, y); if (s < -3) continue;
-    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y); if (coast && !slab && [[25, 0], [-25, 0], [0, 25], [0, -25]].some(([a, b]) => town(x + a, y + b) > .05)) continue; if (coast ? h > (slab ? .8 : .34) || beach(x, y)[0] > 3 : h > .015 + .75 * crag) continue; const g = steep(x, y); if (g > (slab ? 1.6 : .55)) continue;
+    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y); if (coast && !slab && [[25, 0], [-25, 0], [0, 25], [0, -25]].some(([a, b]) => town(x + a, y + b) > .05)) continue; if (coast ? h > (slab ? .8 : .34) || beach(x, y)[0] > 3 : h > .015 + .75 * crag) continue; const g = steep(x, y); if (g > (slab ? 1.6 : coast ? 1.1 : .55)) continue;
     const z = ground(x, y), q = hash(i, j, X0 + 34), r = slab ? 1.6 + 2.6 * q * q : coast ? .3 + 1.5 * q * q * q : .28 + (.7 + 1.7 * crag) * q * q * q; if (town(x, y) > .1 || onRoad(x, y, r + 1) || blocked(x, y, z, r + 1) || cleared(x, y)) continue;
     // Bedded in the slope, so that no underside shows.
     out.push({x, y, z: z - .6 * r * g, r, h: hash(i, j, 77), coast, slab});
@@ -59,7 +66,7 @@ export function wallsMesh(c, far = false) {
     const X = X0 + i * S, Y = Y0 + j * S, cut = []; for (const [p, q, x0, y0, u, v] of [[a, b, 0, 0, 1, 0], [d, e, 0, 1, 1, 0], [a, d, 0, 0, 0, 1], [b, e, 1, 0, 0, 1]]) if (p < top !== q < top) { const t = (top - p) / (q - p); cut.push([X + (x0 + u * t) * S, Y + (y0 + v * t) * S]); }
     if (cut.length !== 2) continue; const [[x0, y0], [x1, y1]] = cut, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, l = Math.hypot(x1 - x0, y1 - y0);
     // Gaps where a wall has fallen, some tens of metres apart.
-    if (l < .2 || !walled(mx, my) || Math.sin(mx * .17 + 2 * Math.sin(my * .05)) * Math.sin(my * .15) > .62) continue; const z = ground(mx, my); if (z < 2 || onRoad(mx, my, 1.5) || blocked(mx, my, z, 1.2) || town(mx, my) > .4 || cleared(mx, my)) continue;
+    if (l < .2 || !walled(mx, my) || Math.sin(mx * .17 + 2 * Math.sin(my * .05)) * Math.sin(my * .15) > .62) continue; const z = ground(mx, my); if (z < 2 || onRoad(mx, my, 1.5) || cut.some(p => onRoad(...p, 1)) || blocked(mx, my, z, 1.2) || town(mx, my) > .4 || cleared(mx, my)) continue;
     let nx = -(y1 - y0) / l, ny = (x1 - x0) / l; if (ground(mx + nx, my + ny) > ground(mx - nx, my - ny)) { nx = -nx; ny = -ny; }
     // Pieces about two metres long, foot in the ground on both sides.
     const m = far ? 1 : Math.max(1, Math.round(l / 2)), high = (x, y) => TALL * (.72 + .4 * hash(Math.round(x), Math.round(y), 5));
@@ -78,7 +85,7 @@ export function wallsMesh(c, far = false) {
 let near, far, last = null; const FINE = 60, MOST = 400, FAR = 6000, SEEN = .004;
 const crowd = (g, n) => { const m = new THREE.InstancedMesh(g, stone(), n); m.setColorAt(0, C.set(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'rocks'; return m; };
 export function dressRocks(scene, chunks, x, y) {
-  if (!near) { near = [3, 8, 14, 21].map(seed => crowd(block(seed, 3), MOST)); far = crowd(block(3, 1), FAR); for (const m of near) m.castShadow = true; scene.add(far, ...near); }
+  if (!near) { near = [3, 8, 14, 21].map(seed => crowd(block(seed, 6), MOST)); far = crowd(block(3, 1), FAR); for (const m of near) m.castShadow = true; scene.add(far, ...near); }
   const ready = [...chunks.values()].filter(c => c.near && c.rocks);
   for (const c of chunks.values()) if (c.walls) { const away = Math.hypot(Math.max(0, Math.abs(x - c.x) - world.chunk / 2), Math.max(0, Math.abs(y - c.y) - world.chunk / 2)); c.walls.visible = away < 250; c.walls.castShadow = away < 60; if (c.wallsFar) c.wallsFar.visible = away >= 250 && away < 1500; }
   if (last && last[2] === ready.length && Math.hypot(x - last[0], y - last[1]) < 10) return; last = [x, y, ready.length]; for (const m of [far, ...near]) m.count = 0;

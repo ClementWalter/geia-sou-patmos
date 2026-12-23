@@ -5,32 +5,35 @@ import {V, ground, shore, beach, town, onRoad, hash, ramp, eye, NOISE} from './w
 // Side of a cell and reach of the stones, metres; stones in a full cell; cells laid by one call, so that no frame waits.
 export const CELL = 3, REACH = 24, FULL = matchMedia('(pointer: coarse)').matches ? 900 : 2900; const BUDGET = 6;
 // Beaches with stones of their own: centre, radius, half length of the stones (m) from the least to the largest, colours, the common ones repeated; `wide` and `lift` where the shingle lies on a built bed.
-const PETRA = {name: 'petra', size: [.016, .038], tones: [0xb39884, 0xb39884, 0xc4a994, 0xc4a994, 0xd2bba8, 0xd2bba8, 0xa88b79, 0x9c968e, 0x8d8984, 0xc29a62, 0xa67a62]};
-const VAGIA = {name: 'vagia', size: [.014, .036], tones: [0xf7eede, 0xf7eede, 0xded1c0, 0xded1c0, 0xe8dac7, 0xbbb0a5, 0xfffcee, 0xcfb093, 0xa49c93]};
-const COVES = [[790, 3010, 200, VAGIA], [-115, -3045, 190, PETRA], [-40, -2935, 60, PETRA], [-215, -3290, 100, PETRA], [-1831, 238, 95, {name: 'skala', size: [.016, .042], tones: family(0x77716a), wide: 10.5, lift: .06}]];
+const PETRA = {name: 'petra', size: [.016, .038], tones: [0xcdb596, 0xcdb596, 0xd6c0a4, 0xd6c0a4, 0xe0cdb4, 0xe0cdb4, 0xb89f84, 0x9c968e, 0x8d8984, 0xc29a62, 0xa67a62]};
+const VAGIA = {name: 'vagia', size: [.014, .036], tones: [0xf9eed8, 0xf9eed8, 0xe2d2b8, 0xe2d2b8, 0xecdbc0, 0xbbb0a5, 0xfffcee, 0xcfb093, 0xa49c93]};
+const COVES = [[790, 3010, 200, VAGIA], [-115, -3045, 190, PETRA], [-40, -2935, 60, PETRA], [-215, -3290, 100, PETRA], [-1831, 238, 95, {name: 'skala', size: [.016, .042], tones: family(0x7f786f), wide: 10.5, lift: .06}]];
 // Stones of one colour: lighter, darker, greyer, warmer, a few of rust. [light, warmth]
 function family(hex) { return [[1, 0], [1, .04], [1.25, 0], [1.25, -.05], [.75, 0], [.75, .06], [1.7, .02], [.55, 0], [1, .2], [1.1, -.1], [.85, .35]].map(([l, w]) => { const c = new THREE.Color(hex); return c.setRGB(...[c.r * (1 + w), c.g, c.b * (1 - w)].map(v => Math.min(.8, v * l))).getHex(); }); }
 const plain = new Map();
 // The stones of a point: those of its beach, or a family of the colour of the strand; none on sand.
 export function cove(x, y) {
   const own = COVES.find(([a, b, r]) => Math.hypot(a - x, b - y) < r); if (own) return own[3];
-  const [, pebbles, color] = beach(x, y); if (pebbles < .7) return null;
+  const [, , color, loose] = beach(x, y); if (!loose) return null;
   if (!plain.has(color)) plain.set(color, {name: 'plain', size: [.016, .042], tones: family(color)}); return plain.get(color);
 }
 // Share of the stones of a cell shown at a distance (m): all underfoot, the largest alone further out.
 export const share = d => d >= REACH ? 0 : (1 - ramp(1, REACH, d)) ** 2.6;
 
-// Colour of a wet stone as a share of the dry one: darker and warmer.
-const WET = [.45, .38, .29];
+// Colour of a wet stone as a share of the dry one: darker and warmer, but for a stone that is red already.
+const WET = [.45, .38, .29], WET_RED = [.36, .35, .37];
 export const wetness = (z, d) => (1 - ramp(.16, .4, z)) * (1 - ramp(1.5, 2.6, d));
 // Stones of the cell (i, j), the largest first: [x, y, z, half length, turn, colour, shade, wetness].
 export function stones(i, j, full = FULL) {
   const x0 = i * CELL, y0 = j * CELL, mx = x0 + CELL / 2, my = y0 + CELL / 2, c = cove(mx, my); if (!c || Math.abs(shore(mx, my)) > 40) return [];
   const wide = c.wide || beach(mx, my)[0], lift = c.lift || 0; if (wide < 2 || town(mx, my) > .5) return [];
+  // Share of loose stones at the corners: they thin out where the shingle ends.
+  const [a, b, e, f] = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => c.wide ? 1 : beach(x0 + u * CELL, y0 + v * CELL)[3]); if (!(a + b + e + f)) return [];
   const road = onRoad(mx, my, CELL), out = [];
   for (let k = 0; k < full; k++) {
-    const x = x0 + CELL * hash(i, j, 7 * k), y = y0 + CELL * hash(i, j, 7 * k + 1), d = shore(x, y), t = k / full;
+    const x = x0 + CELL * hash(i, j, 7 * k), y = y0 + CELL * hash(i, j, 7 * k + 1), d = shore(x, y), t = k / full, u = (x - x0) / CELL, v = (y - y0) / CELL;
     if (d < -4 || hash(i, j, 7 * k + 2) < ramp(wide * .7, wide * 1.05, d) || road && onRoad(x, y, .2)) continue;
+    if (hash(i, j, 7 * k + 6) >= (a * (1 - u) + b * u) * (1 - v) + (e * (1 - u) + f * u) * v) continue;
     const z = ground(x, y) + lift; out.push([x, y, z, c.size[0] + (c.size[1] - c.size[0]) * (1 - t) ** 3, 2 * Math.PI * hash(i, j, 7 * k + 3), c.tones[Math.floor(hash(i, j, 7 * k + 4) * c.tones.length)], .78 + .44 * hash(i, j, 7 * k + 5), wetness(z, d)]);
   }
   return out;
@@ -64,7 +67,7 @@ function lay(i, j) {
   m.position.copy(at); m.receiveShadow = true; m.name = 'shingle';
   list.forEach(([x, y, z, r, turn, color, shade, wet], k) => {
     const h = hash(k, i, j), flat = .45 + .3 * h; O.position.copy(V(x, y, z + r * flat * .25)).sub(at); O.rotation.set(.5 * (hash(k, j, i) - .5), turn, .5 * (h - .5)); O.scale.set(r, r * flat, r * (.65 + .25 * hash(i, k, j))); O.updateMatrix(); m.setMatrixAt(k, O.matrix);
-    tone.set(color).multiplyScalar(shade); m.setColorAt(k, tone.setRGB(...['r', 'g', 'b'].map((c, n) => tone[c] * (1 - wet + wet * WET[n]))));
+    tone.set(color).multiplyScalar(shade); const soaked = tone.b < .5 * tone.r ? WET_RED : WET; m.setColorAt(k, tone.setRGB(...['r', 'g', 'b'].map((c, n) => tone[c] * (1 - wet + wet * soaked[n]))));
   });
   m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; m.count = list.length; m.computeBoundingSphere(); group.add(m); return {mesh: m, n: list.length};
 }

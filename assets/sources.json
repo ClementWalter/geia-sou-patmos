@@ -1,0 +1,139 @@
+{
+ "assets/tex/**/ashlar_[cnm].webp": [
+  "sandstone_blocks_08"
+ ],
+ "assets/tex/**/asphalt_[cnm].webp": [
+  "asphalt_04"
+ ],
+ "assets/tex/**/bark_[cnm].webp": [
+  "pine_bark"
+ ],
+ "assets/tex/**/boulder_[cnm].webp": [
+  "rock_boulder_dry"
+ ],
+ "assets/tex/**/cliff_[cnm].webp": [
+  "rock_face_03"
+ ],
+ "assets/tex/**/coast_rock_[cnm].webp": [
+  "worn_rock_natural_01"
+ ],
+ "assets/tex/**/concrete_[cnm].webp": [
+  "concrete_floor_worn_02"
+ ],
+ "assets/tex/**/dry_grass_[cnm].webp": [
+  "withered_grass"
+ ],
+ "assets/tex/**/fieldstone_[cnm].webp": [
+  "rustic_stone_wall_02"
+ ],
+ "assets/tex/**/flags_[cnm].webp": [
+  "monastery_stone_floor"
+ ],
+ "assets/tex/**/gravel_[cnm].webp": [
+  "rocky_trail"
+ ],
+ "assets/tex/**/kalderimi_[cnm].webp": [
+  "monastery_stone_floor"
+ ],
+ "assets/tex/**/limewash_[cnm].webp": [
+  "plastered_stone_wall"
+ ],
+ "assets/tex/**/metal_[cnm].webp": [
+  "blue_metal_plate"
+ ],
+ "assets/tex/**/paving_[cnm].webp": [
+  "grey_stone_path"
+ ],
+ "assets/tex/**/pebbles_[cnm].webp": [
+  "ganges_river_pebbles"
+ ],
+ "assets/tex/**/plaster_[cnm].webp": [
+  "white_stucco"
+ ],
+ "assets/tex/**/plaster_old_[cnm].webp": [
+  "old_stone_wall"
+ ],
+ "assets/tex/**/roof_tile_[cnm].webp": [
+  "clay_roof_tiles_02"
+ ],
+ "assets/tex/**/rubble_[cnm].webp": [
+  "plaster_stone_wall_02"
+ ],
+ "assets/tex/**/sand_[cnm].webp": [
+  "coast_sand_01"
+ ],
+ "assets/tex/**/sandstone_[cnm].webp": [
+  "medieval_blocks_05"
+ ],
+ "assets/tex/**/setts_[cnm].webp": [
+  "cobblestone_floor_03"
+ ],
+ "assets/tex/**/shingles_[cnm].webp": [
+  "roof_slates_02"
+ ],
+ "assets/tex/**/soil_[cnm].webp": [
+  "dry_ground_rocks"
+ ],
+ "assets/tex/**/terracotta_[cnm].webp": [
+  "clay_plaster"
+ ],
+ "assets/tex/**/trachyte_[cnm].webp": [
+  "seaside_rock"
+ ],
+ "assets/tex/**/wood_[cnm].webp": [
+  "weathered_brown_planks"
+ ],
+ "assets/tex/**/wood_paint_[cnm].webp": [
+  "blue_painted_planks"
+ ],
+ "assets/models/plants/*": [
+  "Foliage001",
+  "LeafSet017",
+  "LeafSet019",
+  "grass_medium_01",
+  "grass_medium_02",
+  "island_tree_01",
+  "island_tree_02",
+  "pine_sapling_medium",
+  "searsia_burchellii",
+  "searsia_lucida",
+  "tree_small_02",
+  "wild_rooibos_bush"
+ ],
+ "assets/models/life/*": [
+  "walker body, rig, eyes",
+  "walker cargo trousers",
+  "walker polo shirt",
+  "walker skin, hair, brows, shoes, hat"
+ ],
+ "assets/models/kalikatsou.bin": [
+  "tools/build_kalikatsou.py"
+ ],
+ "assets/tex/index.js": [
+  "tools/fetch_assets.py"
+ ],
+ "assets/*.json": [
+  "tools/credits.py"
+ ],
+ "world/chunks/*.jpg": [
+  "Esri World Imagery"
+ ],
+ "world/island.jpg": [
+  "Esri World Imagery"
+ ],
+ "world/chunks/*.json": [
+  "Esri World Imagery",
+  "OpenStreetMap"
+ ],
+ "world/island.bin": [
+  "Copernicus WorldDEM-30",
+  "OpenStreetMap"
+ ],
+ "world/around.bin": [
+  "Copernicus WorldDEM-30"
+ ],
+ "world/world.json": [
+  "OpenStreetMap",
+  "Copernicus WorldDEM-30"
+ ]
+}

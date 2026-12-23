@@ -17,7 +17,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9cc7da;color:var(--li
 #hint{position:absolute;bottom:8%;left:0;right:0;margin:0;text-align:center}
 #keys{position:absolute;left:0;right:0;bottom:16px;text-align:center;font-size:15px;transition:opacity 1.5s}
 kbd{font:inherit;font-weight:700;border:1px solid rgba(247,243,232,.6);border-radius:4px;padding:0 6px;margin:0 3px 0 12px}
-#stick,#pads{display:none}
+#stick,#pads,.touched{display:none}
 #title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:14px;padding:clamp(24px,7vw,90px);
   background:linear-gradient(15deg,rgba(14,44,60,.78),rgba(14,44,60,.12) 60%,transparent);transition:opacity .8s}
 #title.off{opacity:0;pointer-events:none}
@@ -28,15 +28,34 @@ button:disabled{opacity:.7;cursor:progress}
 button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
 #reset{background:none;color:var(--lime);padding:4px 0;text-decoration:underline;text-underline-offset:4px}
 #title small{opacity:.75}
+#title small a{color:inherit}
 #map{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(23,50,63,.88)}
 #map canvas{max-width:94vw;max-height:86vh;cursor:pointer}
 #map p{margin:0}
 @media(pointer:coarse){
-  #keys{display:none}
+  #keys,.keyed{display:none}
+  .touched{display:inline}
+  /* The card stands above the stick and the buttons, and upright the goal below the score, the map below the menu of languages. */
+  #card{bottom:calc(152px + env(safe-area-inset-bottom));width:min(400px,88vw)}
+  #hint{bottom:calc(150px + env(safe-area-inset-bottom));padding:0 16px}
+  #card.on~#hint{visibility:hidden}
+  #hud{text-shadow:0 1px 3px rgba(10,30,40,.9),0 0 12px rgba(10,30,40,.7)}
+  #map{padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
+  #map canvas{max-height:calc(100% - 64px);min-height:0}
+  #map p{padding:0 18px;text-align:center}
   #stick{display:block;position:absolute;left:22px;bottom:calc(22px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;border:2px solid rgba(247,243,232,.6);background:rgba(23,50,63,.2);pointer-events:auto;touch-action:none}
   #stick span{position:absolute;left:38px;top:38px;width:46px;height:46px;border-radius:50%;background:var(--lime);opacity:.85}
   #pads{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:absolute;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));pointer-events:auto}
   #pads button{padding:13px 12px;font-size:15px;opacity:.88}
+}
+@media(pointer:coarse) and (orientation:portrait){
+  #goal{top:calc(80px + env(safe-area-inset-top));padding:0 16px}
+  #compass{width:32vw}
+  #map{padding-top:calc(56px + env(safe-area-inset-top))}
+}
+@media(pointer:coarse) and (orientation:landscape){
+  h1{font-size:min(17vw,23vh)}
+  #title{padding-bottom:20px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 

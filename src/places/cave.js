@@ -2,18 +2,19 @@
 // behind it, white volumes stepping down the slope to the east.
 import * as THREE from 'three';
 import {Kit, rect, round} from '../kit.js';
-import {frame, corners, raise, nearby, cross} from '../blocks.js';
-import {ground, addSolid, inPoly, ramp, hash} from '../world.js';
+import {fieldstone, frame, corners, raise, nearby, cross} from '../blocks.js';
+import {ground, onRoad, addSolid, inPoly, ramp, hash} from '../world.js';
 
 // `a` runs along the entrance wall to the north-north-west, `b` into the building.
 const L = frame([-1646.9, -1007.9], [-.37, .929], [.929, .37]), TURN = Math.atan2(.929, -.37), SILL = 80.85, HEAD = 85.7;
 const BROWN = [.32, .17, .09], GREY = [1.15, 1.25, 1.5], small = {w: .8, h: 1.3, pitch: 2.7, frame: .1, col: BROWN};
 export const VOLUMES = [
-  {a: [-4, 1.5], b: [.4, 7], roof: 84.6, win: small},
+  // Along the front each lower piece runs 5 cm into its taller neighbour, a finger behind its face, so that no light shows in the joint.
+  {a: [-4, 1.55], b: [.4, 7], roof: 84.6, win: small},
   {a: [1.5, 11], b: [0, 7], roof: HEAD - .4, open: {W: [{at: 5.3, z: SILL, w: 1.15, h: 1.95, kind: 'open', frame: .2, stoneCol: GREY}, {at: 9.45, z: 83.95, w: .62, h: .85, kind: 'window', frame: 0, col: BROWN}]}},
-  {a: [11, 14], b: [.5, 7], roof: 84.7, open: {W: []}},
-  {a: [14, 16.8], b: [.5, 7], roof: 83.8, open: {W: []}},
-  {a: [16.8, 20.8], b: [.5, 7], roof: 82.8, open: {W: [{at: 18.4, z: 81, w: .6, h: .95, kind: 'window', frame: .08, col: BROWN}]}},
+  {a: [10.95, 14], b: [.5, 7], roof: 84.7, open: {W: []}},
+  {a: [13.95, 16.8], b: [.51, 7], roof: 83.8, open: {W: []}},
+  {a: [16.75, 20.8], b: [.52, 7], roof: 82.8, open: {W: [{at: 18.4, z: 81, w: .6, h: .95, kind: 'window', frame: .08, col: BROWN}]}},
   {a: [22, 32], b: [-1, 5.5], roof: 77, win: small},
   // Two tiers behind the entrance, then the three floors that look down on the harbour.
   {a: [-4.5, 8], b: [7, 14], roof: 84.6, win: small}, {a: [8, 19], b: [7, 14], roof: 82.4, win: small},
@@ -24,24 +25,27 @@ export const VOLUMES = [
 export const claims = b => inPoly(b.x, b.y, corners(L, {a: [-8, 34], b: [-2, 29]}));
 // Outer edge of the rock, as `b` at a given `a`: just short of the stepped path, 2.6 m wide, that leaves the door aslant.
 const rim = a => -9.5 - Math.min(7, Math.max(0, .7 * a - 2.6));
-const BARE = [L(-7, -9.5), L(-7, .3), L(18, .3), L(18, -16.5), L(13.7, -16.5), L(3.7, -9.5)].reverse();
-export const clear = [BARE, corners(L, {a: [-6, 34], b: [-1.5, 28]}), corners(L, {a: [-22, -11], b: [-4, 6]})];
+const BARE = [L(-7, -9.5), L(-7, .3), L(17.3, .3), L(17.3, -16.5), L(13.7, -16.5), L(3.7, -9.5)].reverse();
+// Ground between the stepped path and the road, as (a, b): worn rock like the rest.
+const WEDGE = [[-.2, -11.6], [3, -13], [12.6, -19.6], [6.2, -20.8], [3.4, -17.4]];
+export const clear = [BARE, WEDGE.map(p => L(...p)), corners(L, {a: [-6, 34], b: [-1.5, 28]}), corners(L, {a: [-22, -11], b: [-4, 6]})];
 
-// Depth (m) of the two joints that run across the rock, at (a, b).
+// Depth (m) of the joints that run across the rock, at (a, b).
 export function joints(a, b) {
-  const cut = d => .16 * Math.max(0, 1 - Math.abs(d) / .13); return cut(b + 3.2 + .6 * Math.sin(a * .9) + .2 * Math.sin(a * 3.7)) + cut(a - 6.4 - .5 * Math.sin(b * 1.1) - .15 * Math.sin(b * 4.1));
+  const cut = d => .16 * Math.max(0, 1 - Math.abs(d) / .13); return cut(b + 3.2 + .6 * Math.sin(a * .9) + .2 * Math.sin(a * 3.7)) + cut(a - 6.4 - .5 * Math.sin(b * 1.1) - .15 * Math.sin(b * 4.1))
+    + .8 * cut(b + 6.6 + .5 * Math.sin(a * 1.2 + 2) + .15 * Math.sin(a * 4.3)) + .7 * cut(a - 10.6 - .7 * Math.sin(b * .8) - .2 * Math.sin(b * 3.3)) + .6 * cut(a - 2.2 - .4 * Math.sin(b * 1.4 + 1));
 }
 // Colour of the rock: warm buff with ochre and grey patches, dark in the joints and pits.
 export function tint(a, b) {
   const f = (u, v, k) => .5 + .5 * Math.sin(a * u + 1.7 * Math.sin(b * v + k)) * Math.sin(b * u * 1.2 + 1.3 * Math.sin(a * v - k)), warm = f(.9, .7, 1), grey = f(.6, 1.1, 4), fine = f(5.3, 3.1, 2), l = (.74 + .16 * f(1.9, 1.4, 3) + .14 * fine) * (1 - .8 * Math.min(1, joints(a, b) / .1));
-  return [l * (1.14 + .1 * warm - .1 * grey), l * (.99 + .02 * warm), l * (.82 - .12 * warm + .16 * grey)];
+  return [l * (1.2 + .12 * warm - .1 * grey), l * (1 + .01 * warm), l * (.76 - .13 * warm + .15 * grey)];
 }
 
 // The rock before the door: level at the threshold, humped to the north, falling away behind; null outside it.
 export function top(x, y) {
   const u = x + 1646.9, v = y + 1007.9, a = -.37 * u + .929 * v, b = .929 * u + .37 * v; const low = rim(a); if (a < -7 || a > 18 || b < low || b > .3) return null;
-  const g = ground(x, y), edge = ramp(-7, -3, a) * ramp(18, 14.5, a) * ramp(low, low + 3 - 1.6 * ramp(2.5, 5, a), b), clear = Math.max(ramp(-.3, -1.6, b), ramp(11, 13, a));
-  // Broad humps with rounded shoulders, a ledge, weathered pits, and two joints running across the rock.
+  const g = ground(x, y), far = a > 12 ? 1 : 0, wave = far && 2.6 * (drift(b / 2.3, a / 3, 0, 89) - .5) + 1.1 * (drift(b / .8, a / .9, 0, 90) - .5), other = far && 2.4 * (drift(b / 1.6, a / 2, 3, 91) - .5), fall = Math.min(ramp(18, 17.1, a), .5 * ramp(16.6, 14.6, a + wave) + .3 * ramp(17.1, 16.3, a + other) + .2 * ramp(18, 16.2, a - .5 * wave)), edge = ramp(-7, -3, a) * fall * ramp(low, low + 3 - 1.6 * ramp(2.5, 5, a), b), clear = Math.max(ramp(-.3, -1.6, b), ramp(11, 13, a));
+  // Broad humps with rounded shoulders, a ledge, weathered pits, and joints running across the rock.
   const w = a + .7 * Math.sin(b * .9) + .3 * Math.sin(b * 2.3), hump = .95 * (.55 * ramp(2.6, 8, w) + .45 * ramp(6.6, 9, w)) * ramp(15.5, 12.5, w) * ramp(-9, -6.6, b) * ramp(-.6, -2.6, b), ledge = .32 * ramp(-4.1, -4.5, b + .5 * Math.sin(a * .8)) * ramp(7.5, 6, a), pit = Math.abs(Math.sin(a * 1.7 + 1.1 * Math.sin(b * 1.9))) * Math.abs(Math.sin(b * 2.1 + .8 * Math.sin(a * 2.3)));
   const cracks = joints(a, b), z = SILL - .1 + hump - ledge - 1.4 * ramp(13, 17, a) + clear * (.16 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) + .07 * (Math.abs(Math.sin(a * 2.9 + 1.9 * Math.sin(b * 2.3))) - .6) + .035 * (Math.abs(Math.sin(b * 7.3 + 2.1 * Math.sin(a * 4.7))) - .6) - cracks);
   // Where the slope rises above that level the rock is a worn skin over it.
@@ -51,6 +55,18 @@ function rock(kit) {
   const A = 240, B = 120, p = [], n = [], i = [], c = [], at = (k, j) => { const a = -7 + 25 * k / A, low = rim(a); return [a, low + (.3 - low) * j / B]; }, P = (k, j) => { const [x, y] = L(...at(k, j)); return [x, y, top(x, y) ?? ground(x, y) - .25]; };
   for (let j = 0; j <= B; j++) for (let k = 0; k <= A; k++) { const [x, y, z] = P(k, j), e = .07, h = (u, v) => top(x + u, y + v) ?? z, m = new THREE.Vector3(h(-e, 0) - h(e, 0), 2 * e, h(0, e) - h(0, -e)).normalize(); p.push(x, z, -y); n.push(m.x, m.y, m.z); c.push(...tint(...at(k, j))); if (k < A && j < B) { const q = j * (A + 1) + k; i.push(q, q + A + 1, q + 1, q + 1, q + A + 1, q + A + 2); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); const S = kit.sheet('boulder'), from = S.c.length; kit.geo('boulder', g); c.forEach((v, k) => { S.c[from + k] = v; });
+}
+
+// Low skin of rock over the wedge, sunk where a road runs or its outline ends.
+function apron(kit) {
+  const D = .16, A = 82, B = 60, from = kit.sheet('boulder').c.length, p = [], i = [], c = [];
+  const rise = (a, b) => { const [x, y] = L(a, b), t = drift(a / 1.3, b / 1.3, 0, 86), pads = [.02, .16, .34, .6].filter(d => !onRoad(x, y, d)).length / 4, rim = inPoly(a, b, WEDGE) ? 1 : 0; return ground(x, y) + (rim * pads ? .03 + .16 * t * pads : -.2); };
+  for (let j = 0; j <= B; j++) for (let k = 0; k <= A; k++) { const a = -.3 + k * D, b = -21 + j * D, [x, y] = L(a, b); p.push(x, rise(a, b), -y); c.push(...tint(a, b)); if (k < A && j < B) { const q = j * (A + 1) + k; i.push(q, q + A + 1, q + 1, q + 1, q + A + 1, q + A + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(i); g.computeVertexNormals(); kit.geo('boulder', g); const S = kit.sheet('boulder'); c.forEach((v, k) => { S.c[from + k] = v; });
+}
+// Broken stones at the foot of the falling end.
+function rubble(kit) {
+  for (let k = 0; k < 46; k++) { const a = 16.9 + 1.9 * hash(k, 1, 87), b = -15.5 + 13 * hash(k, 2, 87), [x, y] = L(a, b), r = .09 + .34 * hash(k, 3, 87) ** 2, t = .75 + .4 * hash(k, 4, 87); if (onRoad(x, y, r + .1)) continue; kit.geo('boulder', fieldstone(r, k), [t * 1.1, t, t * .88], x, y, ground(x, y) + r * .2, {ry: 6 * hash(k, 5, 87), s: [1.25, .8, 1]}); }
 }
 
 // Mosaic over the door: Saint John dictating to Prochoros among blue rocks, on gold, in small tesserae.
@@ -94,7 +110,7 @@ function stains() {
 
 export function build(scene) {
   const kit = new Kit(), near = new Kit(), group = new THREE.Group(); group.name = 'cave';
-  raise(kit, near, L, VOLUMES, {wall: 'limewash', col: lime, stone: 'trachyte'}); for (const v of VOLUMES) addSolid(v.pts, v.roof + (v.parapet ?? .4)); rock(kit); group.add(stains());
+  raise(kit, near, L, VOLUMES, {wall: 'limewash', col: lime, stone: 'trachyte'}); for (const v of VOLUMES) addSolid(v.pts, v.roof + (v.parapet ?? .4)); rock(kit); apron(kit); rubble(kit); group.add(stains());
   for (const v of VOLUMES.slice(0, 5)) coping(kit, v.b[0], ...v.a, v.roof + (v.parapet ?? .4));
   const wall = (a, o, z) => [...L(a, -o), z], slab = (K, name, a, w, z, h, o, t, col) => K.box(name, ...L(a, -(o + t / 2)), z, w, t, h, TURN, col);
   // Passage behind the door: whitewashed, flagged, its dark leaf standing open.

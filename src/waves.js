@@ -65,4 +65,6 @@ const BROAD = [[-1470, -4965, 260]];
 // Shores of shingle under a wall, where the land has no strand: x, y, radius.
 const LINED = [[-1831, 238, 130]];
 export const lined = (x, y) => LINED.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);
+// Bays where seagrass grows from a metre down: x, y, radius.
+export const MEADOW = [-125, -2160, 330];
 export const broad = (x, y) => BROAD.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);

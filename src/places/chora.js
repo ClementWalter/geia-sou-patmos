@@ -38,6 +38,18 @@ function cage(kit, a, b, t, z) {
 }
 const arm = (kit, [x, y], z, w, a) => kit.box('metal', x, y, z, w, .03, .03, a, IRON);
 
+// Flag drooping from a white pole that leans out of a wall: nine stripes and the cross, or plain yellow.
+export const FOLDS = 8;
+export function flag(kit, a, b, t, z, greek) {
+  const {d, n} = along(a, b), P = (x, o, u) => [a[0] + d[0] * x + n[0] * o, a[1] + d[1] * x + n[1] * o, u], pole = s => [t, .06 + .3 * s, z + .93 * s], L = 2.5, H = .95;
+  for (const [x, o] of [[-.02, 0], [0, .02], [.02, 0], [0, -.02]]) { const y = [[-.02, 0], [0, .02], [.02, 0], [0, -.02]], [x1, o1] = y[(y.findIndex(q => q[0] === x && q[1] === o) + 1) % 4], [t0, p0, u0] = pole(0), [t1, p1, u1] = pole(L), Q = [P(t0 + x, p0 + o, u0), P(t0 + x1, p0 + o1, u0), P(t1 + x1, p1 + o1, u1), P(t1 + x, p1 + o, u1)]; kit.poly('plaster', Q, [.9, .9, .88]); kit.poly('plaster', [...Q].reverse(), [.9, .9, .88]); }
+  // Point of the cloth, r down the pole and f along the stripes: it falls more than it flies, in soft folds.
+  const at = (r, f) => { const [x, o, u] = pole(L - .06 - H * r); return P(x + .55 * f + .07 * Math.sin(7 * f + 2 * r) * f, o + .05 + .1 * Math.sin(9 * f + 3 * r) * f, u - 1.15 * f + .16 * r * f); }, blue = lin(0x1a4fa3), white = [.92, .92, .92], gold = lin(0xe0b013);
+  for (let r = 0; r < 9; r++) for (let c = 0; c < FOLDS; c++) {
+    const canton = r < 5 && c < 3, cross = canton && (r === 2 || c === 1), col = !greek ? gold : canton ? cross ? white : blue : r % 2 ? white : blue, Q = [at(r / 9, c / FOLDS), at((r + 1) / 9, c / FOLDS), at((r + 1) / 9, (c + 1) / FOLDS), at(r / 9, (c + 1) / FOLDS)];
+    kit.poly('plaster', Q, col); kit.poly('plaster', Q.reverse(), col);
+  }
+}
 // Town hall: three bays between sandstone pilasters, a low pediment, a glazed door under its own.
 function townHall(kit, near) {
   const [a, b] = [HALL[3], HALL[4]], {l} = along(a, b), z = Math.max(ground(...a), ground(...b)) + .12, top = z + 8.1, bay = l / 3, W = (m, u, h, w = 1.15) => ({t: (m + .5) * bay, z: z + u, w, h, kind: 'window', col: BLUE, frame: .16, cornice: true, lit: true});
@@ -47,6 +59,7 @@ function townHall(kit, near) {
   slab(kit, 'ashlar', a, b, -.12, l + .12, top - .28, top, -.3, .2, SAND); slab(near, 'ashlar', a, b, 0, l, z + 4.02, z + 4.12, 0, .05, SAND);
   // Tympanum, seen from the square and from behind.
   const {d, n} = along(a, b), at = (t, u, o = 0) => [a[0] + d[0] * t + n[0] * o, a[1] + d[1] * t + n[1] * o, u], rise = 1.05; kit.poly('limewash', [at(0, top), at(l, top), at(l / 2, top + rise)], LIME); kit.poly('limewash', [at(l, top, -.3), at(0, top, -.3), at(l / 2, top + rise, -.3)], LIME); pediment(kit, a, b, -.15, l + .15, top, rise, .2, 'ashlar', SAND);
+  [true, false, true].forEach((greek, m) => flag(near, a, b, (m + .5) * bay, z + 4.05, greek));
   // Door case.
   for (const s of [-1, 1]) slab(kit, 'ashlar', a, b, bay * 1.5 + s * 1.08 - .14, bay * 1.5 + s * 1.08 + .14, z - .5, z + 3.1, 0, .16, SAND); slab(kit, 'ashlar', a, b, bay * 1.5 - 1.35, bay * 1.5 + 1.35, z + 3.1, z + 3.32, 0, .24, SAND); pediment(kit, a, b, bay * 1.5 - 1.35, bay * 1.5 + 1.35, z + 3.32, .5, .2, 'ashlar', SAND);
   // Broad worn steps.

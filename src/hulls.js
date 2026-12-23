@@ -6,7 +6,7 @@ import {ball, block, cast, loft, pipe, turned} from './solids.js';
 // Whether the model under construction is the one seen from near by.
 let fine = true, crude = false;
 const only = parts => fine ? parts : [], HALF = Math.PI / 2, lerp = (a, b, t) => a + (b - a) * t;
-const WOOD = 0x9a6a3c, TEAK = 0xb08d62, STEEL = 0xc9ced2, ROPE = 0xc8b48a, WHITE = 0xf3f1ea, GLASS = 0x10181d, DARK = 0x1c1e20, ORANGE = 0xd9601e, FOUL = 0x7c2f22;
+const WOOD = 0x7d5a3a, TEAK = 0xb08d62, STEEL = 0xc9ced2, ROPE = 0xc8b48a, WHITE = 0xf3f1ea, GLASS = 0x10181d, DARK = 0x1c1e20, ORANGE = 0xd9601e, FOUL = 0x7c2f22;
 // Surface of n by m cells from its points.
 export function sheet(n, m, at) {
   if (crude) { n = Math.min(n, 6); m = Math.min(m, 2); }
@@ -146,8 +146,8 @@ function upturned() {
 export const skiff = upturned;
 // name: [model, half length, half width].
 export const FLEET = {
-  blue: [() => open({paint: 0x1f4bb0, band: 0xe8bb2c}), 2.9, 1], white: [() => open({paint: 0xefece2, band: 0x2f76a8, strake: 0x2f76a8, inside: 0xaec6cf, load: 1}), 2.9, 1], aqua: [() => open({paint: 0x2f8fb0, band: 0xf0ede2, inside: 0xe0dccb, load: 2}), 2.9, 1], yellow: [() => open({paint: 0xe2b136, band: 0x1f4bb0, load: 1}), 2.9, 1],
-  trawler: [() => caique({paint: 0xf0ede3, band: 0x1f55b0, strake: 0x2a66b8}), 5.1, 1.7], navy: [() => caique({paint: 0x1d3a6e, band: 0xe2b136, strake: 0xb03a26}), 5.1, 1.7], red: [() => caique({paint: 0xa8301f, band: 0xe2b136, strake: 0xf0ede3, trim: 0xa8301f, inside: 0xe2c05a}), 5.1, 1.7],
+  blue: [() => open({paint: 0x17509c, band: 0xd9b13a}), 2.9, 1], white: [() => open({paint: 0xefece2, band: 0x2f76a8, strake: 0x2f76a8, inside: 0xaec6cf, load: 1}), 2.9, 1], aqua: [() => open({paint: 0x2f8fb0, band: 0xf0ede2, inside: 0xe0dccb, load: 2}), 2.9, 1], yellow: [() => open({paint: 0xe2b136, band: 0x1f4bb0, load: 1}), 2.9, 1],
+  trawler: [() => caique({paint: 0xf0ede3, band: 0x1b579e, strake: 0x2867a6}), 5.1, 1.7], navy: [() => caique({paint: 0x1d3a6e, band: 0xe2b136, strake: 0xb03a26}), 5.1, 1.7], red: [() => caique({paint: 0xa8301f, band: 0xe2b136, strake: 0xf0ede3, trim: 0xa8301f, inside: 0xe2c05a}), 5.1, 1.7],
   sloop: [() => yacht({}), 6.4, 1.9], ketch: [() => yacht({L: 15, paint: 0x1b2b45, band: 0xf0ede3, cover: 0xe6dfcd, second: true}), 7.6, 2.3], cutter: [() => yacht({L: 13.6, band: 0x7d2430, cover: 0xe0d7c0}), 7, 2.1],
   launch: [() => launch({L: 18}), 9.6, 2.5], superyacht: [() => launch({L: 33, paint: 0x16243c, band: 0xd9dcdd}), 17, 4.6], gulet: [gulet, 12.5, 3.2], rib: [rib, 2.9, 1.1], speed: [speed, 3.4, 1.2]};
 // Geometry of a model at level 0 (at hand), 1 (across the harbour) or 2 (from the hills).

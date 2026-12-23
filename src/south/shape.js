@@ -1,7 +1,7 @@
 // Masonry of the southern places: faces gathered by matter, then one mesh for each.
 import * as THREE from 'three';
 import {matter} from '../materials.js';
-import {V, ground, hash} from '../world.js';
+import {V, ground, hash, eye} from '../world.js';
 
 const glass = new THREE.MeshStandardMaterial({color: 0x10161a, roughness: .12, metalness: 0});
 export const gloss = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .38, metalness: 0, vertexColors: true});
@@ -159,38 +159,65 @@ const boulders = detail => large[detail] ||= rocks(detail).map((rock, s) => {
   for (let i = 0; i < p.count; i++) { v.copy(sum.get(key(i))).normalize().multiplyScalar(.75).addScaledVector(own.fromBufferAttribute(n, i), .25).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
   return g;
 });
-// Outcrops: `list` of [x, y, size, height over width]; each sits two fifths in the ground.
+// Outcrops: `list` of [x, y, size, height over width]; each sits two fifths in the ground. Plainer from 260 m on, left out from 1200 m, where they are a few pixels wide.
 export function outcrop(scene, name, list, m = 'boulder', tint = 0xffffff) {
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
-  boulders(4).forEach((g, s) => {
-    const mine = list.filter((_, i) => i % 3 === s); if (!mine.length) return; const mesh = new THREE.InstancedMesh(g, matter(m, {world: true, tint}), mine.length);
-    mine.forEach(([x, y, r, tall = .8], k) => { E.set(.5 * (hash(k, s, 1) - .5), 6.28 * hash(k, s, 2), .5 * (hash(k, s, 3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, ground(x, y) + r * tall * .1), Q.setFromEuler(E), new THREE.Vector3(r * (1 + .4 * hash(k, s, 4)), r * tall, r))); });
-    mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.name = name + ' rocks'; scene.add(mesh);
-  });
+  if (!list.length) return; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), mean = k => list.reduce((n, p) => n + p[k], 0) / list.length, mid = [mean(0), mean(1)];
+  const drawn = detail => {
+    const all = new THREE.Group();
+    boulders(detail).forEach((g, s) => {
+      const mine = list.filter((_, i) => i % 3 === s); if (!mine.length) return; const mesh = new THREE.InstancedMesh(g, matter(m, {world: true, tint}), mine.length);
+      mine.forEach(([x, y, r, tall = .8], k) => { E.set(.5 * (hash(k, s, 1) - .5), 6.28 * hash(k, s, 2), .5 * (hash(k, s, 3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, ground(x, y) + r * tall * .1), Q.setFromEuler(E), new THREE.Vector3(r * (1 + .4 * hash(k, s, 4)), r * tall, r))); });
+      mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); all.add(mesh);
+    });
+    return all;
+  };
+  byDistance(scene, name + ' rocks', [...mid, ground(...mid)], [[drawn(4), 0], [drawn(2), 260]], 1200);
 }
 // Objects in world coordinates shown by the distance of the eye to a middle [x, y, z]: [[object, from], ...], nothing from `gone`.
 export function byDistance(scene, name, mid, levels, gone) {
   const lod = new THREE.LOD(); lod.name = name; lod.position.copy(V(...mid)); for (const [o, from] of levels) { o.position.copy(lod.position).negate(); lod.addLevel(o, from); } lod.addLevel(new THREE.Object3D(), gone); scene.add(lod); return lod;
 }
-// Green left in some cushions.
-const olive = new THREE.Color(.3, .34, .16);
-// A low cushion seen from afar, lit as one soft dome.
-let dome;
-const tuft = () => { if (dome) return dome; dome = new THREE.IcosahedronGeometry(1, 0); dome.deleteAttribute('uv'); const p = dome.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.y = .6 * v.y + .75; v.normalize(); dome.attributes.normal.setXYZ(i, v.x, v.y, v.z); } return dome; };
 // Small stones of walls and steps, each at its own height: [x, y, z, size, direction it lies along if flat]. Cells of `split` metres are culled one by one,
-// simpler from `mid` metres and gone from `gone`; with `far` they are cushions, shown only from `mid` on. Stones of a wall are worn and cast no shadow: its body does.
-export function rubble(scene, name, list, {m = 'boulder', split = 15, mid: plain = 30, gone = 140, cast = false, far = false, tone = [1.25, 1.2, 1.12]} = {}) {
+// simpler from `mid` metres and gone from `gone`. Stones of a wall are worn and cast no shadow: its body does.
+export function rubble(scene, name, list, {m = 'boulder', split = 15, mid: plain = 30, gone = 140, cast = false, tone = [1.25, 1.2, 1.12]} = {}) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), K = new THREE.Color(), cells = new Map(), mat = matter(m, {world: true, scale: 1.4});
   for (const s of list) { const k = Math.floor(s[0] / split) + '_' + Math.floor(s[1] / split); cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]); }
   let c = 0; for (const mine of cells.values()) {
     const lod = new THREE.LOD(), mid = [0, 1, 2].map(i => mine.reduce((t, s) => t + s[i], 0) / mine.length), shape = c++ % 3; lod.position.copy(V(...mid)); lod.name = name + ' stones';
-    if (far) lod.addLevel(new THREE.Object3D(), 0);
-    for (const [detail, from] of far ? [[0, plain]] : [[1, 0], [0, plain]]) {
-      const mesh = new THREE.InstancedMesh(far ? tuft() : (mine[0]?.[4] !== undefined ? slabs : cast ? rocks : cobbles)(detail)[shape], mat, mine.length);
-      mine.forEach(([x, y, z, r, lie], k) => { const h = i => hash(k, c, i), laid = lie !== undefined; if (laid) E.set(.24 * (h(1) - .5), lie + (h(2) < .5 ? Math.PI : 0) + .3 * (h(3) - .5), .16 * (h(3) - .5)); else E.set(.8 * (h(1) - .5), 6.28 * h(2), .8 * (h(3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, z), Q.setFromEuler(E), laid ? new THREE.Vector3(r * (1.26 + .35 * h(4)), r * (.52 + .08 * h(5)), r * (.6 + .35 * h(8))) : new THREE.Vector3(r * (1 + .5 * h(4)), r * (far ? .6 : .75 + .3 * h(5)), r))); const v = .72 + .4 * h(6); mesh.setColorAt(k, K.setRGB(tone[0] * v, tone[1] * v, v * (tone[2] - .06 + .12 * h(7)))); if (far && h(8) < .4) mesh.setColorAt(k, K.multiplyScalar(.72).lerp(olive, .35)); });
+    for (const [detail, from] of [[1, 0], [0, plain]]) {
+      const mesh = new THREE.InstancedMesh((mine[0]?.[4] !== undefined ? slabs : cast ? rocks : cobbles)(detail)[shape], mat, mine.length);
+      mine.forEach(([x, y, z, r, lie], k) => { const h = i => hash(k, c, i), laid = lie !== undefined; if (laid) E.set(.24 * (h(1) - .5), lie + (h(2) < .5 ? Math.PI : 0) + .3 * (h(3) - .5), .16 * (h(3) - .5)); else E.set(.8 * (h(1) - .5), 6.28 * h(2), .8 * (h(3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, z), Q.setFromEuler(E), laid ? new THREE.Vector3(r * (1.26 + .35 * h(4)), r * (.52 + .08 * h(5)), r * (.6 + .35 * h(8))) : new THREE.Vector3(r * (1 + .5 * h(4)), r * (.75 + .3 * h(5)), r))); const v = .72 + .4 * h(6); mesh.setColorAt(k, K.setRGB(tone[0] * v, tone[1] * v, v * (tone[2] - .06 + .12 * h(7)))); });
       mesh.position.copy(lod.position).negate(); mesh.receiveShadow = true; mesh.castShadow = cast && detail === 1; mesh.computeBoundingSphere(); mesh.name = name + ' stones'; lod.addLevel(mesh, from);
     }
     lod.addLevel(new THREE.Object3D(), gone); scene.add(lod);
+  }
+}
+// Upper half of a low cushion, lit as one soft dome.
+let dome;
+function cushion() {
+  if (dome) return dome; const P = [], N = [], at = (ring, k) => ring === 2 ? [0, 1, 0] : [[1, -.12], [.68, .62]][ring].reduce((r, y) => { const A = 2 * Math.PI * (k + .5 * ring) / 6; return [r * Math.cos(A), y, r * Math.sin(A)]; });
+  const put = (...T) => { for (const [ring, k] of T) { const p = at(ring, k), n = new THREE.Vector3(p[0], .6 * p[1] + .75, p[2]).normalize(); P.push(...p); N.push(n.x, n.y, n.z); } };
+  for (let k = 0; k < 6; k++) { put([0, k], [1, k], [0, k + 1]); put([0, k + 1], [1, k], [1, k + 1]); put([1, k], [2, 0], [1, k + 1]); }
+  dome = new THREE.BufferGeometry(); dome.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); dome.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return dome;
+}
+// Their dry matter; each cushion rises between `from` and `to` metres from the eye, has lobes of its own and a foot in the shade.
+let dry;
+function dryMatter(from, to) {
+  if (dry) return dry; const base = matter('dry_grass', {world: true, scale: 1.4}), key = base.customProgramCacheKey(); dry = base.clone(); dry.onBeforeRender = base.onBeforeRender; dry.customProgramCacheKey = () => key + 'rises';
+  dry.onBeforeCompile = (s, r) => { base.onBeforeCompile(s, r); s.uniforms.uEye = eye; s.uniforms.uRise = {value: new THREE.Vector2(from, to)}; s.vertexShader = 'uniform vec3 uEye; uniform vec2 uRise;\n' + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= mix(.38, 1.1, smoothstep(-.12, .9, position.y));').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat own = dot(instanceMatrix[3].xz, vec2(1.7, 2.9)), turn = atan(position.z, position.x + 1e-5); transformed.xz *= 1. + .24 * sin(2. * turn + own) + .2 * sin(3. * turn + 2.3 * own);\nfloat rise = clamp((distance((modelMatrix * instanceMatrix[3]).xyz, uEye) - uRise.x) / (uRise.y - uRise.x), 0., 1.); transformed *= vec3(step(.001, rise), rise, step(.001, rise));'); };
+  return dry;
+}
+/* Cushions of thorn seen from afar, `list` of [x, y, z, size, tone, direction], each long in its direction. They take over between 40 and 46 m, where the plants near the eye sink; from 170 m every second one stands, a third broader. */
+export function cushions(scene, name, list, tones, gone = 900) {
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), K = new THREE.Color(), cells = new Map(), split = 60;
+  for (const s of list) { const k = Math.floor(s[0] / split) + '_' + Math.floor(s[1] / split); cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]); }
+  for (const all of cells.values()) {
+    const drawn = (mine, broad) => {
+      const mesh = new THREE.InstancedMesh(cushion(), dryMatter(40, 46), mine.length);
+      mine.forEach(([x, y, z, r, kind, lie], k) => { const h = n => hash(Math.round(x * 9), Math.round(y * 9), n), v = .62 + .62 * h(6), [a, b, c] = tones[kind], R = r * broad; E.set(.3 * (h(1) - .5), lie + .9 * (h(2) - .5), .3 * (h(3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, z), Q.setFromEuler(E), new THREE.Vector3(R * (1.1 + 1.1 * h(4)), r * (.55 + .5 * h(5)), R * (.8 + .3 * h(9))))); mesh.setColorAt(k, K.setRGB(a * v, b * v, c * v * (.85 + .3 * h(7)))); });
+      mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.name = name; return mesh;
+    };
+    byDistance(scene, name, [0, 1, 2].map(i => all.reduce((t, s) => t + s[i], 0) / all.length), [[drawn(all, 1), 0], [drawn(all.filter((_, k) => k % 2 === 0), 1.35), 170]], gone);
   }
 }
 // Rocks strewn in a disc, large ones in the middle: [[x, y, size, tall], ...].

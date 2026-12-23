@@ -5,10 +5,11 @@ import {createView} from './render.js';
 import {setHour, light} from './sky.js';
 import {buildSea} from './sea.js';
 import {dressShingle} from './shingle.js';
+import {dressLitter} from './litter.js';
 import {settleHouses, buildHouses, nightWindows} from './village.js';
 import {lights} from './parts.js';
 import {buildPlaces, placeTop} from './places/index.js';
-import {stepTop, dressRoads} from './roads.js';
+import {stepTop, deck, dressRoads} from './roads.js';
 import {levelQuays} from './port.js';
 import {rockBoats} from './boats.js';
 import {buildLife, live} from './life.js';
@@ -30,9 +31,9 @@ let places, saved = {}; try { saved = JSON.parse(localStorage.getItem(SAVE)) || 
 const me = {x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, air: false, yaw: 0, pitch: -.12, face: 0, dist: 4.2, phase: 0, stroke: 0, run: 0, swim: 0, scooter: false, speed: 0, hour: 9, seen: new Set(), rung: new Set(), playing: false};
 const keys = new Set(), stick = {x: 0, y: 0};
 
-// Surface under a body whose feet are at z: ground, pier deck, or the sea bed held at swimming depth.
+// Surface under a body whose feet are at z: ground, covering of a road, pier deck, or the sea bed held at swimming depth.
 export function floor(x, y) {
-  const d = -shore(x, y), g = ground(x, y), p = placeTop(x, y) ?? stepTop(x, y); if (p !== null) return Math.max(p, g);
+  const d = -shore(x, y), g = Math.max(ground(x, y), deck(x, y) ?? -1e3), p = placeTop(x, y) ?? stepTop(x, y); if (p !== null) return Math.max(p, g);
   return d > 0 ? WATER - Math.min(SWIM, .1 + d * .16) : Math.max(g, WATER - .05);
 }
 const inside = (x, y) => x > world.bounds[0] + 60 && x < world.bounds[1] - 60 && y > world.bounds[2] + 60 && y < world.bounds[3] - 60;
@@ -153,7 +154,7 @@ $('#pads').addEventListener('click', ev => { const a = ev.target.dataset?.act; i
 const lamps = Array.from({length: 4}, () => new THREE.PointLight(0xffb566, 0, 14, 1.6));
 function lightLamps() { const near = light.night > .05 ? lights.map(p => [Math.hypot(p[0] - me.x, p[1] - me.y), p]).filter(q => q[0] < 45).sort((a, b) => a[0] - b[0]) : []; lamps.forEach((l, i) => { l.intensity = near[i] ? 14 * light.night * ramp(45, 32, near[i][0]) : 0; if (near[i]) l.position.copy(V(...near[i][1])); }); }
 let last = 0, tick = 0; const facing = new THREE.Vector3();
-function stream() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; layStones(c, p).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); dressRoads(town, chunks, me.x, me.y); dressTrees(scene, chunks, me.x, me.y); dressRocks(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); dressShingle(scene); }
+function stream() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; layStones(c, p).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); dressRoads(town, chunks, me.x, me.y); dressTrees(scene, chunks, me.x, me.y); dressRocks(scene, chunks, me.x, me.y); dressGround(scene, me.x, me.y); dressShingle(scene); dressLitter(scene); }
 export function frame(dt) {
   clock.value += dt; let pace = 0; const open = $('#map').hidden;
   if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }

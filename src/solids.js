@@ -44,9 +44,15 @@ float wearAt, seam;\n` + s.fragmentShader.replace('#include <color_fragment>', `
   wearAt = cnoise(vBody * vec3(2.3, 5.0, 2.3)) * .55 + cnoise(vBody * vec3(9.0, 31.0, 9.0)) * .3 + cnoise(vBody * vec3(60.0, 14.0, 60.0)) * .15 * far; seam = 0.0;
   diffuseColor.rgb *= 1.0 + worn * (wearAt - .52) * .55;
   // Seats and pillars half seen behind a car window.
-  float dust = vFinish.w < -1.5 ? smoothstep(.85, .22, vBody.y) * (.35 + .65 * smoothstep(.3, .7, cnoise(vBody * vec3(5.0, 9.0, 5.0)))) + .16 * wearAt : 0.0; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .36, .27), .32 * dust);
+  float dust = vFinish.w < -1.5 ? smoothstep(.85, .22, vBody.y) * (.35 + .65 * smoothstep(.3, .7, cnoise(vBody * vec3(5.0, 9.0, 5.0)))) + .16 * wearAt : 0.0; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .36, .27), .4 * dust);
+  // Car paint: the flanks mirror the dark road below the shoulder, sills lie in shade.
+  if (vFinish.w < -1.5) diffuseColor.rgb *= !gl_FrontFacing ? .05 : mix(.5, 1.0, smoothstep(.12, .62, vBody.y)) * mix(.8, 1.0, smoothstep(.7, .86, vBody.y));
   if (vFinish.w < -.5 && vFinish.w > -1.5) diffuseColor.rgb *= mix(.3, 1.5, smoothstep(.35, .65, cnoise(vec3(vBody.x * 2.6, vBody.y * 3.4, vBody.z * 2.2)) * .6 + .5 * smoothstep(.9, 1.5, vBody.y)));
-  if (vFinish.w > 2.5) { float strake = vBody.y / .13 - .035 * vBody.x * vBody.x; seam = smoothstep(.44, .5, abs(fract(strake) - .5)) * smoothstep(.09, .02, fwidth(vBody.y)); float slime = smoothstep(.34, .06, vBody.y + .16 * (wearAt - .5)); diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .42 * seam), vec3(.09, .1, .06), .45 * slime); float chip = smoothstep(.74, .8, cnoise(vBody * vec3(14.0, 40.0, 14.0)) * .6 + wearAt * .5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .36, .29), .55 * chip * far); }
+  if (vFinish.w > 2.5) { float strake = vBody.y / .13 - .035 * vBody.x * vBody.x; seam = smoothstep(.44, .5, abs(fract(strake) - .5)) * smoothstep(.09, .02, fwidth(vBody.y)); float slime = smoothstep(.34, .06, vBody.y + .16 * (wearAt - .5)); diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - .42 * seam), vec3(.09, .1, .06), .45 * slime); 
+    // Paint fades in the sun and lifts first along the seams and, on a hull keel up, along its keel.
+    float bare = vFinish.z > .5 ? 1.0 : 0.0, joint = smoothstep(.2, .5, abs(fract(strake) - .5)), ridge = bare * smoothstep(.62, .84, vBody.y), grain = cnoise(vBody * vec3(3.5, 90.0, 9.0)) * .5 + cnoise(vBody * vec3(26.0, 140.0, 40.0)) * .3 + wearAt * .3;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.35, .5, .15))) + .02, (.03 + .09 * wearAt) * bare); float most = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), least = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.56, .5, .46), bare * (most - least) / max(most, .01));
+    float chip = smoothstep(.8, .9, grain + .24 * joint + .22 * ridge); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.2, .165, .125), vec3(.33, .29, .24), wearAt), .8 * chip * far); }
   else if (vFinish.w > 1.5) { float board = vBody.z / .09, id = floor(board); seam = smoothstep(.43, .5, abs(fract(board) - .5)) * smoothstep(.06, .015, fwidth(vBody.z)); diffuseColor.rgb *= (.86 + .28 * chash(vec3(id, 3.0, 7.0))) * mix(1.0, .28, seam); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFinish.x + worn * (wearAt - .45) * .5 + .5 * dust, .04, 1.0);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;');
@@ -80,10 +86,12 @@ export class Crowd {
   constructor(scene, name, levels, count, painted = false) {
     levels[0][0].computeBoundingSphere(); this.ball = levels[0][0].boundingSphere;
     this.levels = levels.map(([g, reach], k) => { const mesh = new THREE.InstancedMesh(g, coat, count); mesh.name = `${name}-${k}`; mesh.frustumCulled = false; mesh.receiveShadow = !k; mesh.castShadow = !k || reach <= 60; if (painted) mesh.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(mesh); return {mesh, reach}; });
+    this.beside = this.levels.flatMap(({mesh}, k) => (levels[k][0].userData.also ?? []).map(([g, material]) => { const m = new THREE.InstancedMesh(g, material, 0); m.instanceMatrix = mesh.instanceMatrix; m.name = `${name}-beside-${k}`; m.frustumCulled = false; scene.add(m); return [m, mesh]; }));
   }
   begin() { for (const {mesh} of this.levels) mesh.count = 0; }
+  // What goes with each copy in another material, such as its glass: [geometry, material] pairs in `userData.also` of a level.
   add(d, matrix, color) { if (watched && d > SHADOW && !SIGHT.intersectsSphere(BALL.copy(this.ball).applyMatrix4(matrix))) return; const m = this.levels.find(l => d < l.reach)?.mesh; if (!m) return; m.setMatrixAt(m.count, matrix); if (color) m.setColorAt(m.count, color); m.count++; }
-  end() { for (const {mesh: m} of this.levels) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+  end() { for (const [m, own] of this.beside) { m.count = own.count; m.visible = m.count > 0; } for (const {mesh: m} of this.levels) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
 }
 
 // Limb of varying thickness along [x, y, z, radius] points, closed at its ends.

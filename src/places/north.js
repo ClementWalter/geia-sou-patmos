@@ -5,6 +5,7 @@ import {lights} from '../parts.js';
 import {plantHedges, WALLS} from '../hedges.js';
 import {Kit, box, rod, rect, walk, snap, seaward, within, table, parasol, canvas, lounger, taverna, jetty, lowWall, rocks, boulder} from '../beach.js';
 import {annunciation, plot} from '../annunciation.js';
+import {staged} from '../stage.js';
 
 const BLUE = 0x1b46c8, SEA = 0x2f9fc4, WHITE = 0xf4f3ee, CREAM = 0xe9dfc8;
 // Public houses: left end of the front, bearing along it, width, depth; the generated buildings each replaces.
@@ -55,54 +56,54 @@ function tables(kit, line, rows, step, paint, legs, seed) {
   rows.forEach((d, r) => walk(line, step, d).forEach(([x, y], k) => { if (!free(x, y, 1.1)) return; const a = seaward(x, y) + Math.PI / 2 + .2 * (hash(k, r, seed) - .5), long = hash(k, r, seed + 1) < .45, z = ground(x, y); kit.small.put(table(paint, legs, WHITE, seed + 10 * k + r, long), x, y, z, a); const u = long ? .75 : .42; addSolid(rect(x, y, a, -u, u, -.42, .42), z + .75); }));
 }
 
-function meloi(kit) {
+function* meloi(kit) {
   taverna(kit, floors, lights, TAVERNAS.meloi);
   // The limed wall behind the sand, open at the paths.
   const S = STRANDS.meloi, gap = (x, y) => onRoad(x, y, .5) || [[-815, 840], [-790, 925], [-703, 1040]].some(p => Math.hypot(p[0] - x, p[1] - y) < 5) || top(x, y) !== null;
   lowWall(kit, S.slice(0, 4), .6, .5, gap, 13); lowWall(kit, [[-724, 1011], [-705, 1027], [-686, 1038], [-664, 1043], [-637, 1036]], .6, .5, gap);
-  beds(kit, S.slice(0, 2), [5.5], 6, k => parasol(k), lounger(0xf2f0ea, 0x3f6fa8));
-  for (const [x, y, l] of [[-803, 776, 13], [-797, 757, 15]]) { const root = snap(x, y, 1.5), f = seaward(...root); jetty(kit, floors, root, [root[0] + l * Math.cos(f), root[1] + l * Math.sin(f)]); }
-  rocks(kit, [[-640, 1042], [-600, 1015], [-565, 1003]], 1.6, 1.4, 3);
+  yield; beds(kit, S.slice(0, 2), [5.5], 6, k => parasol(k), lounger(0xf2f0ea, 0x3f6fa8));
+  yield; for (const [x, y, l] of [[-803, 776, 13], [-797, 757, 15]]) { const root = snap(x, y, 1.5), f = seaward(...root); jetty(kit, floors, root, [root[0] + l * Math.cos(f), root[1] + l * Math.sin(f)]); }
+  yield; rocks(kit, [[-640, 1042], [-600, 1015], [-565, 1003]], 1.6, 1.4, 3);
 }
-function agriolivado(kit) {
+function* agriolivado(kit) {
   taverna(kit, floors, lights, TAVERNAS.agriolivado);
-  for (const [x, y, k] of shades()) if (free(x, y, .9)) shaded(kit, x, y, canvas(0xf6f3ea), lounger(WHITE, k % 3 ? CREAM : WHITE), k, .2 * (hash(k, 7, 53) - .5));
-  for (const l of WALLS) lowWall(kit, l, .75, .45, (x, y) => onRoad(x, y, .6) || !free(x, y, .3));
+  yield; for (const [x, y, k] of shades()) if (free(x, y, .9)) shaded(kit, x, y, canvas(0xf6f3ea), lounger(WHITE, k % 3 ? CREAM : WHITE), k, .2 * (hash(k, 7, 53) - .5));
+  yield; for (const l of WALLS) lowWall(kit, l, .75, .45, (x, y) => onRoad(x, y, .6) || !free(x, y, .3));
   // Timber bar at the end of the road.
   const x = -776, y = 2083, a = .9, z = ground(x, y) + .05; kit.put([['wood', box(5, 2.5, 3, 2.5, 1.25, -1.5), 0xd9c2a0], ['wood', box(5.4, .12, 5.6, 2.5, 2.62, -.6), 0xb89572], ['wood', box(4.2, 1.05, .5, 2.5, .52, .3), 0xc9a878], ['paint', box(4.6, .06, .7, 2.5, 1.08, .3), WHITE], ...[.1, 4.9].map(u => ['wood', rod(.06, 2.6, u, 1.3, 2), 0xa58762])], x, y, z, a); addSolid(rect(x, y, a, 0, 5, -3, .6), z + 2.6);
   const root = snap(-697, 2161, 2), f = Math.atan2(2150.6 - 2157.5, -686 + 693.5); jetty(kit, floors, root, [root[0] + 14 * Math.cos(f), root[1] + 14 * Math.sin(f)], 1.9);
-  rocks(kit, [[-600, 2213], [-560, 2205], [-535, 2195]], 1.7, 1.5, 5);
+  yield; rocks(kit, [[-600, 2213], [-560, 2205], [-535, 2195]], 1.7, 1.5, 5);
 }
-function kampos(kit) {
-  taverna(kit, floors, lights, TAVERNAS.kampos); taverna(kit, floors, lights, TAVERNAS.kamposEast);
-  tables(kit, [[88, 3035], [122, 3055]], [12, 15], 3.4, BLUE, SEA, 21);
-  beds(kit, [[52, 3003], [88, 3035]], [6, 10.5], 5, k => parasol(k), lounger(WHITE, 0x2f6fb4)); beds(kit, [[268, 3123], [318, 3123]], [7, 12, 17], 5.2, k => parasol(k), lounger(0xc9a878, CREAM));
+function* kampos(kit) {
+  taverna(kit, floors, lights, TAVERNAS.kampos); yield; taverna(kit, floors, lights, TAVERNAS.kamposEast);
+  yield; tables(kit, [[88, 3035], [122, 3055]], [12, 15], 3.4, BLUE, SEA, 21);
+  yield; beds(kit, [[52, 3003], [88, 3035]], [6, 10.5], 5, k => parasol(k), lounger(WHITE, 0x2f6fb4)); yield; beds(kit, [[268, 3123], [318, 3123]], [7, 12, 17], 5.2, k => parasol(k), lounger(0xc9a878, CREAM));
   const root = snap(156, 3067, 2), f = Math.atan2(3048.8 - 3065.2, 167.6 - 157); jetty(kit, floors, root, [root[0] + 20 * Math.cos(f), root[1] + 20 * Math.sin(f)], 2);
-  rocks(kit, [[30, 2950], [58, 2905], [66, 2870]], 1.6, 1.8, 7); rocks(kit, [[398, 3050], [396, 3010], [388, 2965]], 1.6, 1.8, 8);
+  yield; rocks(kit, [[30, 2950], [58, 2905], [66, 2870]], 1.6, 1.8, 7); yield; rocks(kit, [[398, 3050], [396, 3010], [388, 2965]], 1.6, 1.8, 8);
 }
 // Wind turbine: tapered mast, nacelle, three twisted blades.
 function turbine(kit, x, y, turn) {
   const H = 55, R = 17, blade = new THREE.CylinderGeometry(.12, .75, R, 10, 6), P = blade.attributes.position; blade.scale(1, 1, .28); for (let i = 0; i < P.count; i++) { const t = P.getY(i) / R + .5, q = .5 * (1 - t), u = P.getX(i), v = P.getZ(i); P.setXYZ(i, u * Math.cos(q) - v * Math.sin(q), P.getY(i) + R / 2 + .8, u * Math.sin(q) + v * Math.cos(q)); } blade.computeVertexNormals();
   kit.put([['paint', rod(1.5, H + 2, 0, H / 2 - 1, 0, 0, 0, 20, .85), 0xf3f4f4], ['paint', box(1.9, 2, 5, 0, H + .9, -.6), 0xf3f4f4], ['paint', new THREE.SphereGeometry(1, 14, 10).translate(0, H + .9, 2.2), 0xf3f4f4], ...[0, 1, 2].map(k => ['paint', blade.clone().rotateZ(turn + k * 2 * Math.PI / 3).translate(0, H + .9, 2.4), 0xf3f4f4])], x, y, ground(x, y), Math.PI); addSolid(rect(x, y, 0, -1.4, 1.4, -1.4, 1.4), ground(x, y) + H);
 }
-function lambi(kit, scene) {
-  taverna(kit, floors, lights, TAVERNAS.lambi); taverna(kit, floors, lights, TAVERNAS.lambiWest);
-  tables(kit, [[942, 4900], [976, 4874]], [7.5, 11], 3.3, BLUE, SEA, 31); beds(kit, [[905, 4925], [930, 4905]], [8], 6, k => parasol(k), lounger(WHITE, 0x2f6fb4));
+function* lambi(kit, scene) {
+  taverna(kit, floors, lights, TAVERNAS.lambi); yield; taverna(kit, floors, lights, TAVERNAS.lambiWest);
+  yield; tables(kit, [[942, 4900], [976, 4874]], [7.5, 11], 3.3, BLUE, SEA, 31); yield; beds(kit, [[905, 4925], [930, 4905]], [8], 6, k => parasol(k), lounger(WHITE, 0x2f6fb4));
   // Old landing slab, cracked across and sunk at its head.
   const [x, y] = snap(984, 4872, 4), f = seaward(x, y), z = ground(x, y) + .1; [[0, 6.5, .03, 0], [6.6, 6, .1, -.2]].forEach(([u, l, dip, low]) => { const X = x + u * Math.cos(f), Y = y + u * Math.sin(f); kit.put([['concrete', box(l, .55, 3.4, l / 2, -.28 + low, 0, .02, 0, -dip), 0xe4e0d6]], X, Y, z, f); floors.push({pts: rect(X, Y, f, 0, l, -1.7, 1.7), z: z + low - dip * l / 2}); });
-  for (const [u, v, r] of [[4, 2, .5], [6.6, -1.9, .7], [9, 2.1, .6], [12.9, .9, .8], [12.6, -1, .6]]) { const [[X, Y]] = rect(x, y, f, u, u, v, v); kit.put([['rock', boulder(Math.round(u) % 5), 0xe9dfd0]], X, Y, Math.max(ground(X, Y), -.7) + r * .3, u, r); }
-  rocks(kit, [[1068, 4838], [1100, 4840], [1140, 4848], [1180, 4842]], 1.2, 2, 11); rocks(kit, [[836, 5075], [850, 5108], [868, 5140]], 1.6, 1.6, 12);
+  yield; for (const [u, v, r] of [[4, 2, .5], [6.6, -1.9, .7], [9, 2.1, .6], [12.9, .9, .8], [12.6, -1, .6]]) { const [[X, Y]] = rect(x, y, f, u, u, v, v); kit.put([['rock', boulder(Math.round(u) % 5), 0xe9dfd0]], X, Y, Math.max(ground(X, Y), -.7) + r * .3, u, r); }
+  yield; rocks(kit, [[1068, 4838], [1100, 4840], [1140, 4848], [1180, 4842]], 1.2, 2, 11); yield; rocks(kit, [[836, 5075], [850, 5108], [868, 5140]], 1.6, 1.6, 12);
   const far = new Kit('north-turbines'); turbine(far, 606.5, 5818.5, .35); turbine(far, 728.4, 5894.7, 1.1); scene.add(far.group());
 }
-function vagia(kit) {
-  rocks(kit, [[712, 3008], [692, 2996], [668, 2975], [655, 2940]], 1.3, 1.7, 13); rocks(kit, [[862, 3018], [884, 2996], [902, 2970], [906, 2935]], 1.1, 1.8, 14);
+function* vagia(kit) {
+  rocks(kit, [[712, 3008], [692, 2996], [668, 2975], [655, 2940]], 1.3, 1.7, 13); yield; rocks(kit, [[862, 3018], [884, 2996], [902, 2970], [906, 2935]], 1.1, 1.8, 14);
 }
 
-export function build(scene) {
-  plantHedges();
-  for (const [name, f, x, y] of [['meloi', meloi, -760, 930], ['agriolivado', agriolivado, -730, 2110], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010], ['church', (kit, scene) => annunciation(kit, floors, lights, scene), -698, 3256]]) {
-    const kit = new Kit('north-' + name), add = Array.prototype.push;
-    floors.push = (...list) => { for (const q of list) { const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]); add.call(floors, Object.assign(q, {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)})); } return floors.length; };
-    f(kit, scene); scene.add(within(kit.group(), x, y, 1400), within(kit.small.group(), x, y, 600));
-  }
+// The church parks a car, the hedges run over the whole island, the walls of the fields stop at Agriolivado.
+export function early(scene) { plantHedges(); for (const _ of beach(scene, 'agriolivado', agriolivado, -730, 2110)); for (const _ of beach(scene, 'church', (kit, scene) => annunciation(kit, floors, lights, scene), -698, 3256)); }
+export const jobs = scene => [['meloi', meloi, -760, 930], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010]].map(([name, f, x, y]) => ({x, y, reach: 250, work: late => staged(scene, scene => beach(scene, name, f, x, y), late)}));
+function* beach(scene, name, f, x, y) {
+  const kit = new Kit('north-' + name), add = Array.prototype.push;
+  floors.push = (...list) => { for (const q of list) { const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]); add.call(floors, Object.assign(q, {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)})); } return floors.length; };
+  yield* f(kit, scene) ?? []; yield; scene.add(within(kit.group(), x, y, 1400)); yield; scene.add(within(kit.small.group(), x, y, 600));
 }

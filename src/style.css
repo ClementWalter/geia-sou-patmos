@@ -32,7 +32,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9cc7da;color:var(--li
 #talk button{width:100%;text-align:left;color:var(--lime);background:rgba(247,243,232,.1);font-weight:500;line-height:1.25;padding:10px 12px}
 #talk .close{position:absolute;top:8px;right:8px;width:40px;height:40px;padding:0;text-align:center;font-size:26px;background:none}
 #talk button:hover,#talk button:focus-visible{background:rgba(247,243,232,.24)}
-#hud.talking :is(#actions,#spot,#card,#commands,#stick,#pads){visibility:hidden}
+#hud.talking :is(#actions,#spot,#card,#commands,#stick,#pads,#dash,#pocket){visibility:hidden}
 #help,#mini{pointer-events:auto;color:var(--lime);font-weight:500}
 #help{position:absolute;top:calc(54px + env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));font-size:16px;padding:7px 10px 7px 8px;background:rgba(23,50,63,.55);border:1px solid rgba(247,243,232,.45)}
 #help kbd{margin:0 7px 0 0}
@@ -77,13 +77,15 @@ button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
   #speed b{font-size:24px}
   /* The card stands above the stick and the buttons, and upright the goal below the score, the map below the menu of languages. */
   #card{bottom:calc(152px + env(safe-area-inset-bottom));width:min(400px,88vw)}
-  #actions{bottom:calc(152px + env(safe-area-inset-bottom))}
-  #actions button{max-width:88vw}
+  /* As wide as its words, and every line a target for a finger. */
+  #actions{bottom:calc(152px + env(safe-area-inset-bottom));width:max-content;max-width:88vw}
+  #actions button{max-width:100%;min-height:40px}
+  #talk ol button{min-height:44px}
+  #talk b,#talk p{display:block;margin-right:28px}
   #actions .other kbd{display:none}
   /* A card in view takes the place of the prompt. */
   #card.on~#actions{visibility:hidden}
   #pocket{top:calc(100px + env(safe-area-inset-top));bottom:auto;right:122px;font-size:13px}
-  #hud.talking #dash,#hud.talking #pocket{visibility:hidden}
   #talk{bottom:calc(14px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;font-size:16px;padding:14px 16px}
   #hud{text-shadow:0 1px 3px rgba(10,30,40,.9),0 0 12px rgba(10,30,40,.7)}
   #map{padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
@@ -97,13 +99,26 @@ button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
 @media(pointer:coarse) and (orientation:portrait){
   #goal{top:calc(80px + env(safe-area-inset-top));padding:0 124px 0 58px}
   #compass{width:32vw}
+  /* Upright, what is carried lies in rows under the goal, beside the small map. */
+  #pocket{top:calc(130px + env(safe-area-inset-top));left:14px;right:118px;flex-direction:row;flex-wrap:wrap;justify-content:flex-start}
   #map{padding-top:calc(56px + env(safe-area-inset-top))}
+}
+@media(pointer:coarse) and (max-width:360px){
+  /* A narrow screen holds the longest prompt under what is carried. */
+  #actions{gap:4px}
+  #actions .first{font-size:16px}
+  #pocket{font-size:12px;gap:3px}
+  #pocket li{padding:2px 7px}
 }
 @media(pointer:coarse) and (orientation:landscape){
   h1{font-size:min(17vw,23vh)}
   #title{padding-bottom:20px}
   /* The button of the commands stands beside the menu of languages, away from the card. */
   #compass{width:40vw}
+  /* Lying, the prompt sits between the stick and the buttons, and a talk has the whole height to itself. */
+  #actions{bottom:calc(14px + env(safe-area-inset-bottom));max-width:34vw}
+  #talk{width:min(620px,calc(100vw - 236px))}
+  #hud.talking :is(#compass,#goal,#score,#help){visibility:hidden}
   #help{top:max(12px,env(safe-area-inset-top));left:calc(142px + env(safe-area-inset-left))}
   #commands{top:56px;max-height:calc(100% - 64px);overflow:auto;pointer-events:auto}
 }

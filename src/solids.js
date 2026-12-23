@@ -1,6 +1,8 @@
 // Solids of boats, vehicles and small props.
 import * as THREE from 'three';
 import {CY} from './parts.js';
+import {eye} from './world.js';
+import {fading, band} from './fade.js';
 
 export const ball = (r, a = 8, b = 6) => new THREE.SphereGeometry(r, a, b);
 // Block of width w with a drawn side: [[x, y], ...].
@@ -76,21 +78,29 @@ export const pipe = (pts, r, n = 8, seg = pts.length * 5) => new THREE.TubeGeome
 // Turned solid about the x axis from [radius, x] pairs.
 export const turned = (pairs, n = 28) => new THREE.LatheGeometry(pairs.map(p => new THREE.Vector2(...p)), n).rotateZ(-Math.PI / 2);
 
-/* Many copies of one model, drawn in full near by and ever lighter with distance. levels: [[geometry, reach in metres], ...]; only the first casts shadows, nothing is drawn beyond the last. */
-const SIGHT = new THREE.Frustum(), M4 = new THREE.Matrix4(), BALL = new THREE.Sphere(); let watched = false;
+/* Many copies of one model, drawn in full near by and ever lighter with distance. levels: [[geometry, reach in metres], ...]; only the first casts shadows, nothing is drawn beyond the last.
+   `fade`: metres before each reach over which a level gives its pixels to the next, so that none is ever swapped at once. */
+const SIGHT = new THREE.Frustum(), M4 = new THREE.Matrix4(), BALL = new THREE.Sphere(), AT = new THREE.Vector3(); let watched = false;
 // Crowds leave out what `camera` cannot see; with no camera they show all in reach.
 export function watch(camera) { watched = !!camera; if (watched) SIGHT.setFromProjectionMatrix(M4.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix)); }
 // Nearer than this, a model out of sight may still throw its shadow into view.
 const SHADOW = 45;
 export class Crowd {
-  constructor(scene, name, levels, count, painted = false) {
+  constructor(scene, name, levels, count, painted = false, fade = null) {
     levels[0][0].computeBoundingSphere(); this.ball = levels[0][0].boundingSphere;
-    this.levels = levels.map(([g, reach], k) => { const mesh = new THREE.InstancedMesh(g, coat, count); mesh.name = `${name}-${k}`; mesh.frustumCulled = false; mesh.receiveShadow = !k; mesh.castShadow = !k || reach <= 60; if (painted) mesh.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(mesh); return {mesh, reach}; });
+    this.levels = levels.map(([g, reach], k) => { const mesh = new THREE.InstancedMesh(g, coat, count); mesh.name = `${name}-${k}`; mesh.frustumCulled = false; mesh.receiveShadow = !k; mesh.castShadow = !k || reach <= 60; if (painted) mesh.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(mesh); return {mesh, reach, from: k && fade ? levels[k - 1][1] - fade[k - 1] : 0}; });
     this.beside = this.levels.flatMap(({mesh}, k) => (levels[k][0].userData.also ?? []).map(([g, material]) => { const m = new THREE.InstancedMesh(g, material, 0); m.instanceMatrix = mesh.instanceMatrix; m.name = `${name}-beside-${k}`; m.frustumCulled = false; scene.add(m); return [m, mesh]; }));
+    this.fade = fade; if (fade) { fading(coat); this.levels.forEach(({mesh, reach}, k) => { const come = k ? [this.levels[k].from, levels[k - 1][1]] : [0, 0]; for (const m of [mesh, ...this.beside.filter(([, own]) => own === mesh).map(([m]) => m)]) { fading(m.material); band(m, come, [reach - fade[k], reach]); } }); }
   }
   begin() { for (const {mesh} of this.levels) mesh.count = 0; }
   // What goes with each copy in another material, such as its glass: [geometry, material] pairs in `userData.also` of a level.
-  add(d, matrix, color) { if (watched && d > SHADOW && !SIGHT.intersectsSphere(BALL.copy(this.ball).applyMatrix4(matrix))) return; const m = this.levels.find(l => d < l.reach)?.mesh; if (!m) return; m.setMatrixAt(m.count, matrix); if (color) m.setColorAt(m.count, color); m.count++; }
+  add(d, matrix, color) {
+    if (watched && d > SHADOW && !SIGHT.intersectsSphere(BALL.copy(this.ball).applyMatrix4(matrix))) return;
+    if (!this.fade) return this.put(this.levels.find(l => d < l.reach)?.mesh, matrix, color);
+    // By the distance the shader measures: a copy is in every level that has some of its pixels.
+    const away = eye.value.distanceTo(AT.setFromMatrixPosition(matrix)); for (const l of this.levels) if (away >= l.from && away < l.reach) this.put(l.mesh, matrix, color);
+  }
+  put(m, matrix, color) { if (!m) return; m.setMatrixAt(m.count, matrix); if (color) m.setColorAt(m.count, color); m.count++; }
   end() { for (const [m, own] of this.beside) { m.count = own.count; m.visible = m.count > 0; } for (const {mesh: m} of this.levels) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
 }
 

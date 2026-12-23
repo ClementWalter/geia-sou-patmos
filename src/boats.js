@@ -5,7 +5,10 @@ import {B3, CY, lamps, shade} from './parts.js';
 import {ball, cast, coat, Crowd, pipe, watch} from './solids.js';
 import {FLEET, skiff, body, deck, draw, house, line, lines} from './hulls.js';
 import {buildCars, park, showCars, PAINT} from './cars.js';
+import {BERTH as QUAY, clearOf} from './voyage.js';
+import {ferryTrips, sailFerry, FOOT} from './ferry.js';
 import {SKIFF, launch, sail, float, way, ashore as landing} from './helm.js';
+import {Wake} from './wake.js';
 import {avatar} from './figure.js';
 import {offer} from './actions.js';
 import {ways, take} from './ways.js';
@@ -36,7 +39,7 @@ export function berth(front, kinds, {gap = 1.2, from = 0, to = 1e9, seed = 1, sk
 const HALF = Math.PI / 2, TINT = new THREE.Color(), O = new THREE.Object3D(); O.rotation.order = 'YXZ';
 // Boats around x, y and in the sight of `camera` ride the swell; those a stone's throw away cast shadows.
 export function rockBoats(t, x, y, camera) {
-  watch(camera);
+  watch(camera); sailFerry(); if (own?.helm) { const h = own.helm; trail.follow(h.x - 2.3 * Math.cos(h.a), h.y - 2.3 * Math.sin(h.a), h.a, way(h), t); } else trail.fade(t);
   for (const k in crews) crews[k].begin();
   for (const b of boats) {
     const d = Math.hypot(b.x - x, b.y - y); if (d > 2600) continue;
@@ -56,9 +59,9 @@ export function anchorFleet(quays) {
   if (moor('blue', ...BERTH)) own = boats.at(-1);
   for (const b of KNOWN) moor(...b);
   // At anchor in the bays, 22 to 95 m off the shore, all heading to the wind.
-  const c = Math.cos(FERRY_YAW), s = Math.sin(FERRY_YAW); addSolid([[-48, -7.8], [28.8, -7.8], [48, 0], [28.8, 7.8], [-48, 7.8]].map(([u, v]) => [FERRY[0] + u * c - v * s, FERRY[1] + u * s + v * c]), 14); let n = 0;
+  let n = 0;
   for (const [bx, cy, count, rad] of [[-1640, 330, 20, 330], [-120, -2310, 16, 210], [-640, 960, 10, 170], [-620, 2100, 8, 150], [-1390, -4960, 3, 130], [200, 3010, 9, 200], [-60, -3130, 4, 130], [130, -2330, 6, 120]]) for (let k = 0, got = 0; k < 400 && got < count; k++) {
-    const x = bx + (hash(k, bx) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, d = -shore(x, y), t = hash(k, 3); if (d < (t < .5 ? 34 : 18) || d > 110 || Math.hypot(x - FERRY[0], y - FERRY[1]) < 80 || quays.some(q => q.poly.some(p => Math.hypot(p[0] - x, p[1] - y) < 22)) || boats.some(b => Math.hypot(b.x - x, b.y - y) < 18)) continue;
+    const x = bx + (hash(k, bx) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, d = -shore(x, y), t = hash(k, 3); if (d < (t < .5 ? 34 : 18) || d > 110 || Math.hypot(x - FERRY[0], y - FERRY[1]) < 80 || quays.some(q => q.poly.some(p => Math.hypot(p[0] - x, p[1] - y) < 22)) || boats.some(b => Math.hypot(b.x - x, b.y - y) < 18) || clearOf(x, y) < 28) continue;
     got++; n++; moor(t < .34 ? ['sloop', 'cutter', 'ketch'][n % 3] : t < .5 ? ['trawler', 'navy', 'red'][n % 3] : ['blue', 'white', 'speed', 'aqua', 'yellow', 'blue'][n % 6], x, y, 1.2 + (hash(k, 6) - .5) * .5);
   }
   moor('blue', -110, -2219, 2.2); moor('white', -93, -2214, -1.1); moor('speed', -66, -2211, -1.2);
@@ -71,9 +74,11 @@ export function buildFerry(scene) {
     ...tier(-46, 32, 13, 6.2, 2.9, 30, [.34, .7, 1.5, .9]), ...tier(-42, 29, 13.6, 9.15, 2.8, 16, [.34, .7, 1.9, .5]), ...tier(-30, 26, 12.8, 12, 2.8, 8, [.34, .7, 1.5, .9]), ...tier(12, 25, 15.2, 14.9, 2.5, 3.4, [.4, .82, 1.5, .16], {rake: -.18, lean: -.02, blind: 0}),
     // Funnel with its dark cap and pipes, louvred casing, satellite domes, mast.
     ...house({x0: -21, x1: -10, w: 4.8, y: 14.9, h: 5.2, nose: 2.4, r: 1.2, rake: -.12, back: -.12, lean: .05, color: YELLOW, finish: 'enamel'}), ...house({x0: -21.6, x1: -10.7, w: 4.4, y: 20.1, h: 1.3, nose: 2.2, r: 1.1, rake: -.1, back: -.1, lean: .05, color: DIM, finish: 'enamel'}), ...[-.9, .9].flatMap(z => [-17.5, -15.5].map(x => [CY(.32, .32, 1.7, 14), DIM, 'matte', x, 22, z, 0, 0, .15])), ...house({x0: -29, x1: -22, w: 6, y: 14.9, h: 1.9, nose: .4, r: .3, rake: 0, color: W, finish: 'enamel'}),
-    line([[17, 17.4, 0], [15.8, 24.5, 0]], .22, W, 'enamel', 10), line([[19, 17.4, 0], [16.1, 22.6, 0]], .12, W, 'enamel'), [B3(.4, .26, 4.6), W, 'enamel', 16.6, 21.4, 0], [B3(.3, .3, 3), W, 'enamel', 16.2, 23, 0], ...[-1, 1].map(s => [ball(.75, 18, 12), W, 'gelcoat', 13.6, 18.4, s * 3.6]), line([[45.5, 9.2, 0], [45.2, 13, 0]], .07, W, 'enamel'),
-    // Stern door and its ramp on the quay, vehicle deck in the dark.
-    [B3(.3, 4.8, 9.4), 0x15191c, 'matte', -46.9, 3.6, 0], [B3(8.6, .28, 8.4), 0x596066, 'steel', -51, 1.35, 0, 0, 0, .05], ...[-1, 1].map(s => line([[-47, 6, s * 4], [-53.5, 1.4, s * 4]], .05, STEEL)), ...Array.from({length: 9}, (_, k) => [B3(.12, .06, 7.8), 0x3c4246, 'steel', -47.6 - k * .85, 1.52 - k * .042, 0]),
+    line([[17, 17.4, 0], [15.8, 24.5, 0]], .22, W, 'enamel', 10), line([[19, 17.4, 0], [16.1, 22.6, 0]], .12, W, 'enamel'), [B3(.4, .26, 4.6), W, 'enamel', 16.6, 21.4, 0], [B3(.3, .3, 3), W, 'enamel', 16.2, 23, 0], ...[-1, 1].flatMap(s => [[ball(.75, 18, 12), W, 'gelcoat', 13.6, 18.4, s * 3.6], line([[13.6, 17.3, s * 3.6], [13.6, 17.8, s * 3.6]], .22, W, 'enamel', 8)]), line([[45.5, 9.2, 0], [45.2, 13, 0]], .07, W, 'enamel'),
+    // Stern door, shut, its ramp folded up against it.
+    [B3(.3, 4.8, 9.4), 0x15191c, 'matte', -46.9, 3.6, 0], [B3(.28, 5.2, 8.4), 0x596066, 'steel', -47.2, 4.1, 0], ...Array.from({length: 8}, (_, k) => [B3(.08, .12, 7.8), 0x3c4246, 'steel', -47.38, 1.9 + k * .62, 0]), ...[-1, 1].map(s => line([[-47.4, 1.7, s * 4], [-47.1, 6.8, s * 4]], .05, STEEL)),
+    // Door in the side for those on foot.
+    ...[-1, 1].map(s => [B3(1.7, 2.3, .24), 0x15191c, 'matte', FOOT[0], 4.05, s * (H.half(FOOT[0] / 96 + .5) + .02)]),
     ...[36, 39].flatMap(x => [-2, 2].map(z => [CY(.32, .4, .7, 14), DIM, 'steel', x, floor(x / 96 + .5) + .4, z]))];
   for (const s of [-1, 1]) {
     // Covered lifeboats hung in their davits.
@@ -84,12 +89,19 @@ export function buildFerry(scene) {
     for (const x of [-34, -12, 10, 24]) parts.push([B3(.25, 5.4, .22), 0x12326c, 'enamel', x, 3.6, s * (H.half(x / 96 + .5) + .04)]);
   }
   const g = new THREE.Group(), glass = new THREE.MeshStandardMaterial({color: 0x18242d, roughness: .08, emissive: 0xffc06a, emissiveIntensity: 0, side: THREE.DoubleSide}), pane = p => p[2] === 'glass'; g.add(new THREE.Mesh(cast(parts.filter(p => !pane(p))), coat), new THREE.Mesh(cast(parts.filter(pane)), glass));
-  shade(g); g.position.copy(V(...FERRY, WATER)); g.rotation.y = FERRY_YAW; scene.add(g); g.name = 'ferry'; lamps.push(glass); return g;
+  shade(g); for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(20, 2.5), NAMED ??= lettering('ΠΑΤΜΟΣ')); m.position.set(-1, 2.7, s * (H.half(.49) + .17)); m.rotation.y = s < 0 ? Math.PI : 0; m.receiveShadow = true; g.add(m); }
+  // Gangway from the pier to the door in the side: planks, battens, rails.
+  const rise = [2.95 - 1.24 + WATER, FOOT[1] - 7.7], span = Math.hypot(...rise), lean = Math.atan2(rise[0], rise[1]), planks = [[B3(1.3, .1, span), 0x8d9296, 'steel', 0, 0, 0], ...Array.from({length: 11}, (_, k) => [B3(1.2, .03, .05), 0x4a4f53, 'steel', 0, .06, -span / 2 + .3 + k * (span - .6) / 10]), ...[-.64, .64].flatMap(x => [.5, 1.0].map(h => line([[x, h, -span / 2], [x, h, span / 2]], .025, W, 'enamel')).concat([-1, -.33, .33, 1].map(k => line([[x, 0, k * span * .48], [x, 1, k * span * .48]], .025, W, 'enamel'))))];
+  const plank = new THREE.Mesh(cast(planks), coat); plank.name = 'gangway'; plank.position.set(FOOT[0], (2.95 + 1.24 - WATER) / 2, -(FOOT[1] + 7.7) / 2); plank.rotation.x = -lean; plank.castShadow = plank.receiveShadow = true; g.add(plank);
+  g.position.copy(V(...FERRY, WATER)); g.rotation.y = FERRY_YAW; scene.add(g); g.name = 'ferry'; lamps.push(glass); return g;
 }
+// Plain white capitals, spaced, on nothing.
+let NAMED = null;
+function lettering(word) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1024; c.height = 128; g.fillStyle = '#f4f3ee'; g.font = '600 118px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '60px'; g.fillText(word, 542, 68); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return new THREE.MeshStandardMaterial({map, transparent: true, roughness: .4, polygonOffset: true, polygonOffsetFactor: -1}); }
 const KNOWN = [['sloop', -47, -2209, -2.1], ['navy', -56, -2204, -2.4], ['cutter', -36, -2212, -1.9], ['trawler', -27, -2208, -1.7], ['ketch', -20, -2216, -1.7], ['blue', -790, 792, 2.2], ['white', -784, 797, 2.1], ['aqua', -787, 783, 2.3], ['red', -745, 850, 1.3], ['trawler', -735, 870, 1.2], ['sloop', -640, 960, 1.3], ['white', -682, 2146, .4], ['blue', -690, 2090, 1.1], ['yellow', -660, 2110, 1.4], ['launch', -660, 1950, 1.2], ['aqua', 166, 3047, .5], ['trawler', 230, 3010, 1.2], ['blue', 300, 3080, 1.4], ['yellow', 330, 3085, 1.1], ['white', 780, 2985, 1.3]];
 // Where cars stand behind the beaches: Lambi, Kampos, Agriolivado.
 const BEACH = [[1008, 4800, 1.4], [1012, 4800, 1.5], [1016, 4801, 1.45], [1021, 4801, 1.4], [42, 3010, 1.6], [46, 3010, 1.55], [51, 3010, 1.6], [57, 3011, 1.5], [-814, 2075, .8], [-810, 2075, .75], [-806, 2076, .8]];
-const FERRY = [-1617, 31], FERRY_YAW = 2.54;
+const FERRY = [QUAY.x, QUAY.y], FERRY_YAW = QUAY.a; let ferry = null;
 // Ropes: stern lines to the quay behind, a bow line down to the anchor.
 function moorings(scene) {
   const parts = [], HIGH = {trawler: [1.5, 1.95], navy: [1.5, 1.95], red: [1.5, 1.95], sloop: [1.1, 1.4], ketch: [1.35, 1.75], cutter: [1.2, 1.6], launch: [1.5, 2.5], superyacht: [2.8, 4.6], gulet: [2.9, 3.4]};
@@ -103,13 +115,14 @@ function moorings(scene) {
 export function build(scene) {
   BEACH.forEach(([x, y, a], k) => { const z = ground(x, y); if (shore(x, y) > 3 && steep(x, y) < .12 && !blocked(x, y, z, 2)) park('car', x, y, z, a, PAINT[k % PAINT.length]); });
   if (ashore.length) hauled = new Crowd(scene, 'fleet-skiff', [40, 400].map((reach, level) => [draw(skiff, level), reach]), ashore.length, true);
-  buildFerry(scene); buildCars(scene); moorings(scene);
+  ferry = buildFerry(scene); buildCars(scene); moorings(scene);
   for (const kind in FLEET) { const n = boats.filter(b => b.kind === kind).length; if (n) crews[kind] = new Crowd(scene, 'fleet-' + kind, [70, 320, 2600].map((reach, level) => [draw(FLEET[kind][0], level), reach]), n); }
 }
 
 // --- The small boat one steers ------------------------------------------------------
 // Off the shingle of the south cove, stern to the strand, bow to the open bay.
 const BERTH = [-1582.7, -74.9, .75], STERN = [-1.7, .16];
+const trail = new Wake(1, .45, 150);
 let own = null, spot = null, wait = 0, last = null;
 // Lays O on the waves as the boat under way lies.
 function lay(b, t) { const f = float(b.helm, t, .35); O.position.set(b.x, WATER + f.z, -b.y); O.rotation.set(f.roll, b.a, f.pitch); O.updateMatrix(); }
@@ -117,8 +130,9 @@ function lay(b, t) { const f = float(b.helm, t, .35); O.position.set(b.x, WATER 
 function side(b, me) { const c = Math.cos(b.a), s = Math.sin(b.a), dx = me.x - b.x, dy = me.y - b.y, u = Math.max(-b.l, Math.min(b.l, dx * c + dy * s)), v = Math.max(-b.w, Math.min(b.w, dy * c - dx * s)); return [b.x + u * c - v * s, b.y + u * s + v * c, WATER + .5]; }
 // A boat under way is no obstacle to itself, nor to the camera behind it.
 function lift(pts) { for (const list of world.solids.values()) { const k = list.findIndex(s => s.pts === pts); if (k >= 0) list.splice(k, 1); } }
-/* Lets `me` board the small boat, steer it and step ashore; `floor(x, y)` is the height a walker stands at. */
-export function embark(me, floor) {
+/* Lets `me` board the small boat, steer it and step ashore, and take the ferry; `floor(x, y)` is the height a walker stands at, `say(title, text)` shows a word. */
+export function embark(me, floor, say) {
+  ferryTrips(me, floor, ferry, lift, say);
   if (!own) return; const b = own, sea = {
     open: (x, y) => floor(x, y) < WATER - .3 && !blocked(x, y, WATER, .15, 1.5),
     stand(x, y) { const z = floor(x, y); return z > WATER - .4 && z < WATER + 1.7 && !blocked(x, y, z, .35) ? z : null; }};

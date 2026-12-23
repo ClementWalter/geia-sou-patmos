@@ -18,6 +18,7 @@ export const LIME = 0xffffff, OCHRE = 0xbfa683, BROWN = 0x5a3823, IRON = 0x17191
 // Surfaces without a grain of their own.
 const plain = {
   room: {roughness: .9, emissive: 0xff9f4a, emissiveIntensity: 0},
+  drip: {roughness: .95, transparent: true, opacity: .5, alphaMap: null, depthWrite: false},
   stain: {roughness: .7, transparent: true, opacity: .42, alphaMap: null, depthWrite: false},
   paint: {roughness: .55}, gloss: {roughness: .24}, cloth: {roughness: .95, side: THREE.DoubleSide}, chrome: {roughness: .3, metalness: .9},
   glass: {roughness: .06, metalness: .1, emissive: 0xffb566, emissiveIntensity: 0},
@@ -27,8 +28,10 @@ function blot(n = 64) {
   const px = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = 2 * i / (n - 1) - 1, y = 2 * j / (n - 1) - 1, r = Math.hypot(x, y) + .16 * Math.sin(5 * Math.atan2(y, x) + 2) + .3 * (hash(i >> 2, j >> 2, 7) - .5); px.fill(Math.round(255 * Math.max(0, Math.min(1, 1.25 - 1.5 * r))), 4 * (j * n + i), 4 * (j * n + i) + 4); }
   const t = new THREE.DataTexture(px, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
-const RELIEF = {concrete: .18}, SCALE = {paving: 2.32}, made = {};
+const RELIEF = {concrete: .18, paving: .45}, SCALE = {paving: 1.6}, made = {};
 plain.stain.alphaMap = blot();
+// Runs of dirty water: columns of uneven length, dense at the top, thinning out downwards.
+plain.drip.alphaMap = (() => { const W = 64, H = 64, a = new Uint8Array(W * H * 4); for (let x = 0; x < W; x++) { const u = x / (W - 1), fine = hash(x, 211), wide = hash(x >> 3, 212) * (1 - (x % 8) / 8) + hash((x >> 3) + 1, 212) * (x % 8) / 8, long = .25 + .75 * (.65 * wide + .35 * fine), edge = Math.sin(Math.PI * u) ** .8; for (let y = 0; y < H; y++) { const down = 1 - y / (H - 1), v = 255 * edge * (.45 + .55 * wide) * Math.max(0, 1 - down / long) ** 1.3 * Math.min(1, down * 12 + .2), i = 4 * (y * W + x); a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = 255; } } const t = new THREE.DataTexture(a, W, H); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; })();
 export const surface = name => made[name] ||= plain[name] ? new THREE.MeshStandardMaterial({color: 0xffffff, vertexColors: true, ...plain[name]}) : matter(name, {world: true, vertexColors: true, scale: SCALE[name] || 0, relief: RELIEF[name] ?? 1});
 // Outline of an opening from its lower left corner over its head to the lower right one.
 export function gate(u, h, w, H, arch) {
@@ -53,8 +56,10 @@ export class Kit {
   spot(u, h, d) { const v = new THREE.Vector3(u, h, d).applyMatrix4(this.frame); return [v.x, -v.z, v.y]; }
   solid(u0, u1, d0, d1, h0, h1) { const p = [[u0, d1], [u1, d1], [u1, d0], [u0, d0]].map(([u, d]) => this.spot(u, 0, d).slice(0, 2)), z = this.spot(0, 0, 0)[2]; addSolid(p, z + h1, h0 === undefined ? undefined : z + h0); }
   // Meshes of everything added so far.
-  build(scene, tag) {
-    for (const {name, fine, x, y, parts} of this.bins.values()) { const m = new THREE.Mesh(merge(parts), surface(name)); m.castShadow = m.receiveShadow = true; m.name = `${tag}-${name}`; scene.add(m); if (fine) details.push({m, x, y}); }
+  build(scene, tag) { for (const _ of this.pieces(scene, tag)); }
+  // The same, a mesh at a time.
+  *pieces(scene, tag) {
+    for (const {name, fine, x, y, parts} of this.bins.values()) { const m = new THREE.Mesh(merge(parts), surface(name)); m.castShadow = m.receiveShadow = true; m.name = `${tag}-${name}`; scene.add(m); if (fine) details.push({m, x, y}); yield; }
     this.bins.clear();
   }
 }
@@ -145,7 +150,9 @@ export function roofTop(k, L, D, h, seed) {
 
 // Outline drawn in by `d`, so that a floor ends inside its walls.
 const within = (P, d) => P.map((p, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length], la = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, lb = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1, x = -(p[1] - a[1]) / la - (b[1] - p[1]) / lb, y = (p[0] - a[0]) / la + (b[0] - p[0]) / lb, k = 2 * d / Math.max(.45, x * x + y * y); return [p[0] + x * k, p[1] + y * k]; });
-// House on a polygon (counter-clockwise on the map). `style`: levels, storey, parapet, stone, paint, shutters, shop (edges with shop fronts), balconies, seed, front (heading its main fronts look to).
+// Grey run of rain down a wall, from h downwards.
+export const streak = (k, u, h, w, H, d = .025) => k.add('drip', new THREE.PlaneGeometry(w, H), 0x87817a, u, h - H / 2, d, {fine: true});
+// House on a polygon (counter-clockwise on the map). `style`: levels, storey, parapet, stone, paint, shutters, shop (edges with shop fronts), balconies (every how many bays, or which: (bay, floor, bays)), seed, front (heading its main fronts look to).
 // Floors of the terraces: mostly limed, some of bare screed or red tiles.
 const TERRACE = [['plaster', 0xf2f3f4], ['plaster', 0xe6e8ea], ['plaster', 0xf6f6f4], ['concrete', 0xc4cfe2], ['plaster', 0xeceeef], ['plaster', 0xd8a78f], ['concrete', 0xb4bed0]];
 export function house(k, pts, style = {}) {
@@ -157,10 +164,10 @@ export function house(k, pts, style = {}) {
       const u = (i + .5) * bay, r = hash(seed, e * 40 + i, f), z = f * storey; if (!main && r < .16) continue;
       if (!f && main && shops) { const o = {u, h: .02, w: Math.min(2.5, bay - .9), H: 2.6, arch: shops === 'arch' ? 'round' : 0}; holes.push(o); after.push(() => { if (r > .3) shop(k, o, {paint, stone, seed: seed * 100 + i}); else door(k, o, {paint, stone}); if (r < .7) awning(k, u, 3.05, bay - .3, {deep: 1.5 + r, tint: [0xe5dcc6, 0xf0eee6, 0x355f8a, 0xc9b48c][Math.floor(r * 40) % 4]}); }); }
       else if (!f && main && i === Math.floor(hash(seed, e) * n)) { const o = {u, h: .02, w: 1.15, H: 2.3}; holes.push(o); after.push(() => door(k, o, {paint, stone})); }
-      else if (f && main && balconies && (i + f) % balconies === 0) { const o = {u, h: z + .18, w: 1.15, H: 2.2}; holes.push({...o, h: Math.max(.31, o.h)}); after.push(() => { sash(k, o, {paint, stone, shutters}); balcony(k, u, z + .16, Math.min(2.5, bay - .3)); }); }
+      else if (f && main && balconies && (typeof balconies === 'function' ? balconies(i, f, n) : (i + f) % balconies === 0)) { const o = {u, h: z + .18, w: 1.15, H: 2.2}; holes.push({...o, h: Math.max(.31, o.h)}); after.push(() => { sash(k, o, {paint, stone, shutters}); balcony(k, u, z + .16, Math.min(2.5, bay - .3)); }); }
       else { const o = {u, h: z + 1 + .15 * (f > 0), w: .95, H: arched ? 1.6 : 1.35, arch: arched ? 'round' : 0}; holes.push(o); after.push(() => sash(k, o, {paint, stone: r < .12 ? null : stone, shutters: r < .8 ? shutters : 0})); }
     }
-    wall(k, l, low, H + (roof === 'flat' ? par : 0), holes, {mat, tint}); after.forEach(f => f()); if (cornice && roof === 'flat') k.add('plaster', box(l + .16, .14, .44), stone ?? LIME, l / 2, H + par, -.12);
+    wall(k, l, low, H + (roof === 'flat' ? par : 0), holes, {mat, tint}); after.forEach(f => f()); if (l > 2) { holes.forEach((o, i) => { if (o.h > .5 && hash(seed, e, i + 7) < .55) streak(k, o.u + .4 * (hash(seed, e, i) - .5), o.h - .08, .5, .9 + .7 * hash(seed, i, e)); }); for (let u = .8; u < l; u += 2.1) if (hash(seed, e, u * 9) < .6) streak(k, u, H + (roof === 'flat' ? par : 0), .7, .8 + 1.4 * hash(seed, u * 5, e)); } if (cornice && roof === 'flat') k.add('plaster', box(l + .16, .14, .44), stone ?? LIME, l / 2, H + par, -.12);
   }));
   k.at(0, 0, base, 0, () => k.add(roof !== 'flat' ? 'plaster' : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][0], new THREE.ExtrudeGeometry(shape(within(P, .15)), {depth: .2, bevelEnabled: false}).rotateX(-Math.PI / 2), roof !== 'flat' ? 0xd8d4c8 : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][1], 0, H - .2)); addSolid(P, base + H + (roof === 'flat' ? par : 0));
   const e = edges.reduce((m, q) => q.l > m.l ? q : m), far = Math.max(...P.map(([x, y]) => -(x - e.p[0]) * Math.sin(e.a) + (y - e.p[1]) * Math.cos(e.a)));

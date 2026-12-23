@@ -4,6 +4,7 @@ import {addSolid} from '../world.js';
 import {buildTufts} from '../plants.js';
 import {matter} from '../materials.js';
 import {get} from '../get.js';
+import {enter} from '../stage.js';
 
 // Middle of the rock, and distance (m) beyond which its coarse shape is enough.
 const MIDDLE = new THREE.Vector3(-14, 6, 2893), FAR = 420;
@@ -29,12 +30,14 @@ export function unpack(buffer) {
 // Shrubs rooted in the ledges of the body, under the head: [x, y, z, radius, kind].
 export const LEDGES = [[-7.2, -2882.0, 7.1, 0.92, 'mastic'], [1.2, -2884.3, 7.1, 0.4, 'thyme'], [-36.8, -2857.6, 5.5, 0.59, 'thyme'], [-20.4, -2863.6, 7.1, 0.91, 'mastic'], [-11.2, -2880.8, 5.9, 0.52, 'thyme'], [4.0, -2888.0, 9.9, 0.5, 'thyme'], [18.0, -2891.6, 6.9, 0.96, 'mastic'], [12.8, -2888.0, 7.1, 0.47, 'thyme'], [12.5, -2908.7, 9.1, 0.44, 'thyme'], [-36.8, -2857.6, 5.5, 1.04, 'mastic'], [-24.0, -2861.2, 8.3, 0.51, 'thyme'], [15.2, -2892.4, 7.3, 0.41, 'thyme'], [-22.4, -2864.8, 7.3, 1.08, 'mastic'], [-38.4, -2859.2, 6.0, 0.67, 'thyme'], [7.6, -2887.7, 9.0, 0.61, 'thyme'], [8.4, -2888.4, 9.2, 1.25, 'mastic'], [15.2, -2892.4, 7.3, 0.4, 'thyme'], [-39.6, -2856.0, 4.7, 0.35, 'thyme'], [8.4, -2888.4, 9.2, 1.25, 'mastic'], [-11.2, -2880.8, 5.9, 0.54, 'thyme'], [-28.0, -2863.2, 6.8, 0.64, 'thyme'], [-47.6, -2870.0, 3.0, 1.08, 'mastic'], [-7.6, -2881.6, 6.9, 0.58, 'thyme'], [-26.8, -2870.4, 7.0, 0.65, 'thyme'], [-38.0, -2859.6, 6.0, 0.94, 'mastic'], [-45.6, -2863.6, 3.5, 0.44, 'thyme'], [-7.6, -2882.0, 7.0, 0.48, 'thyme'], [12.8, -2888.6, 7.4, 1.19, 'mastic'], [15.1, -2892.4, 7.0, 0.53, 'thyme'], [-45.6, -2863.6, 3.5, 0.44, 'thyme']];
 
-export async function build(scene) {
-  buildTufts(LEDGES);
+// The shrubs of the ledges are counted with the island's; the carved rock, a heavy file far from the start, is fetched after the button.
+export const early = () => buildTufts(LEDGES);
+export const jobs = scene => [{x: MIDDLE.x, y: -MIDDLE.z, reach: 50, *work(late) { carve(scene, late).catch(e => console.error(e)); }}];
+async function carve(scene, late) {
   const file = await get(new URL('../../assets/models/kalikatsou.bin', import.meta.url));
   const {levels, solids} = unpack(await file.arrayBuffer()), lod = new THREE.LOD(), mat = stone();
   lod.position.copy(MIDDLE); lod.name = 'kalikatsou';
   levels.forEach((g, i) => { g.translate(-MIDDLE.x, -MIDDLE.y, -MIDDLE.z); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.name = 'kalikatsou-' + i; lod.addLevel(m, i * FAR); });
-  scene.add(lod);
+  enter(lod, scene, late);
   for (const {base, top, pts} of solids) addSolid(pts, top, base);
 }

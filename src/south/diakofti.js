@@ -106,19 +106,19 @@ function lagoon(h) {
   const rows = Array.from({length: R + 1}, (_, k) => rim.map((p, i) => { const t = k / R, w = 1 + .05 * wave(p[0], p[1]) * 1.5, x = c[0] + (p[0] - c[0]) * t * w, y = c[1] + (p[1] - c[1]) * t * w, u = k === R ? 1 : Math.max(0, Math.min(.97, t + .13 * wave(x, y))), q = Math.max(1, PAN.findIndex(([s]) => s >= u)), [s0, a] = PAN[q - 1], [s1, b] = PAN[q]; return {p: [x, y, ground(x, y) + (k === R ? .01 : .08)], tint: a.clone().lerp(b, (u - s0) / (s1 - s0)).getHex()}; }));
   const up = [0, 0, 1]; for (let k = 0; k < R; k++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, Q = [rows[k][i], rows[k + 1][i], rows[k + 1][j], rows[k][j]]; h.face('sand', Q.map(v => v.p), Q.map(v => v.tint), [up, up, up, up]); }
 }
-export function build(scene) {
+export function* build(scene) {
   const h = new Heap('diakofti'), TAN = 0xc9ad8c, PLAIN = 0xeceae4;
-  shed(h, WEST, 6.2, {0: [[.3, 6, 5], [.7, 6, 5]], 3: [[.5, 7, 5]]}, PLAIN, [PLAIN, TAN, PLAIN]); shed(h, INLAND, 5.4, {}, PLAIN, [PLAIN]);
-  shed(h, MID, 6.6, {0: [[.3, 6, 5.2], [.7, 6, 5.2]]}, PLAIN, [TAN, PLAIN, TAN, TAN, PLAIN]); shed(h, EAST, 4.4, {1: [[.5, 5, 3.8]]}); shed(h, SOUTH, 6.4, {0: [[.3, 6, 5.2], [.7, 6, 5.2]], 3: [[.5, 7, 5.4]]}); shed(h, LOW, 4, {2: [[.5, 5, 3.2]]}, PLAIN, [PLAIN, TAN]);
+  yield; shed(h, WEST, 6.2, {0: [[.3, 6, 5], [.7, 6, 5]], 3: [[.5, 7, 5]]}, PLAIN, [PLAIN, TAN, PLAIN]); shed(h, INLAND, 5.4, {}, PLAIN, [PLAIN]);
+  yield; shed(h, MID, 6.6, {0: [[.3, 6, 5.2], [.7, 6, 5.2]]}, PLAIN, [TAN, PLAIN, TAN, TAN, PLAIN]); shed(h, EAST, 4.4, {1: [[.5, 5, 3.8]]}); shed(h, SOUTH, 6.4, {0: [[.3, 6, 5.2], [.7, 6, 5.2]], 3: [[.5, 7, 5.4]]}); shed(h, LOW, 4, {2: [[.5, 5, 3.2]]}, PLAIN, [PLAIN, TAN]);
   const f = Math.max(...OFFICE.map(p => ground(...p))) + .1, open = (t, leaf, w = 1.1, z = 1, hh = 1.1) => ({t, w, z: f + z, h: hh, leaf, tint: 0x2f78b8, sill: leaf === 'window'}); house(h, {pts: OFFICE, foot: f - 3, roof: f + 3, holes: {1: [open(3, 'window'), open(6, 'door', .95, 0, 2.1), open(9, 'window'), open(11.5, 'window')], 0: [open(3, 'window')], 2: [open(3, 'window')]}}); addSolid(OFFICE, f + 3.3);
-  lagoon(h);
+  yield; lagoon(h);
   world.planted ||= []; world.planted.push(...BEACH);
-  for (const [a, b, kind, r, gap] of HEDGES) { const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap); for (let i = 0; i <= n; i++) world.planted.push([a[0] + (b[0] - a[0]) * i / n + 1.4 * (hash(i, r, 1) - .5), a[1] + (b[1] - a[1]) * i / n + 1.4 * (hash(i, r, 2) - .5), r * (.75 + .5 * hash(i, r, 3)), 0, 0, 0, kind]); }
+  yield; for (const [a, b, kind, r, gap] of HEDGES) { const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap); for (let i = 0; i <= n; i++) world.planted.push([a[0] + (b[0] - a[0]) * i / n + 1.4 * (hash(i, r, 1) - .5), a[1] + (b[1] - a[1]) * i / n + 1.4 * (hash(i, r, 2) - .5), r * (.75 + .5 * hash(i, r, 3)), 0, 0, 0, kind]); }
   // Drums, baulks and ladders between the boats.
   const boats = fleet(), free = (x, y, r) => inPoly(x, y, YARD) && !boats.some(b => overlap(rect(x, y, r, r), b.P)) && ![...SHEDS, OFFICE].some(S => overlap(rect(x, y, r, r), S));
-  for (let i = 0; i < 150; i++) { const x = -370 + 175 * hash(i, 1), y = -3920 + 170 * hash(i, 2), z = ground(x, y), a = 6 * hash(i, 3), k = hash(i, 4); if (!free(x, y, 2.6)) continue; if (k < .35) h.rod('metal', [x, y, z], [x, y, z + .88], .29, [0x2d5f94, 0xa5432f, 0x55584f][i % 3], 14); else if (k < .75) for (let q = 0; q < 6; q++) h.block('wood', rect(x + .04 * q, y + .28 * (q % 3), 2.2, .24, a), z + .22 * Math.floor(q / 3) - .1, z + .22 * Math.floor(q / 3) + .2, 0xb09874, true); else for (const s of [0, 1, 2]) h.rod('metal', [x + s * .5, y, z], [x + s * .5 + .1, y + .2, z + 1.3], .04, 0x9c5a3a, 6); }
-  for (const k in SIZE) HULLS[k].forEach((paint, v) => {
-    const mine = boats.filter(b => b.kind === k && b.q % HULLS[k].length === v); if (!mine.length) return; const model = boat(k, paint), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  yield; for (let i = 0; i < 150; i++) { const x = -370 + 175 * hash(i, 1), y = -3920 + 170 * hash(i, 2), z = ground(x, y), a = 6 * hash(i, 3), k = hash(i, 4); if (!free(x, y, 2.6)) continue; if (k < .35) h.rod('metal', [x, y, z], [x, y, z + .88], .29, [0x2d5f94, 0xa5432f, 0x55584f][i % 3], 14); else if (k < .75) for (let q = 0; q < 6; q++) h.block('wood', rect(x + .04 * q, y + .28 * (q % 3), 2.2, .24, a), z + .22 * Math.floor(q / 3) - .1, z + .22 * Math.floor(q / 3) + .2, 0xb09874, true); else for (const s of [0, 1, 2]) h.rod('metal', [x + s * .5, y, z], [x + s * .5 + .1, y + .2, z + 1.3], .04, 0x9c5a3a, 6); }
+  yield; for (const k in SIZE) for (const [v, paint] of HULLS[k].entries()) {
+    const mine = boats.filter(b => b.kind === k && b.q % HULLS[k].length === v); if (!mine.length) continue; yield; const model = boat(k, paint), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     // Paint, fittings and glass share the varnish material: one draw for each model.
     const one = new Heap('boat'); for (const m of model.parts.keys()) one.geo('gloss', model.geometry(m), null, m === 'glass' ? 0x141b20 : 0xffffff);
     const mesh = new THREE.InstancedMesh(one.geometry('gloss'), gloss, mine.length);
@@ -127,6 +127,6 @@ export function build(scene) {
     // From afar a hull is a box in its paint, a yacht keeps its mast.
     const g = mesh.geometry, [L, B] = SIZE[k], far = new Heap('far boat'); g.computeBoundingBox(); const {min, max} = g.boundingBox; far.block('gloss', rect(0, 0, .86 * L, .8 * B), Math.max(min.y, -.7), 1.1, 0xe9ebea); if (max.y > 6) far.block('gloss', rect(.05 * L, 0, .16, .16), 1.1, max.y, 0xd5d8da);
     const light = new THREE.InstancedMesh(far.geometry('gloss'), gloss, mine.length); light.instanceMatrix.copy(mesh.instanceMatrix); light.computeBoundingSphere(); light.name = 'diakofti far boats'; byDistance(scene, 'diakofti yard', [-285, -3835, 3], [[mesh, 0], [light, 380]], 2400);
-  });
-  h.build(scene);
+  }
+  yield; h.build(scene);
 }

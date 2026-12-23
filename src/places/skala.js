@@ -1,10 +1,13 @@
 // Skala: the customs house and its tower, the harbour front, the ferry terminal, the square, the twin-domed church.
-import {world, ground, hash, inPoly, inAny, onRoad, blocked, shore} from '../world.js';
+import {world, ground, hash, inPoly, inAny, onRoad, blocked, shore, WATER} from '../world.js';
 import {buildTufts} from '../plants.js';
 import {matter} from '../materials.js';
-import {Kit, surface, wall, sash, door, railing, balcony, awning, hip, house, rect, pave, box, tube, ball, slabOf, gate, cut, LIME, OCHRE, BROWN, IRON} from '../build.js';
+import {Kit, surface, wall, sash, door, railing, balcony, awning, hip, house, streak, rect, pave, box, tube, ball, slabOf, gate, cut, LIME, OCHRE, BROWN, IRON} from '../build.js';
 import {lights, bake, glow} from '../parts.js';
 import {careen} from '../boats.js';
+import {SQUARE, flags} from './square.js';
+import {divide, houston} from '../skala/houston.js';
+import {gableHouse} from '../skala/gable.js';
 import {DECK, ROWS, PLACE, quays, buildPort} from '../port.js';
 import * as THREE from 'three';
 
@@ -18,15 +21,15 @@ const beside = (o, p, way = WAY) => { const n = way.map((_, i) => { const a = wa
 // Pavement before the houses of the front, and the verge joining the road to the quay a hair below its deck.
 export const FRONT = beside(3, 11.5), VERGE = beside(-7, 3), HAIR = 1.27;
 // Roadway beyond the quay, drawn a little above the ground.
-const TAIL = beside(-3.3, 3.3, [[-1850, 224], [-1845, 237], [-1837, 254], [-1826, 272]]);
+const COAST = [[-1850, 224], [-1845, 237], [-1837, 254], [-1826, 272], [-1797, 315], [-1779, 336]], TAIL = beside(-4, 3.3, COAST), GUTTER = beside(-4, -2.9, COAST);
 // Shingle strand below the wall of the road, north of the quay, down into the water.
-const SHINGLE = beside(-24, -4, [[-1853, 214], [-1850, 224], [-1845, 237], [-1837, 254], [-1826, 272], [-1797, 315], [-1779, 336]]).concat([[[-1612, -70], [-1604, -98], [-1570, -98], [-1586, -70]]]);
+const SHINGLE = beside(-24, -4, [[-1858, 196], [-1850, 224], [-1845, 237], [-1837, 254], [-1826, 272], [-1797, 315], [-1779, 336]]).concat([[[-1612, -70], [-1604, -98], [-1570, -98], [-1586, -70]]]);
 // Concrete between the street of the port, the apron and the fishing beach.
 const LOT = [[[-1702, -22], [-1700, -40], [-1664, -40], [-1690, -26]], [[-1692, -12], [-1690, -27], [-1664, -40], [-1662, -26]], [[-1664, -26], [-1664, -42], [-1640, -48], [-1636, -26]], [[-1640, -26], [-1644, -48], [-1606, -70], [-1598, -58]]];
 // Paved ground where nothing grows.
 export const clear = [...FRONT, ...VERGE, ...beside(-24, -7), ...SHINGLE, ...LOT, [[-1845, 100], [-1838, 40], [-1800, -20], [-1690, -60], [-1600, -60], [-1600, 20], [-1740, 90], [-1785, 60]], [[-1612, -58], [-1586, -58], [-1572, -112], [-1602, -112]]];
 export const LEVEL = 1.32;
-const FLAG = 0x9b9ea3, BLUE = 0x2f5f92, GREEN = 0x3f6b5c, CREAM = 0xf0e6cf, near = {fine: true};
+const BLUE = 0x2f5f92, GREEN = 0x3f6b5c, CREAM = 0xf0e6cf, near = {fine: true};
 
 // Row of pointed arches on squat columns of sandstone: n bays along L, springing at 1.5 m.
 function arcade(k, L, n, top, {first = true, t = .5} = {}) {
@@ -85,10 +88,11 @@ function block(k, L, D, H, fronts, {par = .35, paint = BROWN} = {}) {
 function tower(k) {
   const {T} = HOUSE, top = 14.6, sides = [[0, 0, 0], [T, 0, Math.PI / 2], [T, -T, Math.PI], [0, -T, -Math.PI / 2]];
   sides.forEach(([u, d, turn], i) => k.sub(u, 0, d, turn, () => {
-    const open = i < 2, pair = [T / 2 - .72, T / 2 + .72].map(x => ({u: x, h: 9.9, w: 1.02, H: 1.75, arch: 'round'})), cross = {u: T / 2 - .1, h: 5.7, w: 1.5, H: 2.1}, o = [...pair, ...(open ? [cross] : [])];
+    const open = i < 2, pair = [T / 2 - .72, T / 2 + .72].map(x => ({u: x, h: 9.15, w: 1.02, H: 1.75, arch: 'round'})), cross = {u: T / 2 - .1, h: 5.4, w: 1.5, H: 2.1}, o = [...pair, ...(open ? [cross] : [])];
     if (open) { const s = [[0, 1.5], ...gate(T / 2 + (i ? -.2 : .2), 1.5, T - 2, 2.75, 'pointed'), [T, 1.5], [T, 12.8], [0, 12.8]], sh = new THREE.Shape(s.map(p => new THREE.Vector2(...p))); for (const q of o) sh.holes.push(new THREE.Path(gate(q.u, q.h, q.w, q.H, q.arch).map(p => new THREE.Vector2(...p)))); k.add('plaster', new THREE.ExtrudeGeometry(sh, {depth: .6, bevelEnabled: false}), LIME, 0, 0, -.6); } else wall(k, T, 4, 12.8, o);
-    for (const q of pair) sash(k, q, {paint: 0x4a2419, stone: null}); k.add('plaster', box(3, .16, .34), OCHRE, T / 2, 9.82, .06); for (const x of [-1.1, 0, 1.1]) k.add('plaster', box(.16, .22, .2), OCHRE, T / 2 + x, 9.64, .08);
-    if (open) { sash(k, cross, {paint: 0x4a2419}); k.add('plaster', box(.16, 2.1, .16), OCHRE, cross.u, 6.75, -.04); k.add('plaster', box(1.5, .16, .16), OCHRE, cross.u, 6.95, -.04); }
+    for (const [x, h, w, H] of [[1.1, 11.1, .8, 2.6], [T - 1.3, 11.1, .7, 3.4], [T / 2 - 1.2, 8.8, .5, 1.6], [T / 2 + 1.3, 8.8, .5, 2], [T / 2 - .9, 5.3, .5, 1.2], [T / 2 + .7, 5.3, .5, 1.5], [2.2, 14, .9, 1.3], [T - 2.4, 14, .8, 1.6]]) streak(k, x, h, w, H, h > 13 ? .475 : .025);
+    for (const q of pair) sash(k, q, {paint: 0x4a2419, stone: null}); k.add('plaster', box(3, .16, .34), OCHRE, T / 2, 9.07, .06); for (const x of [-1.1, 0, 1.1]) k.add('plaster', box(.16, .22, .2), OCHRE, T / 2 + x, 8.89, .08);
+    if (open) { sash(k, cross, {paint: 0x4a2419}); k.add('plaster', box(.16, 2.1, .16), OCHRE, cross.u, 6.45, -.04); k.add('plaster', box(1.5, .16, .16), OCHRE, cross.u, 6.65, -.04); }
     k.sub(-.45, 0, .45, 0, () => { corbels(k, T + .9, 5, 11.2, top); k.add('plaster', box(T + 1.1, .2, .7), OCHRE, T / 2 + .45, top + .1, -.2); k.add('plaster', box(T + 1.4, .16, .8), OCHRE, T / 2 + .45, top + .27, -.12); });
   }));
   // Corner piers in sandstone, as below the arcades.
@@ -99,9 +103,9 @@ function tower(k) {
 // Fronts of the west shore, looking to the bay: [x, y, front, depth, style].
 const EAST = 2.234;
 const WEST = [
-  // The white corner house of three storeys, its balconies over the square.
-  [-1790, 11, 17.5, 10, {levels: 3, shops: true, balconies: 1, paint: 0x4a2f22, stone: 0x8f8778, seed: 3, turn: Math.PI / 4}],
-  [-1796.8, 24.6, 8.2, 18.5, {levels: 1, storey: 4.3, roof: 'hip', shops: 'arch', paint: BROWN, seed: 4}],
+  // The corner of the square: a single storey under its terrace, then the white house of three, whose balconies look to the quay.
+  [-1792.65, 8.35, 10, 10, {levels: 1, storey: 3.6, par: .2, shops: true, paint: 0x4a2f22, stone: 0x8f8778, seed: 2, turn: Math.PI / 4}],
+  [-1786.46, 14.54, 7.5, 10, {levels: 3, shops: 'arch', balconies: (i, f, n) => i >= Math.floor(n / 2), paint: 0x4a2f22, shutters: 0x6b3a22, stone: 0x8f8778, seed: 3, turn: Math.PI / 4, front: Math.PI / 4}],
   [-1805, 34.2, 10, 16.5, {levels: 1, storey: 4.5, roof: 'hip', shops: 'arch', paint: GREEN, seed: 5}],
   [-1816.8, 49.5, 14, 14, {levels: 2, shops: 'arch', balconies: 2, paint: BROWN, seed: 6}],
   [-1889, 192, 24, 12, {levels: 2, shops: 'arch', balconies: 1, paint: BLUE, seed: 9, turn: 1.62}], [-1888, 158, 26, 12, {levels: 2, shops: 'arch', balconies: 2, paint: BROWN, seed: 10, turn: 1.6}],
@@ -152,15 +156,28 @@ export const parasol = (k, u, d, tint = 0xf3efe3) => { k.bar('paint', [u, 0, d],
 
 const decks = [];
 // Deck of a pier or quay, or paving of the square, under a point; null elsewhere.
-export const top = (x, y) => inAny(x, y, decks) ? Math.max(DECK, inAny(x, y, [SQUARE]) ? ground(x, y) + .13 : 0) : inAny(x, y, [SQUARE]) ? ground(x, y) + .13 : inAny(x, y, FRONT) ? ground(x, y) + .11 : inAny(x, y, VERGE) ? Math.max(onRoad(x, y, 0) ? HAIR + .05 : HAIR, ground(x, y) + .12) : inAny(x, y, LOT) ? ground(x, y) + (onRoad(x, y, 0) ? .13 : .11) : inAny(x, y, TAIL) ? ground(x, y) + .13 : null;
+export const top = (x, y) => inAny(x, y, decks) ? Math.max(DECK, inAny(x, y, [SQUARE]) ? ground(x, y) + .13 : 0) : inAny(x, y, [SQUARE]) ? ground(x, y) + .13 : inAny(x, y, FRONT) ? ground(x, y) + .11 : inAny(x, y, VERGE) ? Math.max(onRoad(x, y, 0) ? HAIR + .05 : HAIR, ground(x, y) + .12) : inAny(x, y, LOT) ? ground(x, y) + .13 : inAny(x, y, TAIL) ? ground(x, y) + .14 : null;
 // Jetties of the northern beaches and of Grikos, modelled with them.
 const ELSEWHERE = [[-686, 2150.6], [157, 3065.2], [398.5, 3063], [-79.6, -2216.4], [-83.3, -2194.2]];
+// Wear of a small landing stage: rounded edges, a dark band at the waterline, stains on the deck, a bollard and a ring at its deeper end.
+function wear(k, poly) {
+  const c = [0, 1].map(i => poly.reduce((t, p) => t + p[i], 0) / poly.length), sides = poly.map((a, i) => { const b = poly[(i + 1) % poly.length]; return {a, b, l: Math.hypot(b[0] - a[0], b[1] - a[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; }).filter(e => e.l > .3);
+  k.at(0, 0, 0, 0, () => {
+    for (const {a, b, l, m} of sides) { const ry = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      k.bar('concrete', [a[0], DECK - .07, -a[1]], [b[0], DECK - .07, -b[1]], .085, 0xc9cbc8);
+      k.add('concrete', box(l + .06, .75, .06), 0x5d5a48, m[0], WATER - .5, -m[1], {ry}); k.add('concrete', box(l + .05, .22, .05), 0x8f8c7c, m[0], WATER + .25, -m[1], {ry}); }
+    for (let i = 0; i < 4; i++) { const e = sides[Math.floor(hash(c[0], i) * sides.length)], t = .25 + .4 * hash(i, c[1]); k.add('stain', new THREE.PlaneGeometry(1.1 + hash(i, c[0]), .8 + hash(c[1], i)).rotateX(-Math.PI / 2), 0x4d4a42, c[0] + (e.m[0] - c[0]) * t, DECK + .02, -(c[1] + (e.m[1] - c[1]) * t), {ry: i * 1.3, fine: true}); }
+    const far = sides.reduce((s, e) => shore(...e.m) < shore(...s.m) ? e : s), d = Math.hypot(far.m[0] - c[0], far.m[1] - c[1]) || 1, o = r => [far.m[0] + (c[0] - far.m[0]) / d * r, far.m[1] + (c[1] - far.m[1]) / d * r], [x, y] = o(.5), [u, v] = o(-.06);
+    k.add('paint', new THREE.CylinderGeometry(.11, .14, .4, 10), 0x2b2e30, x, DECK + .2, -y); k.add('paint', new THREE.CylinderGeometry(.18, .18, .09, 10), 0x2b2e30, x, DECK + .43, -y);
+    k.add('paint', new THREE.TorusGeometry(.12, .018, 6, 14), 0x6b4a35, u, DECK - .35, -v, {ry: Math.atan2(far.b[1] - far.a[1], far.b[0] - far.a[0]), fine: true});
+  });
+}
 // Concrete piers of the map: closed outlines, or lines given a width.
 function piers(k) {
   for (const p of world.piers) {
     if (ELSEWHERE.some(([x, y]) => Math.hypot(p[0] - x, p[1] - y) < 5)) continue;
     const pts = []; for (let i = 0; i < p.length; i += 2) pts.push([p[i], p[i + 1]]); const end = pts.at(-1), closed = pts.length > 3 && Math.hypot(pts[0][0] - end[0], pts[0][1] - end[1]) < .5;
-    const deck = poly => { decks.push(poly); k.at(0, 0, 0, 0, () => k.add('concrete', slabOf(poly, 3).rotateX(-Math.PI / 2), 0xbccbe6, 0, DECK - 3, 0)); };
+    const deck = poly => { decks.push(poly); k.at(0, 0, 0, 0, () => k.add('concrete', slabOf(poly, 3).rotateX(-Math.PI / 2), 0xbccbe6, 0, DECK - 3, 0)); if (poly.length < 12) wear(k, poly); };
     if (closed) deck(pts.slice(0, -1)); else for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l * 1.4, (b[0] - a[0]) / l * 1.4]; deck([[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]]); }
   }
   for (const {poly} of quays) decks.push(poly);
@@ -168,23 +185,36 @@ function piers(k) {
 export function build(scene) {
   world.planted ||= []; const k = new Kit(); customs(k); terminal(k); twinDomes(k);
   for (const [x, y, L, D, style] of WEST) house(k, rect(x, y, L, D, style.turn ?? EAST), {front: (style.turn ?? EAST) - Math.PI / 2, base: Math.max(LEVEL, ground(x, y)), ...style});
+  gableHouse(k, -1793.1, 27.5, EAST, Math.max(LEVEL, ground(-1793.1, 27.5)));
+  // The rooms behind the gabled house.
+  house(k, rect(-1800.3, 21.8, 8.2, 9.5, EAST), {levels: 1, storey: 4.3, front: EAST - Math.PI / 2, base: Math.max(LEVEL, ground(-1800.3, 21.8)), seed: 4});
+  // The low shop between the white house and the gabled one, a wooden rail round its terrace.
+  house(k, rect(-1790.2, 23.85, 6.2, 6, Math.PI / 2), {levels: 1, storey: 3.2, par: .2, shops: true, paint: 0x6e4428, seed: 8, front: 0, base: Math.max(LEVEL, ground(-1790.2, 23.85))});
+  k.at(-1787.2, 20.75, Math.max(LEVEL, ground(-1790.2, 23.85)), Math.PI / 2, () => railing(k, .1, 6.1, 3.65, -.1, {H: .85, tint: 0x6e4428, step: .18}));
+  // Rail of the terrace on the single storey.
+  k.at(-1792.65, 1.28, Math.max(LEVEL, ground(-1792.65, 8.35)), Math.PI / 4, () => railing(k, .1, 9.9, 4.05, -.15, {H: .75, tint: 0x8b9094, step: .9}));
   // Quay kiosks.
   for (const [x, y, L, D, turn = .7] of [[-1760, 61.6, 7, 6.8], [-1750.3, 71, 9.8, 4.3], [-1756, 45.5, 7.5, 5.5, -.55], [-1682, 11, 8, 5, .95]]) house(k, rect(x, y, L, D, turn), {levels: 1, storey: 3, base: LEVEL, par: .25, paint: BLUE, front: turn - Math.PI / 2, seed: x | 0});
   // South front, on the street of the port: houses side by side with shops below.
   const north = Math.PI / 2, look = {front: north};
   // South of the customs house: shops under awnings, round-headed windows on the storey set back.
-  parcels('corner', -.35, [1], P => { const {base, H} = house(k, P, {...look, levels: 1, storey: 3.6, shops: true, paint: BROWN, seed: 21, front: 2.9}); house(k, rect(-1766.6, -9.2, 9, 9, Math.PI - .36), {levels: 1, storey: 3.1, base: base + H - .1, arched: true, stone: null, paint: BROWN, seed: 22, front: north});
+  parcels('corner', -.35, [1], P => { const {north, back} = divide(P), {base, H} = house(k, north, {...look, levels: 1, storey: 3.6, shops: true, paint: BROWN, seed: 21, front: 2.9}); houston(k, back, base); house(k, rect(-1765.6, -9.6, 7, 9, Math.PI - .36), {levels: 1, storey: 3.1, base: base + H - .1, arched: true, stone: null, paint: BROWN, seed: 22, front: north});
     k.at(-1770.5, -17, base + H, -.36, () => { for (const u of [0, 3]) k.add('plaster', new THREE.SphereGeometry(1.35, 22, 10, 0, 7, 0, Math.PI / 2).scale(1, .75, 1), LIME, u, 0, 0); }); });
   parcels('cafe', 1.107, [1], P => house(k, P, {levels: 2, shops: true, paint: BROWN, stone: 0x8f8778, seed: 24, front: -.46}));
-  parcels('shade', -.67, [1, 1], (P, i) => house(k, P, {levels: 1 + i, shops: true, paint: [GREEN, BROWN][i], seed: 26 + i, front: .9}));
-  parcels('lane', -1.45, [12, 14, 16, 22], (P, i) => house(k, P, {levels: 1 + (i * 7 % 3 > 0), front: 3.1, shops: i < 2, balconies: 2, paint: [BROWN, BLUE, GREEN, BROWN][i], seed: 30 + i, roof: 'flat'}));
+  // South-west of the square, from the lane to the main street: red tiles over ochre frames, the bank in grey stone, the clothes shop in dark ones.
+  parcels('shade', -.67, [3.4, 4.4, 5], (P, i) => house(k, P, [{levels: 2, roof: 'hip', paint: BROWN, seed: 26}, {levels: 2, stone: 0x55585c, paint: BROWN, balconies: (n, f, of) => n === of >> 1, seed: 27}, {levels: 3, shops: true, stone: 0x2c2119, paint: 0x2c2119, seed: 28}].map(style => ({...style, front: .9}))[i]));
+  // Cash machine of the bank, two black sign boxes on the corner of the clothes shop.
+  k.at(-1787.8, -24.6, Math.max(...[[-1787.8, -24.6], [-1797.9, -17]].map(p => ground(...p))), 2.497, () => { k.add('gloss', box(.8, 1.5, .08), 0x1d7a84, 5.7, 1.15, .04); k.add('glass', box(.4, .28, .03), 0x141a1e, 5.7, 1.45, .09); for (const u of [.3, 4.7]) k.add('paint', box(.3, 1.7, .14), IRON, u, 4.1, .1); });
+  // Terracotta jars before the café on the corner of the main street.
+  for (const [x, y] of [[-1781.2, -30.5], [-1781.9, -33.5], [-1782.6, -36.5]]) k.at(x, y, ground(x, y) + .13, 0, () => { k.add('terracotta', ball(.34, 16, 12).scale(1, 1.3, 1), 0xffffff, 0, .42, 0); k.add('terracotta', tube(.2, .15, .14, 14), 0xffffff, 0, .9, 0); k.solid(-.3, .3, -.3, .3, undefined, .9); buildTufts([[x, y, ground(x, y) + 1.15, .5, 'mastic']]); });
+  parcels('lane', -1.45, [12, 14, 16, 22], (P, i) => house(k, P, {levels: 1 + (i * 7 % 3 > 0), front: 3.1, shops: i === 1, balconies: 2, paint: [BROWN, BLUE, GREEN, BROWN][i], seed: 30 + i, roof: i ? 'flat' : 'hip', ...(i ? {} : {storey: 4.4})}));
   parcels('big', -1.5, [14, 12, 16], (P, i) => house(k, P, {...look, levels: i === 1 ? 1 : 2, shops: !i, balconies: 1, paint: [BLUE, BROWN, GREEN][i], shutters: [0x3a6ea2, 0, 0][i], seed: 40 + i}));
   const row = [[2, BROWN, 0, 1], [1, GREEN, 0, 0], [2, BLUE, 0x3a6ea2, 2], [2, BROWN, 0x6b4a2e, 1], [1, BLUE, 0, 0], [2, GREEN, 0, 1]];
   parcels('row', -.15, [9, 8, 9.5, 9, 7, 10], (P, i) => parcelsOf(P, [18, 20], (Q, j) => house(k, Q, {...look, levels: j ? 1 + (i % 2) : row[i][0], paint: row[i][1], shutters: row[i][2], balconies: row[i][3], shops: !j, seed: 50 + i * 3 + j, storey: 3.05 + .1 * (i % 3)})));
   parcels('gap', -1.45, [1], P => house(k, P, {...look, levels: 1, seed: 71}));
   for (const [x, y, L, D, a, style] of CHAPEL_BLOCK) house(k, rect(x, y, L, D, a), {front: a - Math.PI / 2, ...style});
-  square(k); fishing(k); apron(k); shoreRoad(k); piers(k); k.build(scene, 'skala');
-  buildPort({scene, painted: surface('paint'), bake, glow, lights, slab: matter('concrete', {world: true, relief: .18, tint: 0xbccbe6}), flags: matter('paving', {world: true, tint: FLAG, scale: 2.32}), tar: matter('asphalt', {world: true}), house: HOUSE});
+  square(k); fishing(k); apron(k); shoreRoad(k); piers(k); k.build(scene, 'skala'); scene.getObjectByName('skala-paving').material = flags();
+  buildPort({scene, painted: surface('paint'), bake, glow, lights, slab: matter('concrete', {world: true, relief: .18, tint: 0xbccbe6}), flags: flags(), tar: matter('asphalt', {world: true}), house: HOUSE});
 }
 // Two halves of a parcel, front and back.
 function parcelsOf(P, [a, b], draw) { const y = P.map(p => p[1]), hi = Math.max(...y), c = hi - (hi - Math.min(...y)) * a / (a + b); draw(cut(P, [0, -1], -c), 0); draw(cut(P, [0, 1], c), 1); }
@@ -242,13 +272,21 @@ function fishing(k) {
   [[-1600, -72, .6, 0x1c4fc4], [-1596.5, -76, .9, 0xf6f3ea], [-1597, -82, .4, 0xb5352c], [-1592.5, -86, .8, 0x2a8fb8]].forEach(([x, y, a, tint]) => careen(x, y, Math.max(.3, ground(x, y)), a, tint));
   for (const [x, y, a] of [[-1607, -84, .5], [-1605.4, -87.4, .5], [-1603.8, -90.8, .5]]) k.at(x, y, ground(x, y), a + Math.PI / 2, () => bench(k, 0, 0));
   // Tavern terrace above the scrap of beach: cream parasols over blue chairs.
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const x = -1607 - 3.9 * i + 1.6 * j, y = -72 - 1.5 * i - 4.2 * j; if (shore(x, y) > 4 && !onRoad(x, y, 1.4) && !blocked(x, y, ground(x, y), 1.4)) k.at(x, y, ground(x, y) + (LOT.some(q => inPoly(x, y, q)) ? .11 : 0), .4, () => { canopy(k, 0, 0, 3); table(k, 1.15, 0, {seat: 0x2b64b8}); }); }
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const x = -1607 - 3.9 * i + 1.6 * j, y = -72 - 1.5 * i - 4.2 * j; if (shore(x, y) > 4 && !onRoad(x, y, 1.4) && !blocked(x, y, ground(x, y), 1.4)) k.at(x, y, ground(x, y) + (LOT.some(q => inPoly(x, y, q)) ? .13 : 0), .4, () => { canopy(k, 0, 0, 3); table(k, 1.15, 0, {seat: 0x2b64b8}); }); }
   k.at(-1674, -9.5, LEVEL, -.5, () => { k.add('plaster', box(29, .75, .3), LIME, 14.5, .3, 0); k.solid(0, 29, -.15, .15, undefined, .8); });
   for (const [x, y, r, kind = 'palm'] of [[-1675, -5, 2.4], [-1676.5, 2, 2.2], [-1668, -9.5, 2.5], [-1660, -14, 2.3], [-1652, -18.5, 2.5], [-1628, -24, 2.3], [-1617, -31, 2.4], [-1610.5, -36, 2.2], [-1602, -27, 2.4], [-1733, -2, 3.6, 'ficus'], [-1724, -2.5, 2.8, 'carob'], [-1716, -5, 2.9, 'carob'], [-1708, -6.5, 2.4, 'carob'], [-1685, -26, 3.6, 'ficus'], [-1613, -64, 3.4, 'ficus'], [-1757, 50, 2.1], [-1725, 47, 2.1]]) world.planted.push([x, y, r, 0, 0, 0, kind]);
 }
 // The square: planter round its tamarisk, white pergola, cafe tables, racks of postcards.
 // Square cream parasol on its foot, as the cafes have them.
-const canopy = (k, u, d, w = 2.6, tint = CREAM) => { k.bar('wood_paint', [u, 0, d], [u, 2.75, d], .035, 0x9a7648); k.add('cloth', new THREE.ConeGeometry(w * .72, .7, 4, 1, true).rotateY(Math.PI / 4), tint, u, 2.7, d); k.add('cloth', new THREE.CylinderGeometry(w * .72, w * .72, .18, 4, 1, true).rotateY(Math.PI / 4), tint, u, 2.27, d); k.add('concrete', box(.5, .1, .5), 0xffffff, u, .05, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.2); };
+// Cloth of it: four panels hanging in a curve between the ribs, a short scalloped valance round the edge.
+const sails = {};
+const sail = w => sails[w] ||= (() => {
+  const pos = [], idx = [], N = 6, C = [[-1, -1], [1, -1], [1, 1], [-1, 1]], hang = a => .07 * 4 * a * (1 - a);
+  for (let q = 0; q < 4; q++) { const [A, B] = [C[q], C[(q + 1) % 4]], base = pos.length / 3; for (let r = 0; r <= N + 1; r++) for (let c = 0; c <= N * 2; c++) { const a = c / (N * 2), t = Math.min(1, r / N), out = t * w / 2; pos.push((A[0] + (B[0] - A[0]) * a) * out, .62 * Math.pow(1 - t, 1.35) - hang(a) * t - (r > N ? .13 + .035 * Math.abs(Math.sin(a * Math.PI * 6)) : 0), (A[1] + (B[1] - A[1]) * a) * out); }
+    for (let r = 0; r <= N; r++) for (let c = 0; c < N * 2; c++) { const o = base + r * (N * 2 + 1) + c, n = o + N * 2 + 1; idx.push(o, n, o + 1, o + 1, n, n + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx.reverse()); g.computeVertexNormals(); return g;
+})();
+const canopy = (k, u, d, w = 2.6, tint = CREAM) => { k.bar('wood_paint', [u, 0, d], [u, 2.95, d], .028, 0x9a7648); k.add('cloth', sail(w).clone(), tint, u, 2.25, d); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.bar('wood_paint', [u, 2.84, d], [u + x * w * .49, 2.23, d + y * w * .49], .012, 0x9a7648, near); k.add('concrete', box(.5, .08, .5), 0xffffff, u, .04, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.2); };
 // Turning rack of postcards, rail of hanging clothes, crate of hats: what shops put out.
 function rack(k, u, d, seed) {
   if (hash(seed, 1) < .5) { k.bar('paint', [u, 0, d], [u, 1.9, d], .03, 0x2456a8); for (let f = 0; f < 4; f++) for (let r = 0; r < 6; r++) { const a = f * Math.PI / 2 + hash(seed, 2); k.add('gloss', box(.34, .22, .03), [0x2f6fd0, 0xe9e2d2, 0x3f97c9, 0xd9a55b][Math.floor(hash(seed, f, r) * 4)], u + .2 * Math.sin(a), .5 + r * .25, d + .2 * Math.cos(a), {ry: a, fine: true}); } k.solid(u - .25, u + .25, d - .25, d + .25, undefined, 1.8); }
@@ -256,30 +294,17 @@ function rack(k, u, d, seed) {
 }
 // Bench of planks on iron feet.
 const bench = (k, u, d, turn = 0) => k.sub(u, 0, d, turn, () => { for (const z of [-.16, 0, .16]) k.add('wood_paint', box(1.7, .04, .12), 0x8a5a34, 0, .45, z, near); for (const y of [.65, .82]) k.add('wood_paint', box(1.7, .12, .04), 0x8a5a34, 0, y, -.26, near); for (const x of [-.7, .7]) { for (const [h, d, H] of [[.22, .16, .44], [.45, -.24, .9]]) k.add('paint', box(.04, H, .04), IRON, x, h, d, near); k.add('paint', box(.04, .04, .42), IRON, x, .42, -.03, near); } k.solid(-.85, .85, -.3, .25, undefined, .5); });
-const SQUARE = [[-1772, 40], [-1790, 46], [-1801, 24], [-1816, 4], [-1822, -12], [-1808, -30], [-1796, -44], [-1788, -72], [-1783, -72], [-1781, -30], [-1776, -20], [-1768, -4], [-1738, -11], [-1690, -21], [-1688, -12], [-1735, 2], [-1734, 14], [-1765, 24]];
 function square(k) {
-  pave(k, SQUARE, 'paving', {tint: FLAG}); for (const q of FRONT) pave(k, q, 'paving', {tint: FLAG, lift: .11}); for (const q of VERGE) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .1, floor: HAIR}); for (const q of LOT) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .11}); for (const q of SHINGLE) pave(k, q, 'pebbles', {tint: 0xbfc9d4, lift: .06});
-  const x = -1786.5, y = -11.5, z = ground(x, y);
-  k.at(x, y, z, .3, () => { k.add('fieldstone', tube(2.4, 2.5, .6, 22), 0xffffff, 0, .3, 0); k.add('plaster', new THREE.TorusGeometry(2.4, .2, 6, 26).rotateX(Math.PI / 2), OCHRE, 0, .62, 0); k.add('soil', tube(2.25, 2.25, .1, 22), 0xffffff, 0, .58, 0); k.solid(-2.2, 2.2, -2.2, 2.2, undefined, .7); });
-  buildTufts([[x - 1.5, y - .7, z + .95, 4.2, 'fig'], [x + 1.5, y + .3, z + .95, 4.4, 'fig'], [x, y + 1.6, z + .95, 4, 'fig'], [x + .3, y - 1.7, z + .95, 3.9, 'fig']]);
-  k.at(-1779.5, .5, ground(-1779.5, .5), 1.9, () => { for (const u of [0, 5.4]) for (const d of [0, -3.6]) { k.add('paint', box(.16, 2.6, .16), 0xf6f4ee, u, 1.3, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.6); } for (const d of [0, -3.6]) k.add('paint', box(6.4, .2, .12), 0xf6f4ee, 2.7, 2.65, d); for (let u = -.3; u < 6; u += .45) k.add('paint', box(.07, .14, 4.6), 0xf6f4ee, u, 2.82, -1.8); table(k, 1.4, -1.8, {seat: 0xb07a55}); table(k, 3.9, -1.9, {seat: 0xb07a55}); });
-  // Garland of bulbs under the pergola, iron lanterns at the corners of the square.
-  k.at(-1779.5, .5, ground(-1779.5, .5), 1.9, () => { for (let q = 0; q < 12; q++) k.add('glass', ball(.05, 8, 6), 0xffe6b8, .2 + q * .46, 2.48 - .1 * Math.sin(q / 11 * Math.PI), -1.8, near); lights.push(k.spot(2.7, 2.4, -1.8)); });
-  for (const [X, Y] of [[-1791.5, -8], [-1778.4, 16.5], [-1781, -17]]) if (!onRoad(X, Y, .1)) k.at(X, Y, ground(X, Y) + .13, 0, () => { k.add('paint', tube(.05, .09, 3.6, 12), IRON, 0, 1.8, 0); k.add('paint', tube(.14, .17, .5, 12), IRON, 0, .25, 0); k.add('glass', tube(.2, .12, .42, 6), 0xf2e2bb, 0, 3.85, 0); k.add('paint', new THREE.ConeGeometry(.28, .22, 6), IRON, 0, 4.17, 0); k.solid(-.1, .1, -.1, .1, undefined, 4); lights.push(k.spot(0, 3.7, 0)); });
-  // Round planter with its two steps, between the square and the quay.
-  k.at(-1776, 29, ground(-1776, 29), 0, () => { for (const [r, h] of [[3.5, .3], [2.95, .75]]) { k.add('ashlar', tube(r, r, h, 40), 0xd9d6d0, 0, h / 2, 0); } k.add('ashlar', new THREE.RingGeometry(2.5, 3.05, 40).rotateX(-Math.PI / 2), 0xd9d6d0, 0, .78, 0); k.add('soil', tube(2.5, 2.5, .1, 30), 0x8f8274, 0, .75, 0); k.solid(-2.6, 2.6, -2.6, 2.6, undefined, .8); });
-  for (let q = 0; q < 7; q++) { const a = q * .9, r = q ? 1.6 : 0; buildTufts([[-1776 + r * Math.cos(a), 29 + r * Math.sin(a), ground(-1776, 29) + .92, .5 + .25 * hash(q, 90), 'mastic']]); }
+  for (const q of FRONT) pave(k, q, 'paving', {lift: .11}); for (const q of VERGE) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .1, floor: HAIR}); for (const q of LOT) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .13}); for (const q of GUTTER) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .13}); for (const q of SHINGLE) pave(k, q, 'pebbles', {tint: 0xf1f0ec, lift: .06});
   // Cafes and stalls, each row along a front: origin, heading of the front, what stands there.
   for (const [X, Y, a, items] of [
     // Before the corner house, before the cafe under the tree, along the shops south of the customs house.
     [-1796, -1.5, Math.PI / 4, [['r', 3.4, .8], ['r', 5, .8], ['c', 7.4, 2], ['r', 9.6, .8], ['r', 11.2, .8], ['c', 13.6, 2], ['r', 15.6, .8], ['r', 17, .8]]],
     [-1799, -13, 1.107, [['c', 1.2, 2], ['t', 1.2, 1.6], ['c', 4.6, 2], ['t', 4.6, 1.6], ['r', 7.6, .7]]],
-    [-1788, -25, 2.47, [['c', 1.5, 2], ['t', 1.5, 1.4], ['c', 4.9, 2], ['t', 4.9, 1.4], ['c', 8.3, 2], ['t', 8.3, 1.4], ['c', 3.2, 5.4], ['t', 3.2, 4.8], ['c', 6.8, 5.4], ['t', 6.8, 4.8]]],
-    [-1770.4, -3.2, -1.88, [['r', .8, 1.1], ['c', 3.2, 2.3], ['r', 5.2, 1], ['r', 6.9, 1], ['c', 9.4, 2.3], ['r', 11.4, 1], ['r', 13.2, 1], ['c', 15.6, 2.3]]],
+    [-1788, -25, 2.47, [['c', 1.5, 2], ['t', 1.5, 1.4], ['c', 4.9, 2], ['t', 4.9, 1.4], ['c', 8.3, 2], ['t', 8.3, 1.4]]],
+    [-1770.4, -3.2, -1.88, [['r', .8, 1.1], ['c', 3.2, 2.3], ['r', 5.2, 1], ['r', 6.9, 1], ['t', 8.6, 1.6], ['t', 12.4, 1.6], ['c', 14, 2.6]]],
     [-1803, 45.5, 2.234, [['c', 0, 2], ['t', 0, 2], ['c', 3.4, 2], ['t', 3.4, 2], ['c', 6.8, 2], ['t', 6.8, 2], ['c', 10.2, 2], ['t', 10.2, 2]]],
   ]) k.at(X, Y, ground(X, Y) + .13, a, () => items.forEach(([what, u, d], q) => what === 'c' ? canopy(k, u, d) : what === 't' ? table(k, u + .02, d + .75, {seat: [0x2b64b8, 0x6b4a2e][q % 4 > 1 ? 1 : 0]}) : rack(k, u, d, q * 17 + Math.round(X))));
-  for (const [X, Y, a] of [[-1771, 32, 2.6], [-1766, 26, 2.9], [-1791.6, -4.6, -1.4], [-1788.5, 1.8, 2.9]]) k.at(X, Y, ground(X, Y) + .1, a, () => bench(k, 0, 0));
-  // Terracotta tubs with oleanders by the pergola and the arcade, iron posts along the street.
-  for (const [X, Y] of [[-1778.2, 7.4], [-1781.2, -4.4], [-1775.4, 3], [-1778.5, 13.8], [-1779, -1.2]]) if (!onRoad(X, Y, .3)) k.at(X, Y, ground(X, Y) + .13, 0, () => { k.add('terracotta', tube(.42, .3, .62, 18), 0xffffff, 0, .31, 0); k.add('soil', tube(.38, .38, .04, 16), 0xffffff, 0, .59, 0); k.solid(-.35, .35, -.35, .35, undefined, .5); buildTufts([[X, Y, ground(X, Y) + .84, .62, 'oleander']]); });
+  // Iron posts along the street.
   for (let q = 0; q < 9; q++) { const X = -1781.5 + q * 1.5, Y = 24.6 - q * .35; if (Math.hypot(X + 1776, Y - 29) > 4 && X < -1770) k.at(X, Y, ground(X, Y) + .13, 0, () => { k.add('paint', tube(.05, .06, .85, 10), IRON, 0, .42, 0); k.add('paint', ball(.075, 10, 7), IRON, 0, .88, 0); }); }
 }

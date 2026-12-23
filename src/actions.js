@@ -43,6 +43,8 @@ export function pointOut(camera) {
 export const deeds = {add: id => pocket.add(id), take: id => pocket.take(id)};
 let talk1 = null;
 export const talking = () => !!talk1;
+// Id of whoever speaks, or undefined.
+export const talker = () => talk1?.id;
 const holds = c => !c || (c[0] === '!' ? !holds(c.slice(1)) : c.startsWith('has:') ? pocket.has(c.slice(4)) : !!tests[c]?.());
 // Named conditions an answer may ask for with `if`.
 export const tests = {};

@@ -8,6 +8,7 @@ import {buildTufts, buildFlowers} from '../plants.js';
 import {moor, berth} from '../boats.js';
 import {crust} from '../litter.js';
 import {fading, band} from '../fade.js';
+import {staged} from '../stage.js';
 
 const BLUE = 0x1f6fc4, LILAC = 0x7f86c8, WOOD = 0x4a2f1e, PINK = 0xd2476a, NAVY = 0x2450a8, VIOLET = 0x6d4a9c, STONE = 0xf0dcb8, near = {fine: true};
 // Footprints of the map modelled here, each known by its first corner.
@@ -186,9 +187,9 @@ export function volumes(P, front) {
 }
 // Houses of the bay: white volumes stepping up from the water, few openings, terraces on the lower roofs, trees at their sides.
 const BAY = [10, -2290], WOODWORK = [BLUE, 0x7a5236, 0x3b78b4, 0xe8e6de, 0x6b4a34, 0x2f7f9c];
-function village(k) {
+function* village(k) {
   for (const b of world.houses) {
-    if (first(b) || !around(b) || b.arch || Math.abs(area(b.pts)) < 30) continue;
+    if (first(b) || !around(b) || b.arch || Math.abs(area(b.pts)) < 30) continue; yield;
     const n = hash(Math.round(b.x), Math.round(b.y)), front = Math.atan2(BAY[1] - b.y, BAY[0] - b.x), paint = WOODWORK[Math.floor(n * 6)], cells = volumes(b.pts, front), rows = Math.max(...cells.map(c => c[1])) + 1;
     for (const [P, j, i] of cells) {
       const zs = P.map(p => ground(...p)), high = Math.max(...zs), z = high - Math.min(2.2, .6 * (high - Math.min(...zs))) + .2, t = hash(i, j, Math.round(b.x * 3)), levels = b.h > 5 ? rows === 1 ? 1 + (t < .8) : 1 + (j > 0 || t < .3) + (j > 1 && t < .5) : 1, tall = levels > 1, H = 3.05 * levels + .1;
@@ -303,10 +304,17 @@ function fleet() {
   berth([[-40, -2186], [-35, -2191], [-27, -2192.5]], ['white', 'blue', 'aqua'], {seed: 21}); berth([[-11, -2197.5], [19, -2198.5]], ['ketch', 'trawler', 'sloop', 'launch', 'navy', 'cutter'], {seed: 22, gap: 1, skip: 0});
 }
 
-export function build(scene) {
-  world.planted ||= []; const k = new Kit(), front = new Shore('grikos'), sand = new Shore('petra'), south = new Shore('petra-south'); strew(south);
-  quays(k); quayside(k, front); for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); hotel(k); tavern(k, front); corner(k, front); aktis(k, front); neighbours(k); village(k); for (const [x, y, r, kind] of grove()) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); strand(front); k.build(scene, 'grikos'); petra(sand); for (const [x, y, q, kind] of plain()) world.planted.push([x, y, q, 90, 80, 50, kind]); fleet();
+// Boats join the fleet of the island before it is drawn.
+export const early = fleet;
+export const jobs = scene => [{x: -60, y: -2230, reach: 260, work: late => staged(scene, settlement, late)}, {x: -150, y: -3080, reach: 260, work: late => staged(scene, beaches, late)}];
+function* settlement(scene) {
+  world.planted ||= []; const k = new Kit(), front = new Shore('grikos');
+  quays(k); yield; quayside(k, front); yield; for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); hotel(k); yield; tavern(k, front); yield; corner(k, front); yield; aktis(k, front); yield; neighbours(k); yield; yield* village(k); yield;
+  for (const [x, y, r, kind] of grove()) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); strand(front); yield; yield* k.pieces(scene, 'grikos'); scene.add(within(front.group(), -110, -2210, 420));
+}
+function* beaches(scene) {
+  world.planted ||= []; const sand = new Shore('petra'), south = new Shore('petra-south'); strew(south); yield; petra(sand); yield; for (const [x, y, q, kind] of plain()) world.planted.push([x, y, q, 90, 80, 50, kind]); yield;
   // The switch of a group lies past the band of its farthest piece.
   const strewn = south.group(); strewn.traverse(o => { if (o.isMesh) { fading(o.material); band(o, [0, 0], [200, 250]); } });
-  scene.add(within(front.group(), -110, -2210, 420), within(sand.group(), -60, -2990, 380), within(strewn, -220, -3285, 360), within(crusts(), POOL[0], POOL[1], 280));
+  scene.add(within(sand.group(), -60, -2990, 380)); yield; scene.add(within(strewn, -220, -3285, 360)); yield; scene.add(within(crusts(), POOL[0], POOL[1], 280));
 }

@@ -1,6 +1,7 @@
 // The animals: cats of the quays and lanes, goats of the hills, gulls over the harbours and the cliffs. Models face -z.
 import * as THREE from 'three';
 import {V, ground, shore, steep, blocked, hash, ramp, WATER} from './world.js';
+import {settled} from './later.js';
 import {ball, cast, coat, limb} from './solids.js';
 
 const FUR = 0xffffff, DARK = 0x1b1613, HORN = 0x6b5a46, PINK = 0xb98a78;
@@ -26,19 +27,22 @@ const gullStanding = () => cast([[limb([[0, .15, .24, .01], [0, .17, .13, .05], 
 
 /* Where they live. Cats: [x, y, radius, number]; goats: herds on open slopes; gulls: [x, y, height, radius, number]. */
 export const HOMES = {cats: [[-1700, 30, 45, 7], [-1760, 90, 60, 5], [-1690, 480, 90, 4], [-1870, -1130, 130, 12], [-110, -2235, 70, 4], [-820, 800, 60, 2], [20, 3010, 50, 2], [1010, 4805, 40, 1]], goats: [[-1050, -2150, 160, 9], [600, 3700, 200, 9], [-1900, -2700, 220, 9], [1500, 4200, 220, 8], [-1100, 3300, 220, 8]], gulls: [[-1600, 120, 22, 70, 7], [-1600, 420, 28, 90, 4], [-60, -2330, 24, 80, 4], [-650, 940, 26, 80, 3], [-900, -5050, 34, 120, 4], [1000, 4920, 24, 90, 3]]};
+// Quays where gulls stand: [x, y, radius, number].
+const ROOSTS = [[-1680, 15, 60, 6], [-1640, 480, 90, 4], [-100, -2222, 30, 3]];
 const COATS = {cats: [0x4a4037, 0xc58348, 0x26221f, 0xdcd3c4, 0x8a7b69, 0x6d5a48, 0xb9793f], goats: [0x2a211b, 0x5e3f2a, 0xd9d0c0, 0x1c1816, 0x8a6a4a, 0x3b2c22]};
 const cats = [], goats = [], gulls = [], perched = [], O = new THREE.Object3D(), Q = new THREE.Object3D(), M = new THREE.Matrix4(), C = new THREE.Color(); O.rotation.order = Q.rotation.order = 'YXZ';
 const herd = {};
 const shape = (scene, name, g, n) => { const m = new THREE.InstancedMesh(g, coat, Math.max(1, n)); m.name = 'life-' + name; m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; scene.add(m); return herd[name] = m; };
 const put = (m, matrix, color) => { m.setMatrixAt(m.count, matrix); if (color !== undefined) m.setColorAt(m.count, C.set(color)); m.count++; };
-// Animals on the free `floor` around their homes.
+const many = list => list.reduce((s, h) => s + h.at(-1), 0);
+// Animals on the free `floor` around their homes, each home once all that is built there stands.
 export function buildLife(scene, floor) {
   const flat = (x, y, r) => [[r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => Math.abs(floor(x + a, y + b) - floor(x, y)) < .1);
-  for (const [cx, cy, rad, n] of HOMES.cats) for (let k = 0, got = 0; k < 300 && got < n; k++) { const x = cx + (hash(k, cx, 1) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, z = floor(x, y); if (z < WATER + .4 || z - ground(x, y) > 3 || blocked(x, y, z, .35) || !blocked(x, y, z, 2.2) || !flat(x, y, .3)) continue; got++; cats.push({x, y, z, a: hash(k, 5) * 6.28, pose: ['sit', 'lie', 'sit', 'stand', 'lie'][cats.length % 5], color: COATS.cats[Math.floor(hash(k, cy, 7) * 7)], size: .92 + .2 * hash(k, 8), look: 0, k}); }
-  for (const [cx, cy, rad, n] of HOMES.goats) for (let k = 0, got = 0; k < 400 && got < n; k++) { const x = cx + (hash(k, cx, 3) - .5) * 2 * rad, y = cy + (hash(k, cy, 4) - .5) * 2 * rad, z = ground(x, y); if (shore(x, y) < 25 || z < 6 || steep(x, y) > .5 || Math.abs(floor(x, y) - z) > .05 || blocked(x, y, z, 1.2)) continue; got++; goats.push({x, y, z, a: hash(k, 6) * 6.28, color: COATS.goats[Math.floor(hash(k, cx, 9) * 6)], size: .85 + .25 * hash(k, 10), k}); }
+  for (const [cx, cy, rad, n] of HOMES.cats) settled(cx, cy, rad).then(() => { for (let k = 0, got = 0; k < 300 && got < n; k++) { const x = cx + (hash(k, cx, 1) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, z = floor(x, y); if (z < WATER + .4 || z - ground(x, y) > 3 || blocked(x, y, z, .35) || !blocked(x, y, z, 2.2) || !flat(x, y, .3)) continue; got++; cats.push({x, y, z, a: hash(k, 5) * 6.28, pose: ['sit', 'lie', 'sit', 'stand', 'lie'][cats.length % 5], color: COATS.cats[Math.floor(hash(k, cy, 7) * 7)], size: .92 + .2 * hash(k, 8), look: 0, k}); } });
+  for (const [cx, cy, rad, n] of HOMES.goats) settled(cx, cy, rad).then(() => { for (let k = 0, got = 0; k < 400 && got < n; k++) { const x = cx + (hash(k, cx, 3) - .5) * 2 * rad, y = cy + (hash(k, cy, 4) - .5) * 2 * rad, z = ground(x, y); if (shore(x, y) < 25 || z < 6 || steep(x, y) > .5 || Math.abs(floor(x, y) - z) > .05 || blocked(x, y, z, 1.2)) continue; got++; goats.push({x, y, z, a: hash(k, 6) * 6.28, color: COATS.goats[Math.floor(hash(k, cx, 9) * 6)], size: .85 + .25 * hash(k, 10), k}); } });
   for (const [x, y, h, rad, n] of HOMES.gulls) for (let k = 0; k < n; k++) gulls.push({x: x + (hash(k, x, 1) - .5) * rad, y: y + (hash(k, y, 2) - .5) * rad, h: h * (.6 + .8 * hash(k, 3)), r: rad * (.35 + .5 * hash(k, 4)), w: (hash(k, 5) < .5 ? -1 : 1) * (.11 + .06 * hash(k, 6)), k: hash(k, x, 7) * 40});
-  for (const [cx, cy, rad, n] of [[-1680, 15, 60, 6], [-1640, 480, 90, 4], [-100, -2222, 30, 3]]) for (let k = 0, got = 0; k < 400 && got < n; k++) { const x = cx + (hash(k, cx, 11) - .5) * 2 * rad, y = cy + (hash(k, cy, 12) - .5) * 2 * rad, z = floor(x, y); if (z < WATER + .5 || shore(x, y) > 6 || blocked(x, y, z, .5) || !flat(x, y, .3)) continue; got++; perched.push({x, y, z, a: hash(k, 13) * 6.28}); }
-  for (const k in CAT) shape(scene, k, CAT[k][0](), cats.length); shape(scene, 'cathead', catHead(), cats.length); shape(scene, 'goat', goatBody(), goats.length); shape(scene, 'neck', goatNeck(), goats.length); shape(scene, 'gull', cast(gullParts()), gulls.length); shape(scene, 'right', wing(1), gulls.length); shape(scene, 'left', wing(-1), gulls.length); shape(scene, 'perched', gullStanding(), perched.length);
+  for (const [cx, cy, rad, n] of ROOSTS) settled(cx, cy, rad).then(() => { for (let k = 0, got = 0; k < 400 && got < n; k++) { const x = cx + (hash(k, cx, 11) - .5) * 2 * rad, y = cy + (hash(k, cy, 12) - .5) * 2 * rad, z = floor(x, y); if (z < WATER + .5 || shore(x, y) > 6 || blocked(x, y, z, .5) || !flat(x, y, .3)) continue; got++; perched.push({x, y, z, a: hash(k, 13) * 6.28}); } });
+  for (const k in CAT) shape(scene, k, CAT[k][0](), many(HOMES.cats)); shape(scene, 'cathead', catHead(), many(HOMES.cats)); shape(scene, 'goat', goatBody(), many(HOMES.goats)); shape(scene, 'neck', goatNeck(), many(HOMES.goats)); shape(scene, 'gull', cast(gullParts()), gulls.length); shape(scene, 'right', wing(1), gulls.length); shape(scene, 'left', wing(-1), gulls.length); shape(scene, 'perched', gullStanding(), many(ROOSTS));
 }
 // How far a goat has lowered its head at time t: 0 up, 1 at the grass.
 export const graze = (t, k) => { const u = (t / 14 + k * .37) % 1; return ramp(.05, .12, u) * (1 - ramp(.72, .8, u)); };

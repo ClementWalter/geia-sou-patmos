@@ -1,5 +1,5 @@
 {
- "clerk": {
+ "clerk": {"x": -1676, "y": -36.4, "face": 0, 
   "who": {
    "fr": "Au comptoir de location",
    "en": "At the rental counter",
@@ -896,8 +896,7 @@
        "en": "Here it is",
        "el": "Ορίστε"
       },
-      "to": "aboard",
-      "do": "take:ticket"
+      "to": "aboard"
      },
      {
       "text": {

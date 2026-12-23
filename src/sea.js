@@ -4,6 +4,7 @@ import {texture} from './get.js';
 import {world, NOISE, WATER, clock, beach, shore} from './world.js';
 import {uSun, uSunLight, uNight, uLut, SKY} from './sky.js';
 import {behind, depthDefines, DEPTH, HAZE} from './render.js';
+import {buildWakes} from './wake.js';
 import {waveTile, swell, broad, lined, MEADOW, FIELDS, FALL} from './waves.js';
 
 const CELL = 50;
@@ -170,5 +171,5 @@ export function buildSea(scene) {
   const c = coast(), v = coves(), n = 256, tile = waveTile(n), half = Uint16Array.from(tile, THREE.DataUtils.toHalfFloat), tWaves = new THREE.DataTexture(half, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
   Object.assign(tWaves, {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true});
   const uniforms = {...behind, tCoast: {value: c.map}, uCoast: {value: c.box}, tCove: {value: v.map}, uCove: {value: v.box}, tWaves: {value: tWaves}, tSand: {value: photo('sand')}, tPebbles: {value: photo('pebbles')}, tRock: {value: photo('coast_rock')}, uTime: clock, uSun, uSunLight, uNight, uLut};
-  const sea = new THREE.Mesh(rings(), new THREE.ShaderMaterial({transparent: true, depthTest: false, depthWrite: false, defines: depthDefines, uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT})); sea.frustumCulled = false; sea.name = 'sea'; scene.add(sea); return sea;
+  const sea = new THREE.Mesh(rings(), new THREE.ShaderMaterial({transparent: true, depthTest: false, depthWrite: false, defines: depthDefines, uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT})); sea.frustumCulled = false; sea.name = 'sea'; scene.add(sea); buildWakes(scene, uniforms.tWaves); return sea;
 }

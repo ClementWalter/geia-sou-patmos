@@ -3,29 +3,35 @@ import * as THREE from 'three';
 import {V, ground, shore, beach, town, onRoad, hash, ramp, eye, NOISE} from './world.js';
 
 // Side of a cell and reach of the stones, metres; stones in a full cell; cells laid by one call, so that no frame waits.
-export const CELL = 3, REACH = 21, FULL = matchMedia('(pointer: coarse)').matches ? 900 : 2300; const BUDGET = 6;
-// Beaches of loose stones: centre, radius, half length of the stones (m) from the least to the largest, colours, the common ones repeated.
-export const COVES = [
-  {name: 'lambi', x: 960, y: 4900, r: 330, size: [.016, .042], tones: [0x9c8a76, 0x9c8a76, 0x9c8a76, 0x85786b, 0x85786b, 0xb09c84, 0xb09c84, 0xb09c84, 0x6d6763, 0x8b705d, 0x8b705d, 0xc4b6a2, 0x986755, 0x7f847e, 0xad8b62]},
-  {name: 'petra', x: -115, y: -3045, r: 190, size: [.016, .038], tones: [0xb39884, 0xb39884, 0xc4a994, 0xc4a994, 0xd2bba8, 0xd2bba8, 0xa88b79, 0x9c968e, 0x8d8984, 0xc29a62, 0xa67a62]},
-  {name: 'kalikatsou', x: -40, y: -2935, r: 60, like: 'petra'}, {name: 'petra south', x: -215, y: -3290, r: 100, like: 'petra'},
-];
-export function cove(x, y) { const c = COVES.find(c => Math.hypot(c.x - x, c.y - y) < c.r); return c?.like ? COVES.find(o => o.name === c.like) : c; }
+export const CELL = 3, REACH = 24, FULL = matchMedia('(pointer: coarse)').matches ? 900 : 2900; const BUDGET = 6;
+// Beaches with stones of their own: centre, radius, half length of the stones (m) from the least to the largest, colours, the common ones repeated; `wide` and `lift` where the shingle lies on a built bed.
+const PETRA = {name: 'petra', size: [.016, .038], tones: [0xb39884, 0xb39884, 0xc4a994, 0xc4a994, 0xd2bba8, 0xd2bba8, 0xa88b79, 0x9c968e, 0x8d8984, 0xc29a62, 0xa67a62]};
+const VAGIA = {name: 'vagia', size: [.014, .036], tones: [0xf7eede, 0xf7eede, 0xded1c0, 0xded1c0, 0xe8dac7, 0xbbb0a5, 0xfffcee, 0xcfb093, 0xa49c93]};
+const COVES = [[790, 3010, 200, VAGIA], [-115, -3045, 190, PETRA], [-40, -2935, 60, PETRA], [-215, -3290, 100, PETRA], [-1831, 238, 95, {name: 'skala', size: [.016, .042], tones: family(0x77716a), wide: 10.5, lift: .06}]];
+// Stones of one colour: lighter, darker, greyer, warmer, a few of rust. [light, warmth]
+function family(hex) { return [[1, 0], [1, .04], [1.25, 0], [1.25, -.05], [.75, 0], [.75, .06], [1.7, .02], [.55, 0], [1, .2], [1.1, -.1], [.85, .35]].map(([l, w]) => { const c = new THREE.Color(hex); return c.setRGB(...[c.r * (1 + w), c.g, c.b * (1 - w)].map(v => Math.min(.8, v * l))).getHex(); }); }
+const plain = new Map();
+// The stones of a point: those of its beach, or a family of the colour of the strand; none on sand.
+export function cove(x, y) {
+  const own = COVES.find(([a, b, r]) => Math.hypot(a - x, b - y) < r); if (own) return own[3];
+  const [, pebbles, color] = beach(x, y); if (pebbles < .7) return null;
+  if (!plain.has(color)) plain.set(color, {name: 'plain', size: [.016, .042], tones: family(color)}); return plain.get(color);
+}
 // Share of the stones of a cell shown at a distance (m): all underfoot, the largest alone further out.
 export const share = d => d >= REACH ? 0 : (1 - ramp(1, REACH, d)) ** 2.6;
 
 // Colour of a wet stone as a share of the dry one: darker and warmer.
-const WET = [.56, .45, .3];
+const WET = [.45, .38, .29];
 export const wetness = (z, d) => (1 - ramp(.16, .4, z)) * (1 - ramp(1.5, 2.6, d));
 // Stones of the cell (i, j), the largest first: [x, y, z, half length, turn, colour, shade, wetness].
 export function stones(i, j, full = FULL) {
   const x0 = i * CELL, y0 = j * CELL, mx = x0 + CELL / 2, my = y0 + CELL / 2, c = cove(mx, my); if (!c || Math.abs(shore(mx, my)) > 40) return [];
-  const wide = beach(mx, my)[0]; if (wide < 2 || town(mx, my) > .5) return [];
+  const wide = c.wide || beach(mx, my)[0], lift = c.lift || 0; if (wide < 2 || town(mx, my) > .5) return [];
   const road = onRoad(mx, my, CELL), out = [];
   for (let k = 0; k < full; k++) {
     const x = x0 + CELL * hash(i, j, 7 * k), y = y0 + CELL * hash(i, j, 7 * k + 1), d = shore(x, y), t = k / full;
     if (d < -4 || hash(i, j, 7 * k + 2) < ramp(wide * .7, wide * 1.05, d) || road && onRoad(x, y, .2)) continue;
-    const z = ground(x, y); out.push([x, y, z, c.size[0] + (c.size[1] - c.size[0]) * (1 - t) ** 3, 2 * Math.PI * hash(i, j, 7 * k + 3), c.tones[Math.floor(hash(i, j, 7 * k + 4) * c.tones.length)], .78 + .44 * hash(i, j, 7 * k + 5), wetness(z, d)]);
+    const z = ground(x, y) + lift; out.push([x, y, z, c.size[0] + (c.size[1] - c.size[0]) * (1 - t) ** 3, 2 * Math.PI * hash(i, j, 7 * k + 3), c.tones[Math.floor(hash(i, j, 7 * k + 4) * c.tones.length)], .78 + .44 * hash(i, j, 7 * k + 5), wetness(z, d)]);
   }
   return out;
 }
@@ -66,11 +72,11 @@ function lay(i, j) {
 export function dressShingle(scene) {
   if (!group) { group = new THREE.Group(); near = dome(8, [.75, 0, -.6]); mid = dome(6, [.6, -.35]); far = dome(6, [-.1]); material = stoneMatter(); scene.add(group); }
   const {x: ex, y: ez, z} = eye.value, ey = -z, dist = (i, j) => Math.hypot((i + .5) * CELL - ex, (j + .5) * CELL - ey), high = ez - Math.max(0, ground(ex, ey)), I = Math.floor(ex / CELL), J = Math.floor(ey / CELL), R = Math.ceil(REACH / CELL), wanted = [];
-  if (high < REACH && cove(ex, ey)) for (let i = I - R; i <= I + R; i++) for (let j = J - R; j <= J + R; j++) { const d = dist(i, j); if (d < REACH && !cells.has(i + '_' + j)) wanted.push([d, i, j]); }
+  if (high < REACH && Math.abs(shore(ex, ey)) < 60) for (let i = I - R; i <= I + R; i++) for (let j = J - R; j <= J + R; j++) { const d = dist(i, j); if (d < REACH && !cells.has(i + '_' + j)) wanted.push([d, i, j]); }
   for (const [, i, j] of wanted.sort((a, b) => a[0] - b[0]).slice(0, cells.size ? BUDGET : 40)) cells.set(i + '_' + j, {i, j, ...lay(i, j)});
   for (const [key, c] of cells) {
     const d = Math.hypot(dist(c.i, c.j), Math.max(0, high - 2));
     if (d > REACH + CELL) { if (c.mesh) { group.remove(c.mesh); spare.push(c.mesh); } cells.delete(key); continue; }
-    if (c.mesh) { c.mesh.count = Math.round(c.n * share(d)); c.mesh.visible = c.mesh.count > 0; c.mesh.geometry = d < 3.5 ? near : d < 7 ? mid : far; }
+    if (c.mesh) { c.mesh.count = Math.round(c.n * share(d)); c.mesh.visible = c.mesh.count > 0; c.mesh.geometry = d < 3 ? near : d < 6 ? mid : far; }
   }
 }

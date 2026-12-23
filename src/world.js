@@ -4,6 +4,7 @@ import {matter, layers, MATTER, LAYERS} from './materials.js';
 import {roadTexture} from './textures.js';
 import {get} from './get.js';
 export {roadTexture};
+import {onRoad} from './roads.js';
 export {buildRoads, onRoad} from './roads.js';
 
 export const V = (x, y, z) => new THREE.Vector3(x, z, -y);
@@ -111,14 +112,18 @@ export function beach(x, y) {
   return [7 * (1 - ramp(.08, .2, slope)), .6, PLAIN];
 }
 // Old terraces: where hills carry them (above zero), and their level; a dry-stone wall stands at each whole level.
-export const terraced = (x, y) => Math.min(Math.sin(x * .0091 + 1.3 * Math.sin(y * .0047)) + Math.sin(y * .0083 + 1.1 * Math.sin(x * .0053) + 2), .55 + Math.sin(x * .043 + 1.6 * Math.sin(y * .029)) + Math.sin(y * .037 + 1.4 * Math.sin(x * .023)));
+// Hillsides kept in steps to this day, 0 to 1.
+export const stepped = (x, y) => Math.max(...world.stepped.map(([a, b, r]) => ramp(r, r * .7, Math.hypot(a - x, b - y))));
+export const terraced = (x, y) => Math.max(Math.min(Math.sin(x * .0091 + 1.3 * Math.sin(y * .0047)) + Math.sin(y * .0083 + 1.1 * Math.sin(x * .0053) + 2), .55 + Math.sin(x * .043 + 1.6 * Math.sin(y * .029)) + Math.sin(y * .037 + 1.4 * Math.sin(x * .023))), .5 * stepped(x, y));
 export const RISE = 3.4, level = (x, y, z) => z / RISE + .18 * Math.sin(x * .05) + .16 * Math.sin(y * .061);
 // Where rock breaks through: crests and knolls standing out of their surroundings, on slopes; 0 to 1.
 export function craggy(x, y) {
-  const s = steep(x, y); if (s < .1) return 0;
+  const s = steep(x, y); let bare = 0; for (const [a, b, r, f = 0] of world.rugged) if (f) bare = Math.max(bare, f * ramp(r, r * .6, Math.hypot(a - x, b - y)));
+  // Banks cut by a road show their rock.
+  if (s < .1) return bare; if (s > .3 && onRoad(x, y, 7)) return .5; if (stepped(x, y) > .5) return 0;
   const out = ground(x, y) - (ground(x + 9, y) + ground(x - 9, y) + ground(x, y + 9) + ground(x, y - 9)) / 4, patch = .5 + .5 * Math.sin(x * .013 + 2 * Math.sin(y * .008)) * Math.sin(y * .011 + 1.7 * Math.sin(x * .009));
   let wild = 0; for (const [a, b, r] of world.rugged) wild = Math.max(wild, ramp(r, r * .6, Math.hypot(a - x, b - y)));
-  return ramp(.1, .3, s) * Math.max(wild * (.3 + .4 * patch), ramp(.15, .9, out), .45 * ramp(.6, .9, patch) * (1 - ramp(0, .3, terraced(x, y))));
+  return Math.max(bare, ramp(.1, .3, s) * Math.max(wild * (.3 + .4 * patch), ramp(.15, .9, out), .45 * ramp(.6, .9, patch) * (1 - ramp(0, .3, terraced(x, y)))));
 }
 // Matter of the ground, by its rank in the array textures.
 const SOIL = 0, GRASS = 1, CLIFF = 2, COAST = 3, SAND = 4, PEBBLES = 5, PAVE = 6; let stuff;
@@ -146,41 +151,59 @@ function groundMaterial(map, box) {
   }
   // Scattered cushions on a grid of side s: cover, height from rim to top, and a number for each.
   vec3 discs(vec2 p, float s, float full) { p /= s; vec2 i = floor(p), f = fract(p) - 0.5; float h = hh(i + 3.0); f -= 0.36 * (vec2(hh(i + 7.0), hh(i + 13.0)) - 0.5); float r = 0.2 + 0.26 * hh(i + 19.0), e = length(f * vec2(1.0, 0.8 + 0.5 * h)) / r * (0.7 + 0.7 * nn(p * 5.0)); return step(hh(i + 29.0), full) * vec3(1.0 - smoothstep(0.75, 1.05, e), 1.0 - min(e, 1.0), 0.0) + vec3(0.0, 0.0, h); }
-  float gGloss, gShade; vec3 gN;
+  // Pebbles a few centimetres long: two turned layers in patches, so that none repeats in sight, dark between the stones, in clouds of grey and warm.
+  Matter pebbly(vec2 q, vec2 dx, vec2 dy, vec3 N, float cloud) {
+    const mat2 M = mat2(0.8, 0.6, -0.6, 0.8); const vec3 X = vec3(1.0, 0.0, 0.0), Z = vec3(0.0, 0.0, -1.0); float t = smoothstep(0.42, 0.58, nn(q * 0.43 + 3.0)); Matter r;
+    if (t < 0.99) r = laid(PEBBLES, q * 1.7, dx * 1.7, dy * 1.7, X, Z, N, 2.4); if (t > 0.01) { Matter b = laid(PEBBLES, M * q * 1.45, M * dx * 1.45, M * dy * 1.45, 0.8 * X - 0.6 * Z, 0.6 * X + 0.8 * Z, N, 2.4); if (t > 0.99) r = b; else r = blend(r, b, t); }
+    r.c = pow(mix(r.c, vec3(dot(r.c, vec3(0.333))), 0.35), vec3(1.6)) * mix(0.55, 1.05, r.m.r) * mix(vec3(0.9, 0.93, 0.97), vec3(1.1, 1.05, 0.98), 0.6 * cloud + 0.4 * nn(q * 0.9)); return r;
+  }
+  float gGloss, gShade, gDull; vec3 gN;
 `).replace('#include <map_fragment>', `
-  vec2 q = vec2(vP.x, -vP.z), q1 = mat2(0.8, 0.6, -0.6, 0.8) * q, q2 = mat2(0.28, 0.96, -0.96, 0.28) * q; vec3 N = normalize(vN), P1 = dFdx(vP), P2 = dFdy(vP); vec2 g1 = vec2(P1.x, -P1.z), g2 = vec2(P2.x, -P2.z);
-  vec3 photo = texture2D(uMap, (q - uBox.xy) / uBox.zw).rgb; float d = distance(uEye, vP), px = length(fwidth(q)), slope = length(N.xz) / max(N.y, 0.05);
-  #define SEEN(m) (1.0 - smoothstep(0.3, 1.0, px / (m)))
-  float n0 = nn(q1 * 0.045), n1 = nn(q1 * 0.31), n2 = mix(0.5, nn(q2 * 1.3), SEEN(0.8)), lum = dot(photo, vec3(0.3, 0.59, 0.11)), open = 1.0 - vTown.x, hill = open * smoothstep(8.0, 22.0, vTown.y);
-  const vec3 X = vec3(1.0, 0.0, 0.0), Z = vec3(0.0, 0.0, -1.0);
-  // Hills of the dry season: brown scrub, pinkish earth, pale gold grass, kept near the photo.
-  vec3 dry = mix(vec3(0.05, 0.04, 0.02), vec3(0.17, 0.112, 0.06), smoothstep(0.025, 0.13, lum)); dry = mix(dry, vec3(0.34, 0.245, 0.145), smoothstep(0.12, 0.36, lum)) * mix(vec3(1.04, 0.97, 0.95), vec3(1.05, 1.0, 0.82), nn(q * 0.007) * 0.6 + n0 * 0.4);
-  vec3 land = mix(photo * vec3(0.8, 0.72, 0.6), dry, (0.8 - 0.3 * smoothstep(0.35, 0.6, lum)) * open);
-  vec3 shade = vec3(0.34, 0.3, 0.27);
-${world.scrub.map(([x, y, r, ...c]) => `  shade = mix(vec3(${c.map(v => v.toFixed(2))}), shade, smoothstep(${(r * .6).toFixed(1)}, ${r.toFixed(1)}, distance(q, vec2(${x.toFixed(1)}, ${y.toFixed(1)}))));`).join('\n')}
+      vec2 q = vec2(vP.x, -vP.z), q1 = mat2(0.8, 0.6, -0.6, 0.8) * q, q2 = mat2(0.28, 0.96, -0.96, 0.28) * q; vec3 N = normalize(vN), P1 = dFdx(vP), P2 = dFdy(vP); vec2 g1 = vec2(P1.x, -P1.z), g2 = vec2(P2.x, -P2.z);
+      vec3 photo = texture2D(uMap, (q - uBox.xy) / uBox.zw).rgb; float d = distance(uEye, vP), px = length(fwidth(q)), slope = length(N.xz) / max(N.y, 0.05);
+      #define SEEN(m) (1.0 - smoothstep(0.3, 1.0, px / (m)))
+      // Bushes and their shade in the photo would lie as stains on bare ground: its dark is lifted near the eye, and at every distance on the flat behind a beach.
+      float still = 1.0 - smoothstep(0.1, 0.3, slope), back = still * (1.0 - smoothstep(90.0, 200.0, vTown.y)), shown = dot(photo, vec3(0.3, 0.59, 0.11)), lift = max(1.0, mix(mix(0.17, 0.25, still), 0.33, back) / max(shown, 0.01)); lift = mix(1.0, lift, max(back, mix(0.6, 1.0, still) * (1.0 - smoothstep(mix(60.0, 250.0, still), mix(240.0, 700.0, still), d))));
+      float told = shown * lift; photo = mix(photo * lift, vec3(1.16, 0.97, 0.74) * told, 0.7 * back * smoothstep(1.0, 1.5, lift));
+      float n0 = nn(q1 * 0.045), n1 = nn(q1 * 0.31), n2 = mix(0.5, nn(q2 * 1.3), SEEN(0.8)), lum = mix(shown, told, back), open = 1.0 - vTown.x, hill = open * smoothstep(8.0, 22.0, vTown.y);
+      const vec3 X = vec3(1.0, 0.0, 0.0), Z = vec3(0.0, 0.0, -1.0);
+      // Hills of the dry season: brown scrub, pinkish earth, pale gold grass, kept near the photo.
+      vec3 dry = mix(vec3(0.05, 0.04, 0.02), vec3(0.17, 0.112, 0.06), smoothstep(0.025, 0.13, told)); dry = mix(dry, vec3(0.34, 0.245, 0.145), smoothstep(0.12, 0.36, told)) * mix(vec3(1.04, 0.97, 0.95), vec3(1.05, 1.0, 0.82), nn(q * 0.007) * 0.6 + n0 * 0.4);
+      vec3 land = mix(photo * vec3(0.8, 0.72, 0.6), dry, (0.8 - 0.3 * smoothstep(0.35, 0.6, told)) * open);
+      // Earth, bushes and broken stone in the colours of each hill; level ground keeps more of its own.
+      vec3 earth, bush, broken; float near;
+${world.scrub.map(([x, y, r, ...c], i) => { const [e, b, k] = c.map(h => `vec3(${lin(h).toArray().map(v => v.toFixed(4))})`); return i ? `  near = 1.0 - smoothstep(${(r * .6).toFixed(1)}, ${r.toFixed(1)}, distance(q, vec2(${x.toFixed(1)}, ${y.toFixed(1)}))); earth = mix(earth, ${e}, near); bush = mix(bush, ${b}, near); broken = mix(broken, ${k}, near);` : `  earth = ${e}; bush = ${b}; broken = ${k};`; }).join('\n')}
+  land = mix(land, earth * (0.62 + 0.76 * smoothstep(0.05, 0.4, told)), hill * mix(0.25, 1.0, smoothstep(0.04, 0.14, slope)));
   // Earth and stones, or dead grass, in patches some metres wide.
   float grassy = smoothstep(0.42, 0.62, 0.55 * n0 + 0.35 * n1 + 0.5 * smoothstep(0.1, 0.3, lum) - 0.35 * smoothstep(0.35, 0.6, slope)); Matter mt;
   if (grassy < 0.99) mt = laid(SOIL, q, g1, g2, X, Z, N, 1.2); if (grassy > 0.01) { Matter t = laid(GRASS, q1, mat2(0.8, 0.6, -0.6, 0.8) * g1, mat2(0.8, 0.6, -0.6, 0.8) * g2, X, Z, N, 1.0); if (grassy > 0.99) mt = t; else mt = blend(mt, t, grassy); }
-  vec3 c = land * mt.c * (0.86 + 0.28 * n1) * mix(vec3(1.0), shade, hill * mix(0.45, 1.0, smoothstep(15.0, 140.0, d)));
+  vec3 c = land * mt.c * (0.86 + 0.28 * n1);
   // Cushions of scrub seen from afar, thicker where the photo is dark.
-  float thick = clamp(0.52 + 0.6 * smoothstep(0.2, 0.05, lum) + 0.7 * (n0 - 0.5), 0.08, 0.95) * (1.0 - 0.55 * smoothstep(0.55, 1.0, slope));
+  float thick = clamp(0.52 + 0.6 * smoothstep(0.2, 0.05, lum) + 0.7 * (n0 - 0.5), 0.08, 0.95) * 1.2 * (1.0 - 0.55 * smoothstep(0.55, 1.0, slope));
   for (int k = 0; k < 2; k++) { float s = k == 0 ? 2.3 : 5.2, a = SEEN(s * 0.5) * (k == 0 ? smoothstep(26.0, 58.0, d) : 0.8 * smoothstep(40.0, 90.0, d)); if (a * hill < 0.01) continue;
-    vec3 b = discs(k == 0 ? q1 : q2, s, thick), t = b.z < 0.35 ? vec3(0.055, 0.046, 0.014) : b.z < 0.5 ? vec3(0.045, 0.028, 0.013) : b.z < 0.6 ? vec3(0.05, 0.044, 0.034) : vec3(0.02, 0.025, 0.009); c = mix(c, t * (0.5 + 0.8 * b.y) * (0.7 + 0.6 * n2), a * hill * b.x); }
+    vec3 b = discs(k == 0 ? q1 : q2, s, thick), t = bush * (0.6 + 0.8 * b.z); c = mix(c, t * (0.5 + 0.8 * b.y) * (0.7 + 0.6 * n2), a * hill * b.x); }
   // Broken stone lying between the cushions, seen from afar.
   for (int k = 0; k < 2; k++) { float s = k == 0 ? 1.7 : 4.1, a = SEEN(s * 0.5) * smoothstep(20.0, 50.0, d) * hill * smoothstep(0.14, 0.28, slope); if (a < 0.01) continue;
-    vec3 b = discs((k == 0 ? q2 : q1) + 31.0, s, 0.7 * vCrag); c = mix(c, mix(vec3(0.17, 0.135, 0.105), vec3(0.13, 0.115, 0.1), b.z) * (0.45 + 0.9 * smoothstep(0.0, 0.5, b.y)) * (0.75 + 0.5 * n2), 0.9 * a * smoothstep(0.1, 0.5, b.x)); }
+    vec3 b = discs((k == 0 ? q2 : q1) + 31.0, s, 0.7 * vCrag); c = mix(c, broken * (0.85 + 0.3 * b.z) * (0.45 + 0.9 * smoothstep(0.0, 0.5, b.y)) * (0.75 + 0.5 * n2), 0.9 * a * smoothstep(0.1, 0.5, b.x)); }
   // Dry-stone walls along the contours.
   float zone = min(sin(q.x * 0.0091 + 1.3 * sin(q.y * 0.0047)) + sin(q.y * 0.0083 + 1.1 * sin(q.x * 0.0053) + 2.0), 0.55 + sin(q.x * 0.043 + 1.6 * sin(q.y * 0.029)) + sin(q.y * 0.037 + 1.4 * sin(q.x * 0.023))), lv = vP.y / ${RISE.toFixed(1)} + 0.18 * sin(q.x * 0.05) + 0.16 * sin(q.y * 0.061), off = (fract(lv + 0.5) - 0.5) * ${RISE.toFixed(1)} / max(slope, 0.12);
+  float steps = 0.0;
+${world.stepped.map(([x, y, r]) => `  steps = max(steps, 1.0 - smoothstep(${(r * .7).toFixed(1)}, ${r.toFixed(1)}, distance(q, vec2(${x.toFixed(1)}, ${y.toFixed(1)}))));`).join('\n')}
+  zone = max(zone, 0.5 * steps); steps *= smoothstep(0.1, 0.16, slope) * hill;
   float held = smoothstep(0.0, 0.25, zone) * smoothstep(0.1, 0.16, slope) * hill * (1.0 - smoothstep(900.0, 2600.0, d)), wide = max(0.42, px * 0.55);
   c = mix(c, vec3(0.2, 0.155, 0.11) * (0.6 + 0.9 * n2), held * smoothstep(20.0, 60.0, d) * (1.0 - smoothstep(wide * 0.6, wide, abs(off))) * min(1.0, 0.75 / max(px, 0.01)));
+  // Hillsides in steps, from afar: the shaded face of each wall, and straw on the tread above it.
+  float up = (fract(lv + 0.5) - 0.5) * ${RISE.toFixed(1)}, sharp = max(0.12, px * slope); c = mix(c, c * vec3(1.3, 1.22, 1.0), steps * 0.8 * (1.0 - smoothstep(0.6, 1.7, up)) * step(0.0, up));
+  c = mix(c, vec3(0.05, 0.043, 0.032) * (0.6 + 0.8 * n2), steps * smoothstep(60.0, 200.0, d) * (1.0 - smoothstep(0.5 - sharp, 0.5 + sharp, abs(up + 0.3))) * (0.55 + 0.45 * smoothstep(0.35, 0.55, n1)));
   // Bare rock on steep ground and along the water: ochre by the sea, grey-pink above.
   float sea = 1.0 - smoothstep(25.0, 80.0, vTown.y + 40.0 * (n0 - 0.5)), rocky = open * max(smoothstep(0.5, 0.72, slope + 0.4 * (n1 - 0.5) + 0.9 * vCrag * smoothstep(0.42, 0.62, n1 * 0.45 + n2 * 0.55)), sea * smoothstep(0.3, 0.5, slope + 0.3 * (n1 - 0.5)));
   rocky = max(rocky, open * (1.0 - smoothstep(3.0, 9.0, vTown.y + 5.0 * n1)) * (1.0 - smoothstep(2.0, 5.0, vTown.w)));
+  rocky *= 1.0 - 0.95 * steps;
   if (rocky > 0.01) {
     // The same rock at two sizes: joints a hand wide close by, faces as tall as a house from afar.
     float far = smoothstep(25.0, 160.0, d), big = 7.0; Matter r = Matter(vec3(1.0), N, vec3(0.9, 0.85, 0.0));
     if (far < 0.99) r = rock(sea > 0.5 ? COAST : CLIFF, vP, P1, P2, N, 1.5); { Matter t = rock(CLIFF, vP / big, P1 / big, P2 / big, N, 1.8); r = Matter(r.c * mix(vec3(1.0), t.c, 0.5 + 0.5 * far), normalize(r.n + 1.5 * t.n), vec3(r.m.r * t.m.r, r.m.g, 0.0)); }
-    vec3 stone = mix(mix(vec3(0.115, 0.097, 0.08), land * shade, 0.3), mix(vStrand, vStrand * vec3(0.72, 0.52, 0.45), smoothstep(0.55, 0.75, n0 * 0.6 + n1 * 0.4)), sea * 0.75); stone = mix(stone, vec3(0.3, 0.26, 0.215), 0.7 * sea * (1.0 - smoothstep(0.8, 3.0, vP.y)) * smoothstep(0.15, 0.3, vStrand.r));
+    vec3 stone = mix(broken, mix(vStrand, vStrand * vec3(0.72, 0.52, 0.45), smoothstep(0.55, 0.75, n0 * 0.6 + n1 * 0.4)), sea * 0.75); stone = mix(stone, vec3(0.3, 0.26, 0.215), 0.7 * sea * (1.0 - smoothstep(0.8, 3.0, vP.y)) * smoothstep(0.15, 0.3, vStrand.r));
     float t = smoothstep(0.25, 0.75, rocky + 0.5 * (dot(r.c, vec3(0.333)) - 1.0) * (1.0 - rocky)); mt = blend(mt, r, t); r.c = pow(r.c, vec3(1.9));
     // Beds dipping through the face, some rusty, and gullies running down it.
     float bed = nn(vec2(vP.y * 0.9 + 0.22 * q.x + 0.12 * q.y + 2.5 * n0, 0.06 * q.y)), gully = nn(vec2(0.2 * (q.x + q.y) + n1, 0.03 * vP.y)) * 0.6 + 0.4 * nn(vec2(0.55 * (q.x - q.y), 0.08 * vP.y));
@@ -190,16 +213,16 @@ ${world.scrub.map(([x, y, r, ...c]) => `  shade = mix(vec3(${c.map(v => v.toFixe
   // Dark spots of the photo part the sand inland, but for the sands drawn by outline, 30 m wide or more.
   float strand = (vTown.w > 1.0 ? 1.0 - smoothstep(vTown.w * 0.75, vTown.w * 1.1, vTown.y + 3.0 * (n1 - 0.5)) : 0.0) * smoothstep(0.1, 0.2, lum + (vTown.w > 9.0 ? 1.0 : 0.4) * (1.0 - smoothstep(4.0, 14.0, vTown.y)) + step(29.0, vTown.w)) * open * (1.0 - rocky); strand *= 1.0 - smoothstep(0.2, 0.34, slope);
   if (strand > 0.01) {
-    float stones = smoothstep(0.35, 0.65, vTown.z + 0.5 * (n1 - 0.5)); Matter s; if (stones < 0.99) s = laid(SAND, q, g1, g2, X, Z, N, 1.0); if (stones > 0.01) { Matter t = laid(PEBBLES, q, g1, g2, X, Z, N, 2.4); t.c = pow(t.c, vec3(1.35)) * mix(0.72, 1.0, t.m.r); if (stones > 0.99) s = t; else s = blend(s, t, stones); }
+    float stones = smoothstep(0.35, 0.65, vTown.z + 0.5 * (n1 - 0.5)); Matter s; if (stones < 0.99) s = laid(SAND, q, g1, g2, X, Z, N, 1.0); if (stones > 0.01) { Matter t = pebbly(q, g1, g2, N, n1); t.c *= mix(0.5, 1.0, smoothstep(3.0, 15.0, d) + 1.0 - smoothstep(0.62, 0.7, vTown.z)); if (stones > 0.99) s = t; else s = blend(s, t, stones); }
     float brown = 1.0 - smoothstep(0.8, 2.6, vTown.y + 1.2 * n1);
-    vec3 bed = vStrand * mix(vec3(1.0), vec3(0.86, 0.68, 0.5), 0.7 * brown); c = mix(c, bed * s.c * (0.88 + 0.24 * n1), strand); mt = blend(mt, s, strand);
+    vec3 bed = vStrand * mix(vec3(1.0), vec3(0.86, 0.72, 0.55), 0.3 * brown); c = mix(c, bed * s.c * (0.88 + 0.24 * n1), strand); mt = blend(mt, s, strand);
   }
   // Worn paving between the houses of a village.
   float paved = vTown.x * (1.0 - smoothstep(60.0, 260.0, d)) * smoothstep(0.35, 0.55, vTown.x * 0.7 + 0.3 * n1); if (paved > 0.01) { Matter t = laid(PAVE, q, g1, g2, X, Z, N, 1.0); c = mix(c, uMean[int(PAVE)] * t.c, paved); mt = blend(mt, t, paved); }
   // Wet at the edge of the water: darker and glossy.
-  float wet = (1.0 - smoothstep(0.16, 0.4, vP.y)) * (1.0 - smoothstep(1.5, 2.6, vTown.y)); c *= mix(vec3(1.0), vec3(0.56, 0.45, 0.3), wet); gGloss = mix(mt.m.g, 0.45, wet); gShade = mt.m.r; gN = mt.n;
+  float wet = (1.0 - smoothstep(0.16, 0.4, vP.y)) * (1.0 - smoothstep(1.5, 2.6, vTown.y)); c *= mix(vec3(1.0), vec3(0.45, 0.38, 0.29), wet); gGloss = mix(mt.m.g, 0.45, wet); gShade = mt.m.r; gDull = 1.0 - 0.85 * wet; gN = mt.n;
   diffuseColor.rgb = clamp(c, 0.0, 0.85);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gGloss, 0.2, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade;');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gGloss, 0.2, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade * gDull;');
   };
   return m;
 }
@@ -228,7 +251,9 @@ function* moulding(c, s) {
   for (let j = 0; j * far <= n + far; j++) for (let i = 0; i * far <= n + far; i++) built.push(town(X + i * far * unit, Y + j * far * unit));
   yield;
   const wide = Math.floor((n + far) / far) + 1, homes = (i, j) => { const u = i / far, v = j / far, a = Math.floor(u), b = Math.floor(v), k = b * wide + a, f = u - a, g = v - b; return (built[k] * (1 - f) + built[k + 1] * f) * (1 - g) + ((built[k + wide] ?? 0) * (1 - f) + (built[k + wide + 1] ?? 0) * f) * g; };
-  for (let j = 0; j < W; j++, yield) for (let i = 0; i < W; i++) {
+  // Paused every few points, a whole row being longer than a frame can spare.
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    if (i % 24 === 0) yield;
     const k = j * W + i, I = i0 + i * s, J = j0 + j * s, dx = (node(I - s, J) - node(I + s, J)) / (2 * unit), dy = (node(I, J - s) - node(I, J + s)) / (2 * unit), l = Math.hypot(dx, dy, 1), x = X + i * unit, y = Y + j * unit, off = world.shore[Math.min(world.ny - 1, J) * world.nx + Math.min(world.nx - 1, I)], [w, pebbles, sand] = beach(x, y), tone = w > 1 ? sand : shoreRock(x, y);
     pos.set([x, node(I, J), -y], 3 * k); nor.set([dx / l, 1 / l, -dy / l], 3 * k); tw.set([homes(i, j), off, pebbles, w], 4 * k); st.set([tone >> 16, tone >> 8 & 255, tone & 255, off > 4 ? 255 * craggy(x, y) : 0], 4 * k);
   }
@@ -242,7 +267,7 @@ function* moulding(c, s) {
 }
 const seen = [0, 0];
 const mould = (c, s) => { for (const _ of moulding(c, s)); };
-// Near chunks being moulded a few rows per frame, nearest first; their coarse shape stays in view meanwhile.
+// Near chunks being moulded a few points per frame, nearest first; their coarse shape stays in view meanwhile.
 const works = new Map();
 export function mouldOn(ms) {
   const t = performance.now();
@@ -302,5 +327,5 @@ export function buildHorizon(scene) {
     const a = j * A.nx + i, b = a + 1, c = a + A.nx, d = c + 1; if (Math.max(world.far[a], world.far[b], world.far[c], world.far[d]) < 2) continue; idx.push(a, b, c, b, d, c);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color: 0x9a8a68})); m.name = 'horizon'; scene.add(m);
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color: 0x655c4c})); m.name = 'horizon'; scene.add(m);
 }

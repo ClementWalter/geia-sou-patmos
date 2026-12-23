@@ -23,7 +23,7 @@ const onRock = ([x, y, r]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([
 const MILL_HILL = [[-1150, -1462], [-1128, -1428], [-1092, -1424], [-1064, -1432], [-1064, -1462], [-1080, -1500], [-1112, -1506], [-1138, -1492]];
 // The slope east of Chora, before the terraces: high dry grass between low round bushes.
 const SLOPE = [[-1000, -1290], [-1045, -1250], [-1190, -1300], [-1150, -1385], [-1090, -1425], [-1045, -1435]];
-export const PLANTED = [
+export const PLANTED =  [
   ...meadow(SLOPE, 1.5, () => 0, 1.7),
   // The hill of the mills.
   ...meadow(MILL_HILL, .85, bare),
@@ -38,9 +38,9 @@ export const PLANTED = [
   // Figs and dark trees between the garden walls at the south foot of the fortress, lower than its walls.
   ...row(6, -1401, -1622.4, -1371, -1627.6, 1.7, 'fig'), ...row(6, -1398, -1627.6, -1366, -1630.4, 1.7, 'carob'), ...row(7, -1421, -1631.5, -1358, -1635.4, 1.9, 'fig'), ...row(7, -1394, -1617.6, -1369, -1623.4, .9, 'mastic'),
   // The slope beside the door of the Cave, thick with low bushes.
-  ...bushes([[-1692, -1010], [-1650, -1012], [-1648, -968], [-1690, -964]], 2.3, ['mastic', 'mastic', 'spurge', 'mastic', 'oleander', 'thyme'], .6, 1.05).filter(p => !onRock(p)),
-  ...bushes([[-1661, -992], [-1658, -999], [-1677, -1008], [-1681, -1001]], 1.5, ['mastic', 'spurge', 'mastic', 'twigs', 'bougainvillea', 'mastic'], .5, .85).filter(p => !onRock(p)),
-  [-1662, -1000, 1.1, 'bougainvillea'], [-1664, -1003, 1.3, 'bougainvillea'], [-1666, -1006, 1.1, 'bougainvillea'], [-1668, -992, .8, 'cypress'], [-1672, -998, .75, 'cypress'],
+  ...bushes([[-1692, -1010], [-1650, -1012], [-1648, -968], [-1690, -964]], 2.3, ['mastic', 'mastic', 'spurge', 'mastic', 'oleander', 'thyme'], .6, 1.05),
+  ...bushes([[-1661, -992], [-1658, -999], [-1677, -1008], [-1681, -1001]], 1.5, ['mastic', 'spurge', 'mastic', 'twigs', 'bougainvillea', 'mastic'], .5, .85),
+  [-1662, -1000, 1.1, 'bougainvillea'], [-1664, -1003, 1.3, 'bougainvillea'], [-1666, -1006, 1.1, 'bougainvillea'], [-1667.5, -1001, 1.1, 'bougainvillea'], [-1669, -1004.5, 1.2, 'bougainvillea'], [-1668, -992, .8, 'cypress'], [-1672, -998, .75, 'cypress'],
   // Psili Ammos.
   ...[[-1473, -4873, 5.2], [-1458, -4868, 5.2], [-1450, -4876, 5.4], [-1443, -4885, 5], [-1465, -4879, 4.6], [-1452, -4885, 4.4], [-1429, -4876, 4.2], [-1470, -4885, 3], [-1460, -4900, 2.4], [-1482, -4935, 3.6], [-1476, -4953, 4.4], [-1490, -4977, 4.2], [-1489, -4997, 4.2], [-1493, -5011, 3], [-1503, -5027, 4.6], [-1515, -5043, 3.8], [-1448, -5040, 2.6]].map(([x, y, r]) => y > -4890 ? [x, y, r * 1.08, x * 7 % 2 ? 'tamariskRound' : 'tamariskTall'] : [x, y, r * 1.3]),
   // Meloi.
@@ -54,10 +54,13 @@ export const PLANTED = [
   ...[[870, 4935], [880, 4925], [897, 4905], [905, 4897], [928, 4876], [965, 4862], [975, 4857], [985, 4850], [1000, 4842]].map(p => [...p, 2.5]), ...[[1004, 4810, 5], [790, 5055, 7], [800, 5068, 7], [812, 5045, 7], [818, 5020, 7], [820, 5005, 7]],
   // Vagia.
   ...[[843, 3026, 8.5, 'tamariskRound', 7.8], [832, 3044, 5], [794, 3040, 5], [682, 3042, 6], [704, 3050, 5]], ...row(20, 712, 3036, 770, 3044, 1.6), ...row(11, 816, 3041, 772, 3046, 3, 'tamariskRound'), ...row(16, 815, 3050, 860, 3034, 1.6),
-];
+  // Low round crowns on the open slope under the southern houses of Chora, clear of the lane east of it and low enough to leave the walls in view.
+  ...bushes([[-1443, -1677], [-1421, -1682], [-1412, -1697], [-1409, -1713], [-1409, -1730], [-1416, -1746], [-1448, -1746]], 3.2, ['carob', 'fig', 'olive', 'carob', 'mastic', 'fig'], 1.6, 2.9).map(p => [...p, 2 + .75 * p[2]]),
+].filter(p => !onRock(p));
 // Ground where only the trees set one by one stand: the view from the door of the Cave over the harbour, the hill of the mills.
 export const OPEN = [MILL_HILL,
-  // Views kept clear: the bay of Agriolivado from its road, the walls of the monastery from the south, Skala from the road of Chora, the monastery from the road below Patmias.
+  // Views kept clear: the bay of Agriolivado from its road, the walls of the monastery from the south, Skala from the road of Chora, the monastery and the school from the road below Patmias.
+  [[-1803, -781], [-1795, -778], [-1758, -862], [-1776, -868]],
   [[-765, 1825], [-755, 1825], [-722, 1905], [-775, 1905]], [[-1458, -1758], [-1448, -1765], [-1390, -1690], [-1432, -1670]], [[-1476, -1435], [-1466, -1435], [-1456, -1370], [-1500, -1370], [-1490, -1425]], [[-1701, -1187.5], [-1706, -1191.5], [-1671, -1247], [-1653, -1232]],
   [[-800, 1965], [-772, 1955], [-715, 1908], [-745, 1898], [-795, 1898]], [[-1690, -1006], [-1666, -1014], [-1650, -1014], [-1653, -962], [-1694, -962]]];
 // [outline, species in equal shares, metres between trees, least and greatest radius of a crown].
@@ -78,6 +81,8 @@ export const WOODS = [
   // The gardens under the south foot of the fortress.
   [[[-1352, -1628], [-1340, -1610], [-1320, -1603], [-1298, -1612], [-1300, -1645], [-1350, -1642]], ['pine', 'carob', 'fig', 'pine', 'fig'], 4.4, 1.9, 3.3],
   [[[-1455, -1612], [-1400, -1606], [-1352, -1612], [-1352, -1632], [-1400, -1630], [-1452, -1628]], ['fig', 'carob', 'fig', 'olive'], 5.5, 1.5, 2.6],
+  // The terrace between the foot of the fortress and the first houses south of it.
+  [[[-1426, -1612], [-1385, -1626], [-1378, -1646], [-1412, -1644], [-1430, -1628]], ['carob', 'fig', 'carob', 'pine', 'olive', 'carob'], 2.8, 1.8, 2.9],
   // The green mass under the mansions of Chora, on both sides of the road and above it.
   [[[-1378, -1500], [-1345, -1505], [-1285, -1524], [-1240, -1535], [-1285, -1549], [-1340, -1537], [-1380, -1516]], ['carob', 'fig', 'pine', 'carob', 'olive'], 4.2, 2, 3.4],
   [[[-1500, -1430], [-1440, -1449], [-1340, -1486], [-1290, -1504], [-1350, -1496], [-1400, -1483], [-1472, -1465]], ['pine', 'carob', 'fig', 'carob'], 4.8, 2, 3.3],

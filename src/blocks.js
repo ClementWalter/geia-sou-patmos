@@ -32,7 +32,8 @@ export function raise(kit, near, L, vols, {wall = 'plaster_old', col = [1, 1, 1]
     // Roof sunk behind the parapet.
     const inner = corners(L, {a: [a0 + .3, a1 - .3], b: [b0 + .3, b1 - .3]});
     kit.flat('concrete', inner, roof, v.top ?? top);
-    pts.forEach((p, i) => { const j = (i + 1) % 4; kit.poly(wall, [[...p, high], [...pts[j], high], [...inner[j], high], [...inner[i], high]], v.col ?? col); kit.poly(wall, [[...inner[j], roof], [...inner[i], roof], [...inner[i], high], [...inner[j], high]], v.col ?? col); });
+    const put = P => { const c = v.col ?? col; kit.poly(wall, P, typeof c === 'function' ? P.map(c) : c); };
+    pts.forEach((p, i) => { const j = (i + 1) % 4; put([[...p, high], [...pts[j], high], [...inner[j], high], [...inner[i], high]]); put([[...inner[j], roof], [...inner[i], roof], [...inner[i], high], [...inner[j], high]]); });
   }
   return vols;
 }

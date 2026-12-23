@@ -29,13 +29,13 @@ const HEEL = 222;
 const mason = (base, ochre = 0) => p => {
   const k0 = .42 + .25 * Math.min(1, ochre * 2);
   const u = p[0] - p[1] * .63, z = p[2], fine = smooth(u / .8, z / .55), brown = ramp(.5, .72, fine), grey = ramp(.5, .75, smooth(u / 1.2 + 20, z / .8 + 7)), m = ramp(.28, .62, .7 * smooth(u / 3.1, z / 2.3) + .3 * fine) * ochre, v = (.66 + .56 * smooth(u / 4.5 + 5, z / 5.5)) * (.66 + .34 * ramp(HEEL, HEEL + 11, z + 3 * smooth(u / 3 + 9, 2)));
-  return base.map((c, k) => c * v * (1 - k0 * brown * [.2, .29, .36][k]) * (1 + k0 * grey * [-.05, .02, .14][k]) * (1 + m * [.26, .02, -.4][k]));
+  return base.map((c, k) => c * v * (1 - k0 * brown * [.2, .29, .36][k]) * (1 + k0 * grey * [-.05, .02, .14][k]) * (1 + m * [.25, .05, -.4][k]));
 };
 const sunny = n => ramp(.1, .8, -n[1]);
-// Grey weathering, deepest on the faces in full sun.
-const weathered = (base, n) => base.map((v, k) => v * (1 - sunny(n) * [.45, .31, .02][k]));
+// Grey-brown weathering of the upright walls, deepest on the faces in full sun; ochre lichen on the leaning ones.
+const weathered = (base, n) => base.map((v, k) => v * (1 - sunny(n) * [.36, .31, .16][k])), gilded = (base, n) => base.map((v, k) => v * (1 - sunny(n) * [.27, .29, .33][k]));
 function slope(kit, A, B, C, D, n, base) {
-  const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / .9)), H = Math.max(2, Math.round(Math.hypot(...D.map((v, k) => v - A[k])) / .8)), tint = mason(weathered(base, n), .55 * sunny(n));
+  const mix = (p, q, t) => p.map((v, k) => v + (q[k] - v) * t), W = Math.max(1, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / .9)), H = Math.max(2, Math.round(Math.hypot(...D.map((v, k) => v - A[k])) / .8)), tint = mason(gilded(base, n), .75 * sunny(n));
   const at = (i, j) => mix(mix(A, B, i / W), mix(D, C, i / W), j / H);
   for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) { const Q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; kit.poly('sandstone', Q, Q.map(tint)); }
 }
@@ -99,7 +99,8 @@ export function belfry(kit, near, x, y, z, turn, k = 1, col = DRESSED) {
     const N = Math.round(w / .95), s = w * k / N; for (let i = 0; i < N; i++) for (const g of [-1, 1]) { const m = (i + .5) * s - w * k / 2, a = at(m + g * s * .38, -.17 * k), b = at(m, -.17 * k), c = at(m, .17 * k), e = at(m + g * s * .38, .17 * k), u = z0 + h * k + .08 * k, P = g > 0 ? [b, a, e, c] : [a, b, c, e], H = g > 0 ? [.18, .52, .52, .18] : [.52, .18, .18, .52]; kit.skin('ashlar', P, u, P, H.map(v => u + v * k), col); kit.poly('ashlar', P.map((p, q) => [...p, u + H[q] * k]), col); }
     for (const [t, r, , b] of holes) { const p = at(t * k); kit.geo('metal', BELL, [.32, .42, .34], ...p, z0 + (b - .55 * r) * k, {s: r * 1.45 * k}); (near ?? kit).box('wood', ...p, z0 + (b + .15 * r) * k, 2 * r * k, .13 * k, .13 * k, turn, DARK); near?.box('metal', ...p, z0 + (b - 1.05 * r) * k, .06 * k, .06 * k, .5 * r * k, turn, IRON); }
   };
-  tier(5.4, z, 5, [[-1.74, .64, .7, 3.35], [0, .78, .7, 3.25], [1.74, .64, .7, 3.35]]); tier(3.5, z + 5.1 * k, 3.3, [[-.82, .6, .25, 1.85], [.82, .6, .25, 1.85]]);
+  tier(5.4, z, 5, [[-1.74, .64, .7, 3.35], [0, .78, .7, 3.25], [1.74, .64, .7, 3.35]]); tier(3.6, z + 5.1 * k, 2.6, [[-.84, .56, .2, 1.45], [.84, .56, .2, 1.45]]);
+  return {ends: [at(-2.7 * k), at(2.7 * k)], top: z + 8.2 * k};
 }
 
 const outer = () => { const P = []; for (let k = 0; k < world.abbey.length; k += 2) P.push([world.abbey[k], world.abbey[k + 1]]); return ccw(P); };
@@ -120,9 +121,9 @@ export function build(scene) {
     [[[-1379, -1586], [-1361, -1586], [-1361, -1569.5], [-1379, -1574]], WALL - base + 2.2, {win: some(1200, .3), limed: .4}],
     // The great sloping bastion of the south, between the round tower and the square one.
     [ccw(south), WALL - base + .6, {lean: 6.5, foot: [[-1381, -1609.2], [-1372.1, -1611.6], [-1357.4, -1615.4], [-1355.5, -1606], [-1378, -1600]], knee: base + 12, stone: 'sandstone', win: some(300, .32, [2.6]), tone: 1.05}],
-    [round(-1382.2, -1605.4, 3.9), WALL - base + 2.4, {lean: 3, knee: base + 12, soft: true, tone: 1.02}],
+    [round(-1382.2, -1605.4, 3.9), WALL - base + 2.4, {lean: .9, knee: base + 5, soft: true, tone: 1.02}],
     [rect(-1391.2, -1604.5, 8.4, 6.4, -.26), WALL - base + 1.8, {lean: 3, knee: base + 11, course: true, win: some(400, .34, [2.8, 5.2], 2.8), tone: .97}],
-    [round(-1398.4, -1599.7, 3.9), WALL - base + 1.6, {lean: 2.4, knee: base + 11, soft: true, tone: .96}],
+    [round(-1398.4, -1599.7, 3.9), WALL - base + 1.6, {lean: .9, knee: base + 5, soft: true, tone: .96}],
     [ccw([[-1358.1, -1608], [-1358.1, -1616.4], [-1353.4, -1617.1], [-1350.8, -1615.5], [-1346.5, -1611.3], [-1349, -1608]]), WALL - base + 1.1, {lean: .5, knee: base + 9, win: some(500, .32, [3, 7])}],
     [rect(-1342.2, -1600.4, 8, 7.6, .52), WALL - base + 1.2, {lean: 2.6, knee: base + 9.5, win: some(600, .32, [3, 6]), limed: .8, tone: .95}],
     [rect(-1339.6, -1580, 6.8, 9.5, -.45), WALL - base + 1.4, {lean: 2, knee: base + 7.5, win: some(700), limed: .3}],
@@ -133,9 +134,9 @@ export function build(scene) {
   addSolid(Q, KEEP);
   // The broad batter of the southern front, well before the upright wall.
   for (const [x, y, w, top] of [[-1368.6, -1611.3, 14, 14.4]]) { const F = buttress(kit, [x, y], [-.26, -.966], w, 4.9, base + top, toned('sandstone', stoneAt([-.26, -.966], x))); feet.push(F); addSolid(grow(F, -.3), ground(x, y) + 3); }
-  court(kit, near, WALL - 1.1); kit.box('rubble', -1352.5, -1592, WALL - 1.3, 8.6, 3.4, 7.9, .15, toned('rubble', [.8, .8, .8])); belfry(kit, near, -1352.5, -1592, WALL + 6.6, .15, 1.35, BELFRY);
+  court(kit, near, WALL - 1.1); kit.box('rubble', -1353, -1599, WALL - 1.3, 6.8, 2.8, 7.6, .15, toned('rubble', [.8, .8, .8])); const bell = belfry(kit, near, -1353, -1599, WALL + 6.3, .15, 1.16, BELFRY);
   gate(kit, near); garden(kit);
-  const far = kit.meshes(), detail = nearby(near, ...ABBEY, base + 8, 220); scene.add(far, detail); return {far, detail, base, wall: WALL, keep: KEEP, feet, triangles: kit.triangles + near.triangles};
+  const far = kit.meshes(), detail = nearby(near, ...ABBEY, base + 8, 220); scene.add(far, detail); return {far, detail, base, wall: WALL, keep: KEEP, feet, bell, triangles: kit.triangles + near.triangles};
 }
 // White houses of the courts over the walks, tiled roofs to the east, domes of the main church.
 function court(kit, near, z) {

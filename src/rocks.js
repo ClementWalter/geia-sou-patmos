@@ -46,10 +46,10 @@ export function rocksReady(c) {
   c.rocks = {list, at: m.instanceMatrix.array, tint: m.instanceColor?.array}; m.dispose();
 }
 
-// Walls at the whole levels of the terraces: a ribbon with an uneven top, along the contours, for a whole chunk.
+// Walls at the whole levels of the terraces: a ribbon with an uneven top, along the contours, for a whole chunk; `far` gives one sloping face for each stretch.
 const TALL = 1.15, THICK = .55;
 export const walled = (x, y) => { if (terraced(x, y) < .12 || shore(x, y) < 18) return false; const g = steep(x, y); return g > .13 && g < .5; };
-export function wallsMesh(c) {
+export function wallsMesh(c, far = false) {
   const S = world.step, n = world.chunk / S, X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, W = n + 1, L = new Float32Array(W * W), pos = [], nor = [], idx = [];
   // Four corners [[x, y], z] turned towards the normal N.
   const face = (a, b, c, d, N) => { const at = pos.length / 3, u = [b[0][0] - a[0][0], b[0][1] - a[0][1], b[1] - a[1]], v = [d[0][0] - a[0][0], d[0][1] - a[0][1], d[1] - a[1]], up = (u[1] * v[2] - u[2] * v[1]) * N[0] + (u[2] * v[0] - u[0] * v[2]) * N[1] + (u[0] * v[1] - u[1] * v[0]) * N[2] > 0; for (const [[x, y], z] of [a, b, c, d]) { pos.push(x, z, -y); nor.push(N[0], N[2], -N[1]); } idx.push(...(up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(k => at + k)); };
@@ -62,10 +62,10 @@ export function wallsMesh(c) {
     if (l < .2 || !walled(mx, my) || Math.sin(mx * .17 + 2 * Math.sin(my * .05)) * Math.sin(my * .15) > .62) continue; const z = ground(mx, my); if (z < 2 || onRoad(mx, my, 1.5) || blocked(mx, my, z, 1.2) || town(mx, my) > .4 || cleared(mx, my)) continue;
     let nx = -(y1 - y0) / l, ny = (x1 - x0) / l; if (ground(mx + nx, my + ny) > ground(mx - nx, my - ny)) { nx = -nx; ny = -ny; }
     // Pieces about two metres long, foot in the ground on both sides.
-    const m = Math.max(1, Math.round(l / 2)), high = (x, y) => TALL * (.72 + .4 * hash(Math.round(x), Math.round(y), 5));
+    const m = far ? 1 : Math.max(1, Math.round(l / 2)), high = (x, y) => TALL * (.72 + .4 * hash(Math.round(x), Math.round(y), 5));
     for (let k = 0; k < m; k++) {
       const P = [k / m, (k + 1) / m].map(t => { const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, h = k + t === 0 || t === 1 ? TALL * .9 : high(x, y), base = Math.min(ground(x + nx * THICK, y + ny * THICK), ground(x, y)), z = ground(x - nx * THICK / 2, y - ny * THICK / 2) - .1; return {out: [x + nx * THICK / 2, y + ny * THICK / 2], in: [x - nx * THICK / 2, y - ny * THICK / 2], base: base - .3, top: Math.max(z + .25, base + h)}; });
-      const [p, q] = P;
+      const [p, q] = P; if (far) { face([p.out, p.base], [q.out, q.base], [q.in, q.top], [p.in, p.top], [nx * .9, ny * .9, .44]); continue; }
       face([p.out, p.base], [q.out, q.base], [q.out, q.top], [p.out, p.top], [nx, ny, 0]); face([p.in, p.base], [q.in, q.base], [q.in, q.top], [p.in, p.top], [-nx, -ny, 0]); face([p.out, p.top], [q.out, q.top], [q.in, q.top], [p.in, p.top], [0, 0, 1]);
     }
   }
@@ -80,7 +80,7 @@ const crowd = (g, n) => { const m = new THREE.InstancedMesh(g, stone(), n); m.se
 export function dressRocks(scene, chunks, x, y) {
   if (!near) { near = [3, 8, 14, 21].map(seed => crowd(block(seed, 3), MOST)); far = crowd(block(3, 1), FAR); for (const m of near) m.castShadow = true; scene.add(far, ...near); }
   const ready = [...chunks.values()].filter(c => c.near && c.rocks);
-  for (const c of chunks.values()) if (c.walls) { const away = Math.hypot(Math.max(0, Math.abs(x - c.x) - world.chunk / 2), Math.max(0, Math.abs(y - c.y) - world.chunk / 2)); c.walls.visible = away < 900; c.walls.castShadow = away < 60; }
+  for (const c of chunks.values()) if (c.walls) { const away = Math.hypot(Math.max(0, Math.abs(x - c.x) - world.chunk / 2), Math.max(0, Math.abs(y - c.y) - world.chunk / 2)); c.walls.visible = away < 250; c.walls.castShadow = away < 60; if (c.wallsFar) c.wallsFar.visible = away >= 250 && away < 1500; }
   if (last && last[2] === ready.length && Math.hypot(x - last[0], y - last[1]) < 10) return; last = [x, y, ready.length]; for (const m of [far, ...near]) m.count = 0;
   for (const {rocks: {list, at, tint}} of ready) for (let i = 0; i < list.length; i++) {
     const t = list[i], d = Math.hypot(t.x - x, t.y - y); if (t.r < SEEN * d) continue; const m = d < FINE ? near[Math.floor(t.h * 97) % 4] : far; if (m.count >= m.instanceMatrix.count) continue;
@@ -91,5 +91,5 @@ export function dressRocks(scene, chunks, x, y) {
 // Stones of a chunk, laid in turns so that no frame waits for all of them; settles once the rocks lie, for plants to grow around them.
 export async function layStones(c, group) {
   const later = f => new Promise(done => setTimeout(() => { if (c.near && c.parts === group) f(); done(); }));
-  await later(() => { rocksReady(c); last = null; }); later(() => { c.walls = wallsMesh(c); if (c.walls) group.add(c.walls); });
+  await later(() => { rocksReady(c); last = null; }); later(() => { c.walls = wallsMesh(c); if (c.walls) group.add(c.walls); }); later(() => { c.wallsFar = wallsMesh(c, true); if (c.wallsFar) { c.wallsFar.castShadow = false; group.add(c.wallsFar); } });
 }

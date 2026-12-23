@@ -53,7 +53,7 @@ export function openness(shore, x, y, reach = 1800) {
 }
 
 // Beaches whose photographs show more or less swell than their openness tells: x, y, radius, share.
-const SEEN = [[180, 3060, 330, .45], [-690, 1050, 330, .1], [-720, 2110, 380, .12], [-1470, -4965, 300, .5]];
+const SEEN = [[960, 4900, 330, .45], [180, 3060, 330, .45], [-690, 1050, 330, .1], [-720, 2110, 380, .12], [-1470, -4965, 300, .5]];
 // Swell at a point: as seen at the middle of a known beach, by openness away from it.
 export function swell(shore, x, y) {
   let s = openness(shore, x, y);
@@ -62,4 +62,7 @@ export function swell(shore, x, y) {
 }
 // Sands that go on far under shallow water, turquoise in the photographs: x, y, radius.
 const BROAD = [[-1470, -4965, 260]];
+// Shores of shingle under a wall, where the land has no strand: x, y, radius.
+const LINED = [[-1831, 238, 130]];
+export const lined = (x, y) => LINED.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);
 export const broad = (x, y) => BROAD.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);

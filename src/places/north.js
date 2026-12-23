@@ -1,8 +1,8 @@
 // Northern beaches: Meloi, Agriolivado, Kampos, Lambi, Vagia; and the church of Kampos. Metres, x east, y north.
 import * as THREE from 'three';
-import {V, ground, shore, addSolid, blocked, onRoad, inPoly, hash} from '../world.js';
+import {ground, shore, addSolid, blocked, onRoad, inPoly, hash} from '../world.js';
 import {lights} from '../parts.js';
-import {Kit, box, rod, rect, walk, snap, seaward, within, table, parasol, canvas, lounger, taverna, jetty, lowWall, rocks, shingle, boulder} from '../beach.js';
+import {Kit, box, rod, rect, walk, snap, seaward, within, table, parasol, canvas, lounger, taverna, jetty, lowWall, rocks, boulder} from '../beach.js';
 import {annunciation, plot} from '../annunciation.js';
 
 const BLUE = 0x1b46c8, SEA = 0x2f9fc4, WHITE = 0xf4f3ee, CREAM = 0xe9dfc8;
@@ -48,7 +48,7 @@ function meloi(kit) {
   taverna(kit, floors, lights, TAVERNAS.meloi);
   // The limed wall behind the sand, open at the paths.
   const S = STRANDS.meloi, gap = (x, y) => onRoad(x, y, .5) || [[-815, 840], [-790, 925], [-703, 1040]].some(p => Math.hypot(p[0] - x, p[1] - y) < 5) || top(x, y) !== null;
-  lowWall(kit, S.slice(0, 4), .6, .5, gap, 13); lowWall(kit, S.slice(4), .6, .5, gap, 13);
+  lowWall(kit, S.slice(0, 4), .6, .5, gap, 13); lowWall(kit, [[-724, 1011], [-705, 1027], [-686, 1038], [-664, 1043], [-637, 1036]], .6, .5, gap);
   beds(kit, S.slice(0, 2), [5.5], 6, k => parasol(k), lounger(0xf2f0ea, 0x3f6fa8));
   for (const [x, y, l] of [[-803, 776, 13], [-797, 757, 15]]) { const root = snap(x, y, 1.5), f = seaward(...root); jetty(kit, floors, root, [root[0] + l * Math.cos(f), root[1] + l * Math.sin(f)]); }
   rocks(kit, [[-640, 1042], [-600, 1015], [-565, 1003]], 1.6, 1.4, 3);
@@ -86,12 +86,10 @@ function vagia(kit) {
   rocks(kit, [[712, 3008], [692, 2996], [668, 2975], [655, 2940]], 1.3, 1.7, 13); rocks(kit, [[862, 3018], [884, 2996], [902, 2970], [906, 2935]], 1.1, 1.8, 14);
 }
 
-const GREY = [0xb8ada0, 0xd2c9bb, 0x968c82, 0xc7b49c, 0x8a7566], PALE = [0xd8d0c2, 0xc2b7a8, 0xa39a90, 0xe4ddd0, 0xb59a80];
 export function build(scene) {
   for (const [name, f, x, y] of [['meloi', meloi, -760, 930], ['agriolivado', agriolivado, -730, 2110], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010], ['church', kit => annunciation(kit, floors, lights), -698, 3256]]) {
     const kit = new Kit('north-' + name), add = Array.prototype.push;
     floors.push = (...list) => { for (const q of list) { const xs = q.pts.map(p => p[0]), ys = q.pts.map(p => p[1]); add.call(floors, Object.assign(q, {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)})); } return floors.length; };
     f(kit, scene); scene.add(within(kit.group(), x, y, 1400), within(kit.small.group(), x, y, 600));
   }
-  scene.add(shingle('pebbles-kampos', STRANDS.kampos, 15, GREY, {each: 1100, seed: 5}), shingle('pebbles-vagia', STRANDS.vagia, 15, PALE, {each: 2200, seed: 7}));
 }

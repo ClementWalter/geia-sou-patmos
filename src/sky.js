@@ -36,8 +36,8 @@ const scatter = () => full(`varying vec2 vUv; uniform vec3 uTo; uniform float uP
     float l = far(p, d, T), mu = dot(d, uTo), ray = 0.0596831 * (1.0 + mu * mu), g = 0.78, mie = 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5), last = 0.0; vec3 o = vec3(0.0), c = vec3(0.0);
     for (int i = 0; i < 32; i++) { float t = (float(i) + 1.0) / 32.0; t *= t * l; float s = t - last; vec3 q = p + d * (last + 0.5 * s), e = dens(q) * s; o += 0.5 * e; vec3 sun = toSun(q); vec3 more = 0.0795775 * mix(vec3(dot(sun, vec3(0.333))), sun, 0.6) * 0.8;
       c += through(o) * (AIR * e.x * (sun * ray + more) + HAZE * e.y * (sun * mie + more)); o += 0.5 * e; last = t; }
-    // Dry Aegean air stays blue down to the horizon while the sun is high.
-    c *= mix(vec3(1.0), mix(vec3(0.42, 0.82, 1.32), vec3(0.62, 0.87, 1.2), smoothstep(0.0, 0.6, vUv.y)), smoothstep(0.12, 0.45, uTo.y));
+    // High sun: deep blue above, pale and luminous blue at the horizon.
+    c *= mix(vec3(1.0), mix(vec3(0.85, 1.3, 2.3), vec3(0.9, 1.02, 1.4), smoothstep(0.0, 0.6, vUv.y)), smoothstep(0.12, 0.45, uTo.y));
     // Low sun: peach and orange all around, gold on its side.
     c *= mix(vec3(1.0), mix(vec3(1.95, 0.98, 0.82), vec3(1.35, 0.92, 1.08), smoothstep(0.1, 0.8, vUv.y)), smoothstep(0.3, 0.06, uTo.y) * smoothstep(-0.12, 0.0, uTo.y));
     // Shadow of the earth: a blue band that climbs opposite the sunset, rose above it.
@@ -76,11 +76,19 @@ export function buildSky(scene, tier) {
     void main() {
       vec3 d = normalize(vD), c = dome(d); float up = max(d.y, 0.0), s = dot(d, uSun);
       c += uSunLight * (70.0 * smoothstep(0.99996, 0.999985, s) + 0.05 * pow(max(s, 0.0), 900.0));
-      vec2 g = vec2(atan(d.z, d.x) * 300.0 * max(0.2, sqrt(1.0 - up * up)), d.y * 330.0); float st = hh(floor(g)); c += uNight * step(0.9965, st) * smoothstep(0.42, 0.1, length(fract(g) - 0.5)) * (0.5 + 0.35 * sin(uTime * 2.0 + st * 6000.0)) * smoothstep(0.02, 0.2, up);
+      // Thin high cirrus, combed by the wind and drifting; it leaves the light on the ground alone.
+      if (up > 0.004 && uNight < 1.0) {
+        vec2 a = d.xz / (up + 0.12) + uTime * vec2(0.0006, 0.0002), w = a + 0.22 * vec2(nn(a * 1.1), nn(a * 1.1 + 7.0)), v = vec2(dot(w, vec2(0.86, 0.5)) * 0.55, dot(w, vec2(-0.5, 0.86)) * 2.2);
+        float veil = nn(v) * 0.46 + nn(v * 2.3 + 3.0) * 0.27 + nn(v * vec2(5.0, 6.1)) * 0.17 + nn(v * vec2(12.0, 15.0)) * 0.1;
+        c = mix(c, uSunLight * vec3(0.115, 0.13, 0.15) + c * 0.55, 0.3 * smoothstep(0.45, 0.85, veil) * smoothstep(0.35, 0.7, nn(a * 0.45 + 2.0)) * smoothstep(0.01, 0.12, up) * (1.0 - uNight));
+      }
+      vec2 g = vec2(atan(d.z, d.x) * 300.0 * max(0.2, sqrt(1.0 - up * up)), d.y * 330.0); float st = hh(floor(g)); c += uNight * step(0.9965, st) * smoothstep(0.2, 0.04, length(fract(g) - 0.5)) * (0.8 + 0.4 * sin(uTime * 2.0 + st * 6000.0)) * smoothstep(0.02, 0.2, up);
       // Faint band of the galaxy, with its dark lanes.
       if (uNight > 0.0) { vec3 n = normalize(vec3(0.62, 0.42, -0.66)); float off = dot(d, n) + 0.05 * (nn(d.xz * 5.0) - 0.5), cloud = nn(d.xz * 7.0 + d.y * 5.0) * 0.55 + nn(d.zx * 17.0 - d.y * 9.0) * 0.3 + nn(d.xz * 41.0) * 0.15; c += uNight * smoothstep(0.03, 0.35, up) * exp(-off * off * 38.0) * smoothstep(0.22, 0.85, cloud) * vec3(0.062, 0.066, 0.085);
         vec2 f = vec2(atan(d.z, d.x) * 620.0 * max(0.2, sqrt(1.0 - up * up)), d.y * 640.0); float dust = hh(floor(f)); c += uNight * step(0.985 - 0.025 * exp(-off * off * 38.0), dust) * smoothstep(0.4, 0.1, length(fract(f) - 0.5)) * 0.1 * smoothstep(0.03, 0.3, up); }
       vec3 moon = normalize(vec3(0.35, 0.55, 0.5)); float m = dot(d, moon); c += uNight * vec3(0.9, 0.93, 1.0) * (1.6 * smoothstep(0.99985, 0.9999, m) + 0.1 * pow(max(m, 0.0), 300.0));
+      // Under the horizon, the tone of the open sea: it shows in the smoothed edge of a hill that stands before the water.
+      if (d.y < 0.0) c = mix(c, skyAt(vec3(0.0, 1.0, 0.0)) * vec3(0.3, 0.55, 0.85), smoothstep(0.0, -0.02, d.y));
       gl_FragColor = vec4(c, 1.0);
     }`}));
   sky.frustumCulled = false; sky.renderOrder = -10; sky.name = 'sky'; scene.add(sky);
@@ -105,11 +113,11 @@ export function setHour(scene, hour, at, ahead) {
   uGlow.value = 1 - ramp(-.11, .05, el);
   uMist.value = 1.3e-5 + 6e-5 * ramp(.35, .05, el) * (1 - night);
   // The eye opens as the sun goes down, and shade opens with it.
-  ambient.value = 1.35 + .9 * ramp(.4, .05, el) * ramp(-.12, .02, el) + 1.35 * night;
+  ambient.value = 2.2 - .85 * night + .9 * ramp(.4, .05, el) * ramp(-.12, .02, el) + 1.35 * night;
   uPower.value = 1 + 1.1 * ramp(.35, 0, el) + 4.5 * ramp(.03, -.12, el);
   const T = sunlight(Math.max(.002, Math.asin(el))), up = uPower.value * ramp(-.012, .012, el); uSunLight.value.setRGB(...T.map((v, k) => v * SOLAR[k] * up));
   dir.copy(night > .5 ? moon : s); if (dir.y < .05) dir.setY(.05).normalize(); uDir.value.copy(dir);
-  const main = suns[0]; main.color.setRGB(...T.map((v, k) => v ** .5 * SOLAR[k] * up * (1 - .3 * ramp(.35, .05, el)))); main.intensity = 1; if (night > .5) main.color.setRGB(.24, .31, .46).multiplyScalar(ramp(.5, 1, night) * 2.4);
+  const main = suns[0]; main.color.setRGB(...T.map((v, k) => v ** .5 * SOLAR[k] * .8 * up * (1 - .3 * ramp(.35, .05, el)))); main.intensity = 1; if (night > .5) main.color.setRGB(.24, .31, .46).multiplyScalar(ramp(.5, 1, night) * 2.4);
   // Dry ground sends back a warm part of what it gets.
   const flat = Math.max(0, dir.y), lit = [.53, .53, .465]; uBounce.value.setRGB(...['r', 'g', 'b'].map((k, i) => lit[i] / Math.PI * (main.color[k] * flat * .75 + 1.1 * uPower.value * day + .03)));
   turn++;

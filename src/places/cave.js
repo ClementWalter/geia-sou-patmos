@@ -22,7 +22,9 @@ export const VOLUMES = [
   {a: [-21, -12.5], b: [-3, 5], roof: 86.2, win: small},
 ];
 export const claims = b => inPoly(b.x, b.y, corners(L, {a: [-8, 34], b: [-2, 29]}));
-const BARE = [L(-7, -9.5), L(-7, .3), L(18, .3), L(18, -9.5)].reverse();
+// Outer edge of the rock, as `b` at a given `a`: just short of the stepped path, 2.6 m wide, that leaves the door aslant.
+const rim = a => -9.5 - Math.min(7, Math.max(0, .7 * a - 2.6));
+const BARE = [L(-7, -9.5), L(-7, .3), L(18, .3), L(18, -16.5), L(13.7, -16.5), L(3.7, -9.5)].reverse();
 export const clear = [BARE, corners(L, {a: [-6, 34], b: [-1.5, 28]}), corners(L, {a: [-22, -11], b: [-4, 6]})];
 
 // Depth (m) of the two joints that run across the rock, at (a, b).
@@ -37,16 +39,17 @@ export function tint(a, b) {
 
 // The rock before the door: level at the threshold, humped to the north, falling away behind; null outside it.
 export function top(x, y) {
-  const u = x + 1646.9, v = y + 1007.9, a = -.37 * u + .929 * v, b = .929 * u + .37 * v; if (a < -7 || a > 18 || b < -9.5 || b > .3) return null;
-  const g = ground(x, y), edge = ramp(-7, -3, a) * ramp(18, 14.5, a) * ramp(-9.5, -6.5, b), clear = ramp(-.3, -1.6, b);
+  const u = x + 1646.9, v = y + 1007.9, a = -.37 * u + .929 * v, b = .929 * u + .37 * v; const low = rim(a); if (a < -7 || a > 18 || b < low || b > .3) return null;
+  const g = ground(x, y), edge = ramp(-7, -3, a) * ramp(18, 14.5, a) * ramp(low, low + 3 - 1.6 * ramp(2.5, 5, a), b), clear = Math.max(ramp(-.3, -1.6, b), ramp(11, 13, a));
   // Broad humps with rounded shoulders, a ledge, weathered pits, and two joints running across the rock.
   const w = a + .7 * Math.sin(b * .9) + .3 * Math.sin(b * 2.3), hump = .95 * (.55 * ramp(2.6, 8, w) + .45 * ramp(6.6, 9, w)) * ramp(15.5, 12.5, w) * ramp(-9, -6.6, b) * ramp(-.6, -2.6, b), ledge = .32 * ramp(-4.1, -4.5, b + .5 * Math.sin(a * .8)) * ramp(7.5, 6, a), pit = Math.abs(Math.sin(a * 1.7 + 1.1 * Math.sin(b * 1.9))) * Math.abs(Math.sin(b * 2.1 + .8 * Math.sin(a * 2.3)));
   const cracks = joints(a, b), z = SILL - .1 + hump - ledge - 1.4 * ramp(13, 17, a) + clear * (.16 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) + .07 * (Math.abs(Math.sin(a * 2.9 + 1.9 * Math.sin(b * 2.3))) - .6) + .035 * (Math.abs(Math.sin(b * 7.3 + 2.1 * Math.sin(a * 4.7))) - .6) - cracks);
-  return g + edge * Math.max(.04, z - g) - .25 * (1 - ramp(0, .12, edge));
+  // Where the slope rises above that level the rock is a worn skin over it.
+  const skin = .05 + .13 * pit * ramp(-6.5, -9, b) - .3 * cracks; return g + edge * Math.max(.02, skin, z - g) - .25 * (1 - ramp(0, .12, edge));
 }
 function rock(kit) {
-  const A = 240, B = 94, p = [], n = [], i = [], c = [], P = (k, j) => { const [x, y] = L(-7 + 25 * k / A, -9.5 + 9.8 * j / B); return [x, y, top(x, y) ?? ground(x, y) - .25]; };
-  for (let j = 0; j <= B; j++) for (let k = 0; k <= A; k++) { const [x, y, z] = P(k, j), e = .07, h = (u, v) => top(x + u, y + v) ?? z, m = new THREE.Vector3(h(-e, 0) - h(e, 0), 2 * e, h(0, e) - h(0, -e)).normalize(); p.push(x, z, -y); n.push(m.x, m.y, m.z); c.push(...tint(-7 + 25 * k / A, -9.5 + 9.8 * j / B)); if (k < A && j < B) { const q = j * (A + 1) + k; i.push(q, q + A + 1, q + 1, q + 1, q + A + 1, q + A + 2); } }
+  const A = 240, B = 120, p = [], n = [], i = [], c = [], at = (k, j) => { const a = -7 + 25 * k / A, low = rim(a); return [a, low + (.3 - low) * j / B]; }, P = (k, j) => { const [x, y] = L(...at(k, j)); return [x, y, top(x, y) ?? ground(x, y) - .25]; };
+  for (let j = 0; j <= B; j++) for (let k = 0; k <= A; k++) { const [x, y, z] = P(k, j), e = .07, h = (u, v) => top(x + u, y + v) ?? z, m = new THREE.Vector3(h(-e, 0) - h(e, 0), 2 * e, h(0, e) - h(0, -e)).normalize(); p.push(x, z, -y); n.push(m.x, m.y, m.z); c.push(...tint(...at(k, j))); if (k < A && j < B) { const q = j * (A + 1) + k; i.push(q, q + A + 1, q + 1, q + 1, q + A + 1, q + A + 2); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i); const S = kit.sheet('boulder'), from = S.c.length; kit.geo('boulder', g); c.forEach((v, k) => { S.c[from + k] = v; });
 }
 
@@ -70,6 +73,14 @@ function coping(kit, b, a0, a1, z) {
   for (let k = 0; k < n; k++) { const p = P(k), q = P(k + 1); for (let e = 0; e < 4; e++) kit.poly('limewash', [q[e], p[e], p[e + 1], q[e + 1]]); }
   kit.poly('limewash', P(0)); kit.poly('limewash', P(n).reverse());
 }
+// Smooth noise, 0 to 1, of a place on a grid of whole steps.
+const drift = (x, y, z, k) => { const [i, j, l] = [x, y, z].map(Math.floor), s = v => v * v * (3 - 2 * v), [u, v, w] = [s(x - i), s(y - j), s(z - l)], at = (a, b, c) => hash(i + a + 57 * (l + c), j + b, k), mix = (a, b, t) => a + (b - a) * t;
+  return mix(mix(mix(at(0, 0, 0), at(1, 0, 0), u), mix(at(0, 1, 0), at(1, 1, 0), u), v), mix(mix(at(0, 0, 1), at(1, 0, 1), u), mix(at(0, 1, 1), at(1, 1, 1), u), v), w); };
+// Coats of lime of many years at [x, y, z]: fresh patches, thin grey ones, warm damp near the ground.
+export function lime([x, y, z]) {
+  const t = .6 * drift(x / 3.1, y / 3.1, z / 2.3, 83) + .4 * drift(x / 1.1, y / 1.1, z / 1.3, 84), v = .62 + .38 * ramp(.2, .66, t), damp = ramp(1.9, .1, z - ground(x, y)) * (.4 + .6 * drift(x / 1.7, y / 1.7, z / 2, 85));
+  return [v * (1 - .16 * damp), v * (1 - .2 * damp), v * (1 - .27 * damp)];
+}
 // Rain stains under the crest: [a, width, length], clear of the openings, the lantern and the plaque.
 export const STAINS = [[1.8, .4, 1.5], [2.35, .16, 2.3], [3.3, .5, .8], [4.0, .2, 1.3], [6.9, .22, .7], [7.9, .5, 1.1], [8.6, .18, 1.9], [10.05, .3, 1.7], [10.6, .4, 1], [11.6, .5, 1.3], [12.5, .25, 1.9], [13.3, .45, 1], [14.7, .4, 1.2], [15.9, .3, 1.6], [17.3, .4, .9], [19.7, .4, 1.2]];
 function stains() {
@@ -83,7 +94,7 @@ function stains() {
 
 export function build(scene) {
   const kit = new Kit(), near = new Kit(), group = new THREE.Group(); group.name = 'cave';
-  raise(kit, near, L, VOLUMES, {wall: 'limewash', stone: 'trachyte'}); for (const v of VOLUMES) addSolid(v.pts, v.roof + (v.parapet ?? .4)); rock(kit); group.add(stains());
+  raise(kit, near, L, VOLUMES, {wall: 'limewash', col: lime, stone: 'trachyte'}); for (const v of VOLUMES) addSolid(v.pts, v.roof + (v.parapet ?? .4)); rock(kit); group.add(stains());
   for (const v of VOLUMES.slice(0, 5)) coping(kit, v.b[0], ...v.a, v.roof + (v.parapet ?? .4));
   const wall = (a, o, z) => [...L(a, -o), z], slab = (K, name, a, w, z, h, o, t, col) => K.box(name, ...L(a, -(o + t / 2)), z, w, t, h, TURN, col);
   // Passage behind the door: whitewashed, flagged, its dark leaf standing open.

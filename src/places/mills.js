@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {Kit, rgb, along, round} from '../kit.js';
 import {nearby} from '../blocks.js';
 import {matter} from '../materials.js';
-import {world, ground, addSolid, hash, inPoly, segDist, ramp} from '../world.js';
+import {world, onRoad, ground, addSolid, hash, inPoly, segDist, ramp} from '../world.js';
 
 const PI = Math.PI, TAU = 2 * PI;
 // Bearings, radians clockwise from north: the wheels face the summer wind, the doors are in the lee.
@@ -16,7 +16,7 @@ const STUMP = [-1113.4, -1491.6];
 export const WALLS = [[[-1066, -1436], [-1065.2, -1459.6], [-1079, -1462]], [[-1080, -1466], [-1082, -1476.5], [-1081, -1490], [-1084, -1503]], [[-1107.5, -1481.5], [-1120, -1483.5], [-1122.5, -1494]], [[-1119, -1498], [-1106, -1498.5], [-1103.5, -1489]]];
 export const claims = b => MILLS.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 8);
 // The hilltop is bare gravel, trodden round the mills.
-export const clear = [[[-1121, -1487], [-1098, -1496], [-1083, -1492], [-1080, -1463], [-1067, -1459], [-1068, -1440], [-1084, -1440], [-1101, -1452], [-1118, -1470]], ...MILLS.map(([x, y]) => round(x, y, 7.5, 16)), round(...STUMP, 3.2, 12)];
+export const clear = [[[-1121, -1487], [-1098, -1496], [-1083, -1492], [-1080, -1463], [-1067, -1459], [-1068, -1440], [-1084, -1435.5], [-1096, -1435], [-1109, -1440.5], [-1117.5, -1454], [-1122, -1472]], ...MILLS.map(([x, y]) => round(x, y, 7.5, 16)), round(...STUMP, 3.2, 12)];
 const TIMBER = rgb(0x5f4636), DOORS = rgb(0xb86a30), CANVAS = [.84, .77, .66], ROPE = [.34, .27, .2], BOARD = [.95, 1.35, 1.9];
 
 // Round wall of rubble standing at z, uneven, with openings {b: bearing, z, w, h} cut through; uv in metres round the tower.
@@ -150,20 +150,22 @@ function fence(kit, line, seed, high = .95) {
 }
 
 // The trodden top of the hill: outline of the bare gravel.
-export const YARD = [[-1124, -1491], [-1112, -1500], [-1097, -1502], [-1083, -1497], [-1080, -1463], [-1067, -1459], [-1067, -1437], [-1084, -1436], [-1101, -1445], [-1116, -1460], [-1127, -1476]];
+export const YARD = [[-1124, -1491], [-1112, -1500], [-1097, -1502], [-1083, -1497], [-1080, -1463], [-1067, -1459], [-1067, -1437], [-1084, -1435], [-1096, -1434.5], [-1110, -1440], [-1119, -1453], [-1127, -1476]];
 // How bare a point is: 1 on the yard, fading over some metres beyond its uneven edge.
 export function bare(x, y) {
   const out = inPoly(x, y, YARD) ? 0 : Math.min(...YARD.map((p, i) => segDist(x, y, p, YARD[(i + 1) % YARD.length])));
   return ramp(9, 1, out + 2.2 * Math.sin(x * .55 + 1.7 * Math.sin(y * .31)) * Math.sin(y * .47 + x * .13));
 }
+// How much gravel lies at a point: none on a road. Needs the roads of the world, `bare` does not.
+export const laid = (x, y) => onRoad(x, y, .25) ? 0 : bare(x, y);
 // Pale gravel laid on the triangles of the relief, a finger above it, transparent towards its edge.
 export function gravel() {
   const CUT = 4, d = world.step / CUT, [x0, , y0] = world.bounds, X = YARD.map(p => p[0]), Y = YARD.map(p => p[1]), snap = (v, o, up) => o + (up ? Math.ceil : Math.floor)((v - o) / world.step) * world.step;
   const a = snap(Math.min(...X) - 12, x0), b = snap(Math.max(...X) + 12, x0, 1), c = snap(Math.min(...Y) - 12, y0), e = snap(Math.max(...Y) + 12, y0, 1), W = Math.round((b - a) / d) + 1, H = Math.round((e - c) / d) + 1, p = [], n = [], col = [], i = [];
   for (let j = 0; j < H; j++) for (let k = 0; k < W; k++) {
     const x = a + k * d, y = c + j * d, N = new THREE.Vector3(ground(x - 2, y) - ground(x + 2, y), 4, ground(x, y + 2) - ground(x, y - 2)).normalize(), patch = .5 + .5 * Math.sin(x * .23 + 2 * Math.sin(y * .17)) * Math.sin(y * .29 + 1.3 * Math.sin(x * .11)), t = .74 + .3 * patch;
-    p.push(x, ground(x, y) + .03, -y); n.push(N.x, N.y, N.z); col.push(t * 1.1, t * 1.03, t, bare(x, y));
-    if (k + 1 < W && j + 1 < H) { const q = j * W + k; if (Math.max(bare(x, y), bare(x + d, y), bare(x, y + d), bare(x + d, y + d)) > 0) i.push(q, q + 1, q + W, q + 1, q + W + 1, q + W); }
+    p.push(x, ground(x, y) + .03, -y); n.push(N.x, N.y, N.z); col.push(t * 1.23, t * 1.16, t * 1.12, laid(x, y));
+    if (k + 1 < W && j + 1 < H) { const q = j * W + k; if (Math.max(laid(x, y), laid(x + d, y), laid(x, y + d), laid(x + d, y + d)) > 0) i.push(q, q + 1, q + W, q + 1, q + W + 1, q + W); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(i);
   // A strength of relief of its own keeps this transparent material apart from the shared sand.
@@ -173,8 +175,8 @@ export function gravel() {
 // Loose stones over the yard.
 function litter(kit) {
   for (let k = 0; k < 1300; k++) {
-    const x = -1130 + 66 * hash(k, 1, 71), y = -1506 + 74 * hash(k, 2, 71), b = bare(x, y), h = hash(k, 3, 71); if (b < .05 || MILLS.some(([u, v]) => Math.hypot(x - u, y - v) < 4.4) || Math.hypot(x - STUMP[0], y - STUMP[1]) < 3) continue;
-    const z = ground(x, y); const r = .04 + .15 * hash(k, 4, 71) ** 3, t = .8 + .5 * hash(k, 5, 71); kit.geo('boulder', new THREE.IcosahedronGeometry(r, 0), [t, t * .95, t * .88], x, y, z + r * .25, {ry: 6 * h, rx: h / 2, s: [1.3, .7, 1]});
+    const x = -1130 + 66 * hash(k, 1, 71), y = -1506 + 74 * hash(k, 2, 71), b = laid(x, y), h = hash(k, 3, 71); if (b < .05 || MILLS.some(([u, v]) => Math.hypot(x - u, y - v) < 4.4) || Math.hypot(x - STUMP[0], y - STUMP[1]) < 3) continue;
+    const z = ground(x, y); const r = .04 + .15 * hash(k, 4, 71) ** 3, t = .8 + .5 * hash(k, 5, 71); kit.geo('boulder', new THREE.IcosahedronGeometry(r, r > .08 ? 1 : 0), [t, t * .95, t * .88], x, y, z + r * .25, {ry: 6 * h, rx: h / 2, s: [1.3, .7, 1]});
   }
 }
 

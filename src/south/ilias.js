@@ -46,7 +46,7 @@ export function build(scene) {
   // Trodden earth held by a row of rough stones at every step; squared stone on the last flight.
   const stones = [], way = []; treads.forEach(({pts, z}, i) => {
     const earth = i < treads.length - 9; h.block(earth ? 'soil' : 'ashlar', pts, Math.min(...pts.map(p => ground(...p)), z) - .4, z, earth ? 0xb3b9be : 0xf4ead8); if (!earth || i && treads[i - 1].z > z - .05) return;
-    const [a,,, b] = pts, n = Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) / .2); for (const low of [0, .15]) for (let k = 1; k < n; k++) { const t = (k + .5 * (hash(i, k, low * 100) - .5)) / n; stones.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z - .1 - low, .125 + .045 * hash(i, k, 2 + low * 100)]); }
+    const [a,,, b] = pts, n = Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) / .2); for (const low of [0, .15]) for (let k = 1; k < n; k++) { const t = (k + .5 * (hash(i, k, low * 100) - .5)) / n; stones.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z - .1 - low, .125 + .045 * hash(i, k, 2 + low * 100), Math.atan2(b[1] - a[1], b[0] - a[0])]); }
   });
   [at(OUTER, 0, .82), at(INNER, 0, .78)].forEach((L, i) => { limedWall(h, L, .62, i + 1, {stones}); for (const b of barrier(L, .6)) addSolid(b.pts, b.z); }); rubble(scene, 'ilias', stones, {tone: [.98, .94, .88]});
   // The same limed walls lead up to it from the last bend of the path; the slope below them lies open to the view of Chora.

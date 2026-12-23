@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {world, NOISE, WATER, clock, beach, shore} from './world.js';
 import {uSun, uSunLight, uNight, uLut, SKY} from './sky.js';
 import {behind, depthDefines, DEPTH, HAZE} from './render.js';
-import {waveTile, swell, broad} from './waves.js';
+import {waveTile, swell, broad, lined} from './waves.js';
 
 const CELL = 50;
 // Coast by grid node: distance out from the shore and height of the ground, metres.
@@ -25,7 +25,7 @@ function coves() {
     data[k] = 255 * swell(shore, x, y);
     // Down the distance to the land.
     for (let n = 0; n < 5; n++) { const d = shore(x, y) - 4, gx = shore(x + 8, y) - shore(x - 8, y), gy = shore(x, y + 8) - shore(x, y - 8), l = Math.hypot(gx, gy) || 1; x -= gx / l * d; y -= gy / l * d; }
-    const [wide, pebbles] = beach(x, y), strand = Math.max(0, Math.min(1, (wide - 6) / 8)); data[k + 1] = 255 * strand; data[k + 2] = 255 * pebbles; data[k + 3] = broad(x, y) ? 255 : 0;
+    const [wide, pebbles] = lined(x, y) ? [14, 1] : beach(x, y), strand = Math.max(0, Math.min(1, (wide - 6) / 8)); data[k + 1] = 255 * strand; data[k + 2] = 255 * pebbles; data[k + 3] = broad(x, y) ? 255 : 0;
   }
   const map = new THREE.DataTexture(data, nx, ny); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
   return {map, box: new THREE.Vector4(x0 - CELL / 2, y0 - CELL / 2, nx * CELL, ny * CELL)};
@@ -100,8 +100,8 @@ vec4 mirrored(vec3 from, vec3 dir) {
 void main() {
   vec2 uv = gl_FragCoord.xy * uPx; vec3 here = (viewMatrix * vec4(vW, 1.0)).xyz; float self = -here.z; if (far(uv) < self) discard;
   vec2 p = vec2(vW.x, -vW.z); vec4 cove = coveAt(p); vec3 E = cameraPosition - vW; float dist = length(E), d = shoreAt(p), px = max(length(dFdx(p)), length(dFdy(p))); E /= dist;
-  // Gusts darken the water in patches and streaks.
-  float gust = nn(p * vec2(0.011, 0.0045)) * 0.6 + nn(p * vec2(0.05, 0.02) + uTime * vec2(0.01, 0.03)) * 0.4, wind = cove.x * smoothstep(-20.0, 90.0, d) * (0.45 + 1.1 * gust);
+  // Gusts darken the water in patches and streaks; far off, those finer than a pixel melt into their mean.
+  float gust = mix(nn(p * vec2(0.011, 0.0045)), 0.5, smoothstep(12.0, 60.0, px)) * 0.6 + mix(nn(p * vec2(0.05, 0.02) + uTime * vec2(0.01, 0.03)), 0.5, smoothstep(3.0, 15.0, px)) * 0.4, wind = cove.x * smoothstep(-20.0, 90.0, d) * (0.45 + 1.1 * gust);
   vec3 s = waves(p, wind); float swell = surf(cove);
   // A quay drops straight into deep water.
   float depth = max(vW.y - bedAt(p), 0.0), quay = smoothstep(1.8, 2.8, depth) * (1.0 - smoothstep(3.0, 9.0, d)), off = mix(depth * 4.0, d, smoothstep(4.0, 12.0, d)), way = beat(p);
@@ -115,7 +115,7 @@ void main() {
   vec3 light = uSunLight * max(uSun.y, 0.0) * 0.3 + skyAt(vec3(0.0, 1.0, 0.0)) * 1.1;
 
   // The bed: slope by coast, sand and pebbles off the strands, rocks elsewhere, seagrass from three metres down.
-  float z = min(depth, 0.35) + max(d - 1.0, 0.0) * mix(mix(0.2, mix(0.125, 0.17, cove.z), cove.y), 0.036, cove.w) + d * d * mix(0.0011, 0.0004, cove.w) + 7.0 * quay; vec3 body = mix(mix(vec3(0.001, 0.062, 0.155), vec3(0.001, 0.095, 0.16), cove.w), vec3(0.001, 0.026, 0.125), smoothstep(2.0, 16.0, z)), col = body * light;
+  float z = min(depth, 0.35) + max(d - 1.0, 0.0) * mix(1.0, 0.35, cove.y * (1.0 - cove.w) * (1.0 - smoothstep(7.0, 24.0, d))) * mix(mix(0.2, mix(0.125, 0.17, cove.z), cove.y), 0.036, cove.w) + d * d * mix(0.0011, 0.0004, cove.w) + 7.0 * quay; vec3 body = mix(mix(vec3(0.001, 0.062, 0.155), vec3(0.001, 0.095, 0.16), cove.w), vec3(0.001, 0.026, 0.125), smoothstep(2.0, 16.0, z)), col = body * light;
   vec3 into = refract(-E, N, 0.75);
   if (z < 26.0) {
     vec2 b = p + vec2(into.x, -into.z) / max(-into.y, 0.4) * z; float n1 = nn(b * 0.07), n2 = nn(b * 0.31 + 5.0), stony = clamp(max(1.0 - cove.y, cove.z * cove.y) + 0.9 * (n1 * 0.6 + n2 * 0.4 - 0.62), 0.0, 1.0);
@@ -128,14 +128,15 @@ void main() {
     // The ground itself at the very edge; hulls, chains and walls at any depth.
     vec2 ruv = uv + (viewMatrix * vec4(into.x + E.x * 0.75, 0.0, into.z + E.z * 0.75, 0.0)).xy * min(depth, 1.5) / (self * uSpan) * 0.5; float rz = far(ruv); if (rz < self) { ruv = uv; rz = far(uv); }
     vec3 q = cameraPosition + uTurn * at(ruv, rz); float bare = 1.0 - smoothstep(0.08, 0.5, depth), thing = rz < 400.0 ? smoothstep(0.35, 0.6, q.y - bedAt(vec2(q.x, -q.z))) : 0.0, sunk = max(vW.y - q.y, 0.0);
-    seen = mix(seen, texture2D(tScene, ruv).rgb, max(bare, thing)); float path = mix(z, min(z, sunk), thing) * (1.0 + 1.0 / max(-into.y, 0.6));
+    // Sand under a hand of water loses its pink.
+    vec3 sole = texture2D(tScene, ruv).rgb * mix(vec3(1.0), vec3(0.8, 0.98, 0.82), smoothstep(0.0, 0.12, depth) * (1.0 - thing)); seen = mix(seen, sole, max(bare, thing)); float path = mix(z, min(z, sunk), thing) * (1.0 + 1.0 / max(-into.y, 0.6));
     vec3 through = exp(-path * mix(vec3(0.42, 0.115, 0.066), vec3(0.42, 0.08, 0.062), cove.w)); col = seen * through + col * (1.0 - through);
   }
   // Sky and coast in the mirror of the waves.
   vec3 R = reflect(-E, M); R.y = abs(R.y); vec3 mirror = skyAt(normalize(R + vec3(0.0, 0.01, 0.0)));
   if (fres > 0.03 && dist < 1200.0) { vec4 m = mirrored(here, normalize((viewMatrix * vec4(R, 0.0)).xyz)); mirror = mix(mirror, m.rgb, m.a); }
   // Over a bed a hand deep the eye sees the ground, not the sky.
-  col = mix(col, mirror, fres * mix(0.25, 1.0, smoothstep(0.05, 0.9, depth)));
+  col = mix(col, mirror, fres * mix(0.2, 1.0, smoothstep(0.1, 1.0, depth)));
   // Sun, then moon, on the facets that send them to the eye.
   if (uSun.y > -0.02) col += uSunLight * sparkle(uSun, E, s) * smoothstep(-0.02, 0.05, uSun.y);
   if (uNight > 0.5) col += vec3(0.1, 0.14, 0.2) * sparkle(normalize(vec3(0.35, 0.55, 0.5)), E, s) * (2.0 * uNight - 1.0);
@@ -143,9 +144,11 @@ void main() {
   if (off < 34.0 && px < 8.0) {
     float power = swell * (0.65 + 0.7 * nn(p * 0.045 + 0.02 * uTime)), reach = mix(1.5, 8.0, power), inside = 1.0 - smoothstep(reach * 0.5, reach, off + 2.0 * (nn(p * 0.4) - 0.5));
     // Only the lip of the wave is solid white; behind it the foam tears open.
-    float torn = 0.55 + 0.9 * nn(p * 0.55 + vec2(0.1 * uTime, 0.0)), rim = exp(-off * 1.1) * mix(smoothstep(0.35, 0.75, nn(p * 0.3 + 0.1 * uTime)), 0.7, cove.y), lip = exp(-roll * 22.0) * inside * power, cover = clamp(min((0.75 * exp(-roll * 3.0) * inside + rim) * torn * (0.05 + 0.85 * power), 0.4) + 0.5 * lip * torn, 0.0, 1.0) * (1.0 - quay);
-    vec2 f = p + vec2(0.0, 0.05 * uTime); float web = mix(texture2D(tWaves, f / 2.3 + 0.12 * vec2(nn(f * 1.3), nn(f * 1.3 + 7.0))).a * 0.45 + texture2D(tWaves, f.yx / 0.83 + 0.15 * nn(f * 2.9)).a * 0.35 + 0.25 * nn(f * 11.0), 0.62, smoothstep(0.05, 0.4, px)), foam = smoothstep(1.0 - cover, 1.25 - cover, web) * smoothstep(0.0, 0.06, cover);
-    col = mix(col, vec3(0.86, 0.9, 0.92) * light * (0.75 + 0.35 * web), 0.92 * foam);
+    float torn = 0.55 + 0.9 * nn(p * 0.55 + vec2(0.1 * uTime, 0.0)), rim = exp(-off * 1.1) * mix(smoothstep(0.35, 0.75, nn(p * 0.3 + 0.1 * uTime)), 0.7, cove.y), lip = exp(-roll * 22.0) * inside * power, cover = clamp(min((0.75 * exp(-roll * 3.0) * inside + rim) * torn * (0.05 + 0.85 * power), 0.36) + 0.5 * lip * torn, 0.0, 1.0) * (1.0 - quay);
+    // The last of every wave: a thin broken line that creeps up and down the strand, broad where the sea is up.
+    float edge = (off - 0.25 - 0.15 * sin(6.2832 * way) - 0.12 * nn(p * 0.9)) / (0.05 + (0.2 + mix(min(0.35 * px, 0.8), min(0.6 * px, 1.4), cove.w)) * power); cover = max(cover, exp(-edge * edge) * mix(0.62 * smoothstep(0.35, 0.55, nn(p * 0.6)), mix(0.5 + 0.4 * nn(p * 0.7 + 3.0), mix(0.55 + 0.5 * nn(p * 0.16 + 3.0), 1.0, cove.w), smoothstep(0.1, 0.8, px)), smoothstep(0.05, 0.35, power)) * max(cove.y, swell) * (1.0 - quay));
+    vec2 f = p + vec2(0.0, 0.05 * uTime); float web = mix(texture2D(tWaves, f / 2.3 + 0.12 * vec2(nn(f * 1.3), nn(f * 1.3 + 7.0))).a * 0.45 + texture2D(tWaves, f.yx / 0.83 + 0.15 * nn(f * 2.9)).a * 0.35 + 0.25 * nn(f * 11.0), 0.62, 0.6 * smoothstep(0.05, 0.4, px)), foam = smoothstep(1.0 - cover, 1.25 - cover, web) * smoothstep(0.0, 0.06, cover);
+    col = mix(col, vec3(0.86, 0.9, 0.92) * light * (0.75 + 0.35 * web), (0.35 + 0.57 * smoothstep(0.03, 0.3, power)) * foam);
   }
   gl_FragColor = vec4(haze(col, cameraPosition, -E, dist), smoothstep(0.0, 0.035, depth));
 }`;

@@ -6,7 +6,7 @@ import {park} from './cars.js';
 
 // North end of the front, bearing along it to the south, width, depth of the nave, depth of the court.
 export const CHURCH = {x: -703.2, y: 3264.4, a: Math.atan2(-13.2, -3.5), w: 13.66, d: 17.2, deep: 7};
-const WHITE = 0xe4e1da, DOOR = 0x8a4526, FRAME = 0xe2cdb4, BUFF = new THREE.Color(.95, .83, .94), PINK = 0xe3bfa2, DARK = 0x15181a, GATE = 6.85, WALL = .95;
+const WHITE = 0xd3d5d0, DOOR = 0x8a4526, FRAME = 0xe2cdb4, BUFF = new THREE.Color(.95, .83, .94), PINK = 0xe3bfa2, DARK = 0x15181a, GATE = 6.85, WALL = .95;
 
 // Outline of an arched opening: middle u, foot y, width, height to the crown.
 function arch(u, y, w, h) { const p = new THREE.Path(), r = w / 2; p.moveTo(u - r, y); p.lineTo(u - r, y + h - r); p.absarc(u, y + h - r, r, Math.PI, 0, true); p.lineTo(u + r, y); p.closePath(); return p; }
@@ -65,10 +65,23 @@ function belfry() {
   for (const [u, y, k, w] of [[.95, 4.75, .8, .82], [2.35, 5.05, 1, 1.02], [3.62, 4.7, .62, .62], [5.37, 4.85, 1.05, 1.02]]) out.push(['metal', new THREE.LatheGeometry(bell, 14).scale(k, k, k).translate(u, y, z), 0x4f5646], ['wood', box(w + .1, .1, .12, u, y + .05, z), 0x4a3626], ['wood', box(.3 * k, .3 * k, .16, u, y + .2, z), 0x4a3626]);
   return [...out, ...cross(2.25, 6.5, z, .72), ...cross(5.37, 5.84, z, .62, 'lime', CREAM)];
 }
-// Cobbles of the square between the court and the carriageway, laid on the ground.
-function square(at, z, v0, v1, u0, u1) {
-  const p = [], S = .5; for (let u = u0; u < u1; u += S) for (let v = v0; v < v1; v += S) { if (onRoad(...at(u + S / 2, v + S / 2), -.35)) continue; const c = [[u, v], [u, v + S], [u + S, v + S], [u + S, v]].map(([a, b]) => [a, ground(...at(a, b)) - z + .08, b]); for (const k of [0, 1, 2, 0, 2, 3]) p.push(...c[k]); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+// Square between the court and the carriageway: strips of half a metre from the wall to the very rim of the road, each [u, v, v at the rim].
+export function strips(at, v0, v1, u0, u1) {
+  const out = []; for (let k = 0, n = Math.ceil((u1 - u0) / .5); k <= n; k++) { const u = u0 + (u1 - u0) * k / n; let v = v0; while (v < v1 && !onRoad(...at(u, v + .1), .02)) v += .1; out.push([u, v0, Math.min(v, v1)]); }
+  return out;
+}
+const OVER = .14, KERB = .16, ROWS = 24;
+// Its cobbles, over the dust of the roadside, and the kerb that closes them.
+function square(at, z, S) {
+  const quads = (list) => { const p = []; for (const [a, b, c, d] of list) for (const q of [a, b, c, a, c, d]) p.push(...q); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; };
+  const on = (u, v, h) => [u, ground(...at(u, v)) - z + h, v], floor = [], kerb = [], row = (s, q) => on(s[0], s[1] + (s[2] - s[1]) * q / ROWS, OVER);
+  for (let k = 1; k < S.length; k++) if (Math.max(S[k][2] - S[k][1], S[k - 1][2] - S[k - 1][1]) > .2) for (let q = 0; q < ROWS; q++) floor.push([row(S[k - 1], q), row(S[k - 1], q + 1), row(S[k], q + 1), row(S[k], q)]);
+  const rim = S.map(([u, , v]) => [u, v]), first = S[0], last = S.at(-1), side = (s, back) => { const l = Array.from({length: 9}, (_, q) => [s[0], s[1] + (s[2] - s[1]) * q / 8]); return back ? l.reverse() : l; };
+  // Outline of the kerb, its inner edge moved towards the middle of the square.
+  const line = [...side(first), ...rim, ...side(last, true)].filter((p, k, l) => !k || Math.hypot(p[0] - l[k - 1][0], p[1] - l[k - 1][1]) > .05);
+  const inner = line.map((p, k) => { const a = line[Math.max(0, k - 1)], b = line[Math.min(line.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] + (b[1] - a[1]) / l * KERB, p[1] - (b[0] - a[0]) / l * KERB]; });
+  for (let k = 1; k < line.length; k++) { const [a, b, c, d] = [line[k - 1], line[k], inner[k], inner[k - 1]], T = OVER + .05; kerb.push([on(...a, T), on(...b, T), on(...c, T), on(...d, T)], [on(...a, -.2), on(...b, -.2), on(...b, T), on(...a, T)], [on(...d, T), on(...c, T), on(...c, OVER - .02), on(...d, OVER - .02)]); }
+  return [quads(floor), quads(kerb)];
 }
 // Black street lamp with its lantern.
 const lamp = () => [['metal', rod(.05, 3.1, 0, 1.55, 0, 0, 0, 8), DARK], ['metal', rod(.13, .7, 0, .35, 0, 0, 0, 8, .07), DARK], ['metal', rod(.2, .06, 0, 3.6, 0, 0, 0, 4, .04), DARK], ['lime', rod(.09, .42, 0, 3.35, 0, 0, 0, 4, .16), 0x55524a], ['metal', rod(.1, .05, 0, 3.12, 0, 0, 0, 6), DARK]];
@@ -87,7 +100,7 @@ export function annunciation(kit, floors, lights) {
   const {x, y, a, w, d, deep} = CHURCH, at = (u, v) => rect(x, y, a, u, u, v, v)[0], court = rect(x, y, a, -3, w, 0, deep), z = Math.max(...court.map(p => ground(...p)), ground(...at(GATE, 0))) + .05, solid = (u0, u1, v0, v1, top, base) => addSolid(rect(x, y, a, u0, u1, v0, v1), z + top, base === undefined ? undefined : z + base);
   kit.put(building(CHURCH), x, y, z, a); solid(0, w, -d, 0, 9); solid(w / 2 - 2, w / 2 + 2, -d - 2, -d, 5);
   kit.put([['concrete', box(w + 3, 1.2, deep, (w - 3) / 2, -.6, deep / 2), 0xe6dfd2]], x, y, z, a); floors.push({pts: court, z});
-  kit.put([['cobble', square(at, z, deep, deep + 14, -4, w + .5), new THREE.Color(.8, .8, .82)]], x, y, z, a);
+  const [cobbles, kerb] = square(at, z, strips(at, deep, deep + 14, -4, w + .5)); kit.put([['cobble', cobbles, new THREE.Color(.3, .3, .305)], ['concrete', kerb, 0xcfc8ba]], x, y, z, a);
   // Court walls on both sides of the gate, and the return beside the pine.
   const G = .74; kit.put([...courtWall(-3, GATE - G, WALL, 3), ...courtWall(GATE + G, w - .9, WALL, 5)], ...at(0, deep), z, a); solid(-3, GATE - G, deep - .21, deep + .21, WALL); solid(GATE + G, w - .9, deep - .21, deep + .21, WALL);
   kit.put(courtWall(0, deep, WALL, 7), ...at(-3, 0), z, a - Math.PI / 2); solid(-3.21, -2.79, 0, deep, WALL); kit.put(courtWall(0, 3, WALL, 9), ...at(-3, 0), z, a); solid(-3, 0, -.21, .21, WALL);

@@ -19,21 +19,23 @@ const LIME = [[1, 1, 1], [1, .99, .96], [.97, .985, 1], [1, .975, .93], [.93, .9
 // A wanted colour as the factor on a matter's mean.
 const toned = (name, c) => c.map((v, i) => v / tex[name].mean[i]);
 // Dressed stone of doors, windows and corners: [matter, colour].
-const FRAME = [['ashlar', [.37, .3, .22]], ['ashlar', [.32, .265, .205]], ['trachyte', [.27, .25, .22]], ['trachyte', [.2, .19, .175]], ['ashlar', [.41, .34, .26]], ['trachyte', [.33, .28, .22]]].map(([m, c]) => [m, toned(m, c)]);
+const FRAME = [['ashlar', [.27, .185, .105]], ['ashlar', [.215, .145, .085]], ['trachyte', [.2, .175, .14]], ['trachyte', [.15, .135, .115]], ['ashlar', [.31, .225, .135]], ['trachyte', [.235, .18, .12]]].map(([m, c]) => [m, toned(m, c)]);
 // Roofs by the letter read on the aerial photograph.
 const ROOF = {w: [[.66, .65, .61], [.6, .59, .55]], p: [[.44, .41, .36], [.4, .38, .34], [.47, .43, .36]], c: [[.27, .245, .21], [.23, .215, .19], [.31, .275, .23]], t: [[.44, .2, .12], [.38, .19, .12]], '-': [[.4, .38, .34]]}; for (const k in ROOF) ROOF[k] = ROOF[k].map(c => toned('concrete', c));
 // Clay faded by the sun.
 const CLAY = [[.27, .155, .105], [.31, .19, .13], [.23, .14, .1]].map(c => toned('roof_tile', c));
 const BARE = [[.3, .27, .23], [.24, .22, .2], [.36, .3, .22]].map(c => toned('rubble', c));
-const JOIN = {chora: [0x5b3a26, 0x6b4a2e, 0x7d5a3a, 0x3f7f9c, 0x86a9b4, 0xb9c4b0, 0xe6e3d8, 0x9a8468, 0x7f9a94].map(lin), port: [0x2f6fa8, 0x3f86b8, 0x4a7fae, 0x7a5a3c, 0xe8e6de, 0x5f7a63, 0x86a9b4, 0x2b5f8c].map(lin), south: [0x3f7f9c, 0x4a7896, 0x5b8fae, 0x86a9b4, 0x5b3a26, 0xb9c4b0].map(lin)};
+const JOIN = {chora: [0x4a2c1c, 0x57361f, 0x6b4628, 0x3f7f9c, 0x86a9b4, 0xb9c4b0, 0x3d2418, 0x7a5636, 0x7f9a94].map(lin), port: [0x2f6fa8, 0x3f86b8, 0x4a7fae, 0x7a5a3c, 0xe8e6de, 0x5f7a63, 0x86a9b4, 0x2b5f8c].map(lin), south: [0x3f7f9c, 0x4a7896, 0x5b8fae, 0x86a9b4, 0x5b3a26, 0xb9c4b0].map(lin)};
 // Facades and frames of the mansions.
-const FACADE = [[.66, .74, .78], [.95, .8, .58]], TRIM = [['ashlar', toned('ashlar', [.36, .28, .2])], ['ashlar', toned('ashlar', [.42, .33, .23])], ['trachyte', toned('trachyte', [.27, .235, .195])], ['trachyte', toned('trachyte', [.22, .2, .175])]], SASH = [0x4a7896, 0x6f97a8, 0xe6e3d8, 0x8fa9ae, 0x5b3a26, 0x6b4a2e].map(lin);
+const FACADE = [[.66, .74, .78], [.95, .8, .58]], TRIM = [['ashlar', toned('ashlar', [.27, .19, .115])], ['ashlar', toned('ashlar', [.33, .24, .145])], ['trachyte', toned('trachyte', [.21, .175, .135])], ['trachyte', toned('trachyte', [.175, .155, .13])]], SASH = [0x4a7896, 0x6f97a8, 0xe6e3d8, 0x8fa9ae, 0x5b3a26, 0x6b4a2e].map(lin);
 const BAND = [[1, .98, .92], [.95, .78, .5], [.82, .74, .6], [.55, .7, .8]];
 const IRON = [.05, .052, .058];
 
-// Houses read on photographs, by a point inside: height, stone, joinery and openings [x, y of the wall, metres above its foot, width, height, kind, arched]; `over`: stretch carried on corbels, from a point to another, and its height above the higher end.
+// Houses read on photographs, by a point inside: height, stone, joinery and openings [x, y of the wall, metres above its foot, width, height, kind, arched]. `pts`: footprint as the photograph shows it; `upper`: storey carried on corbels, its outline, level and openings.
 export const READ = [
-  {in: [-1352, -1542.4], h: 6.9, stone: 3, join: 0x3a2016, open: [[-1349.4, -1541.2, .12, 1.0, 2.1, 'door'], [-1354.1, -1541.6, 3.5, .7, 1.0, 'window']], over: [[-1350.4, -1541.3], [-1355.2, -1541.7], 2.55]},
+  {in: [-1352, -1542.4], h: 6.6, stone: 3, join: 0x3a2016, open: [[-1348.05, -1541.9, .1, .86, 2.05, 'door'], [-1354.1, -1541.6, 3.5, .7, 1.0, 'window']],
+    upper: {pts: [[-1347.6, -1542.55], [-1347.6, -1541.2], [-1348.25, -1540.55], [-1349.9, -1540.7], [-1350.8, -1541.32], [-1350.8, -1542.55]], z: 220.3, open: [[-1349.1, -1540.63, 1.3, .6, .85]]}},
+  {in: [-1341, -1543], h: 6.5, stone: 1, join: 0x4a2c1c, pts: [[-1344.3, -1541.36], [-1344.3, -1542.55], [-1348.03, -1542.55], [-1348, -1543.4], [-1343.9, -1543.4], [-1343.2, -1543.7], [-1342.5, -1544.4], [-1337.9, -1544.4], [-1337.8, -1541.8]], open: [[-1346.2, -1542.55, 1.1, .7, 1.05, 'window'], [-1340.6, -1541.6, .12, 1, 2.1, 'door'], [-1342.8, -1541.46, 3.3, .75, 1.2, 'window'], [-1339.2, -1541.7, 3.3, .75, 1.2, 'window'], [-1345.6, -1542.55, 3.7, .75, 1.2, 'window']]},
   {in: [-1356.5, -1539.2], h: 7.4, stone: 1, join: 0x4a2c1c, open: [[-1354.6, -1539.6, 3.3, .85, 1.45, 'window'], [-1357.6, -1540.1, 3.2, .85, 1.45, 'window'], [-1354.8, -1539.6, .95, .75, 1.35, 'window', true], [-1357.8, -1540.1, .9, .7, .75, 'window']]},
   {in: [-1365, -1539], h: 12.8, stone: 1, join: 0x4a2c1c, open: [[-1365.6, -1541.35, 3.1, .85, 1.4, 'window'], [-1365.4, -1541.35, .12, 1, 2.1, 'door'], [-1362, -1541, 3.2, .7, 1.1, 'window']]},
 ];
@@ -93,9 +95,9 @@ export function settleHouses(claims = claimed) {
   const tops = new Map(); courts = []; stairs = []; roofs.clear();
   world.houses.forEach((b, s) => {
     if (signed(b.pts) < 0) b.pts.reverse(); b.id = b.of ?? s + 9000; b.chora = old(b); b.cover = covers[s] ?? '-';
-    b.skip = claims(b); b.read = READ.find(r => inPoly(...r.in, b.pts));
+    b.skip = claims(b); b.read = READ.find(r => inPoly(...r.in, b.pts)); if (b.read?.pts) { b.pts = b.read.pts.map(p => [...p]); if (signed(b.pts) < 0) b.pts.reverse(); }
     // A corner on the middle of a lane draws back to leave the way open.
-    if (!b.skip && !b.arch) b.pts = b.pts.map(p => { if (!onRoad(...p, -.5)) return p; const l = Math.hypot(b.x - p[0], b.y - p[1]), at = t => [p[0] + (b.x - p[0]) * t / l, p[1] + (b.y - p[1]) * t / l]; let t = 0; while (t < Math.min(1.4, l / 2) && onRoad(...at(t), -.1)) t += .1; return at(t); });
+    if (!b.skip && !b.arch && !b.read) b.pts = b.pts.map(p => { if (!onRoad(...p, -.5)) return p; const l = Math.hypot(b.x - p[0], b.y - p[1]), at = t => [p[0] + (b.x - p[0]) * t / l, p[1] + (b.y - p[1]) * t / l]; let t = 0; while (t < Math.min(1.4, l / 2) && onRoad(...at(t), -.1)) t += .1; return at(t); });
     // Chora climbs to two or three storeys, highest around the monastery.
     const r = hash(b.of ?? s, 77), near = ramp(150, 60, Math.hypot(b.x + 1368, b.y + 1594)); if (b.chora && !b.church && area(b.pts) > 24) b.h = r < .1 + .22 * near ? 9.1 + r : r < .66 + .3 * near ? 6.1 + .6 * r : b.h;
     if (b.chora && !b.church && below(b) && area(b.pts) > 24) b.h = Math.max(b.h, 6.2); b.grand = grand(b); if (b.grand) b.h = b.grand;
@@ -116,6 +118,7 @@ export function settleHouses(claims = claimed) {
   for (const b of world.houses) if (b.arch && !b.skip) { const near = world.houses.filter(c => c.of === b.of && !c.arch && !c.skip && c.pts.some((p, i) => { const e = c.pts[(i + 1) % c.pts.length]; return b.pts.some(t => segDist(...t, p, e) < .4) || b.pts.some((t, k) => segDist(...p, t, b.pts[(k + 1) % b.pts.length]) < .4); })); if (near.length) { b.roof = Math.min(b.roof, Math.max(...near.map(c => c.roof))); b.skip = b.roof - b.base < .3; } }
   for (const b of world.houses) if (!b.skip) { addRoof(b); addSolid(b.pts, b.roof, b.arch ? b.base : undefined); }
   for (const b of world.houses) if (b.church && !b.skip && (b.apse = apseOf(b))) addSolid(ring10(b.apse.at, b.apse.ra), b.roof);
+  for (const b of world.houses) if (b.read?.upper && !b.skip) addSolid(b.read.upper.pts, b.roof, b.read.upper.z);
   world.houses.forEach((b, s) => { if (!b.skip && b.under && hash(s, 90) < .6) climb(b, s); });
   wallLanes();
 }
@@ -153,6 +156,8 @@ function wallLanes() {
         if (!ok[i]) { i++; continue; } let j = i; while (j + 1 < O.length && ok[j + 1]) j++;
         const run = O.slice(i, j + 1), from = i; i = j + 1; if (run.length < 3 || hash(R, from, 92 + s) < .12) continue;
         const line = run.filter((_, k) => k % 3 === 0 || k === run.length - 1).map(p => [p[0], p[1]]), h = 1.75 + 1.1 * hash(R, from, 93 + s);
+        // A short wall close before a front would mask it and enclose nothing.
+        if (run.length < 9 && run.some(([x, y, n]) => [1.5, 2.5, 3.5].some(t => blocked(x + s * n[0] * t, y + s * n[1] * t, ground(x, y) + .5, .2, 1)))) continue;
         // Each end turns back to the nearest house, else after two metres.
         const tied = [false, false]; for (const [i, [e, put]] of [[run[0], 'unshift'], [run[run.length - 1], 'push']].entries()) { let t = .5; const go = t => [e[0] + s * e[2][0] * t, e[1] + s * e[2][1] * t]; while (t < 6 && !blocked(...go(t), ground(...go(t)) + .3, .05, 1)) t += .5; const q = go(t < 6 ? t + .1 : 2); if (!onRoad(...q, .3)) { line[put](q); tied[i] = t < 6; } }
         if (s < 0) { line.reverse(); tied.reverse(); }
@@ -198,8 +203,10 @@ function drawBlock(kit, b, s, fine, found) {
   // What each wall stands on: ground, or the roof of a lower neighbour; walls hidden by a taller one are left out.
   const foot = E.map(({l}, k) => Math.min(...[.12, .5, .88].map(f => { const q = at(k, l * f, .3), z = floorAt(...q, 1e9, b.pts); return z; }))), hidden = foot.map(z => z > top - .05), zs = b.pts.map(p => ground(...p));
   const free = (x, y, z) => !blocked(x, y, z, .1, .6), front = E.reduce((m, {l}, k) => { const q = at(k, l / 2, .6), v = l * (onRoad(...at(k, l / 2, 1.2), 1) ? 2 : 1); return !hidden[k] && l > 1.6 && v > m[1] && free(...q, ground(...q) + .5) ? [k, v] : m; }, [-1, 1.7])[0];
-  // Convex corners in the open are rounded by hand and lime.
-  const round = b.pts.map((p, k) => { const j = (k + N - 1) % N, a = E[j], c = E[k], turn = Math.atan2(a.n[0] * c.n[1] - a.n[1] * c.n[0], a.n[0] * c.n[0] + a.n[1] * c.n[1]); return fine && !quoins && !b.arch && !hidden[k] && !hidden[j] && turn > .5 && turn < 2.2 && Math.min(a.l, c.l) > 1 ? {turn, r: (chora ? .1 + .16 * hash(seed, k, 62) : .04), cut: 0} : null; });
+  // Convex corners in the open are rounded by hand and lime; one that a neighbour touches stays square, so that no slit opens.
+  const touched = p => ring10(p, .12).some(q => floorAt(...q, 1e9, b.pts) > ground(...q) + .5);
+  const round = b.pts.map((p, k) => { const j = (k + N - 1) % N, a = E[j], c = E[k], turn = Math.atan2(a.n[0] * c.n[1] - a.n[1] * c.n[0], a.n[0] * c.n[0] + a.n[1] * c.n[1]); return fine && !quoins && !b.arch && !hidden[k] && !hidden[j] && turn > .5 && turn < 2.2 && Math.min(a.l, c.l) > 1 && !touched(p) ? {turn, r: (chora ? .1 + .16 * hash(seed, k, 62) : .04), cut: 0} : null; });
+  if (fine) b.soft = round.map(Boolean);
   round.forEach(q => { if (q) q.cut = q.r * Math.tan(q.turn / 2); });
   const rim = [], inner = [], shrunk = grow(b.pts, -.24);
   b.pts.forEach((p, k) => { const q = round[k], j = (k + N - 1) % N; if (!q) { rim.push(p); inner.push(shrunk[k]); return; } const c = [p[0] - E[j].d[0] * q.cut - E[j].n[0] * q.r, p[1] - E[j].d[1] * q.cut - E[j].n[1] * q.r], a0 = Math.atan2(E[j].n[1], E[j].n[0]); for (let i = 0; i <= 3; i++) { rim.push([c[0] + q.r * Math.cos(a0 + q.turn * i / 3), c[1] + q.r * Math.sin(a0 + q.turn * i / 3)]); inner.push(shrunk[k]); } });
@@ -227,13 +234,12 @@ function drawBlock(kit, b, s, fine, found) {
       }
     }
     // Openings and corbelled stretch of a house read on photographs.
-    const reach = ([x, y]) => segDist(x, y, p, b.pts[j]) < .3 && l > 1.5 ? (x - p[0]) * d[0] + (y - p[1]) * d[1] : null; let carried = null;
+    const reach = ([x, y]) => segDist(x, y, p, b.pts[j]) < .3 && l > 1.5 ? (x - p[0]) * d[0] + (y - p[1]) * d[1] : null;
     if (b.read && !kept) {
       O.length = 0; for (const [x, y, up, w, h, kind, arch] of b.read.open) { const t = reach([x, y]); if (t !== null) O.push({t, z: ground(...at(k, t, .3)) + up, w, h, kind, arch, col: join, stoneCol: rock, frame: .17, main: kind === 'door', cornice: kind === 'window' && !arch}); }
-      const [u, w] = (b.read.over || []).slice(0, 2).map(reach); if (u !== undefined && u !== null && w !== null) { const [t0, t1] = u < w ? [u, w] : [w, u], z = Math.max(ground(...at(k, t0, .5)), ground(...at(k, t1, .5))) + b.read.over[2]; carried = {t0, t1, z, top: roof - .1, D: .5, at: at.bind(null, k), holds: o => o.z > z && o.t > t0 && o.t < t1}; }
     }
     // Upper storey carried over the lane on corbels, with the windows of its stretch.
-    const J = kept ? kept.J : b.read ? carried : lane && storeys > 1 && l > 4.2 && !b.grand && !quoins && foot[k] < zs[k] + 1 && hash(seed, k, 66) < .5 ? jetty(b, at.bind(null, k), l, low + H - .12, roof, O, hash(seed, k, 67)) : null;
+    const J = kept ? kept.J : b.read ? null : lane && storeys > 1 && l > 4.2 && !b.grand && !quoins && foot[k] < zs[k] + 1 && hash(seed, k, 66) < .5 ? jetty(b, at.bind(null, k), l, low + H - .12, roof, O, hash(seed, k, 67)) : null;
     if (!kept) {
       (b.walls ||= [])[k] = {O: [...O], J}; const block = (t0, t1, D, z, top) => addSolid([at(k, t0, D), at(k, t1, D), at(k, t1, 0), at(k, t0, 0)], top, z);
       if (J) block(J.t0, J.t1, J.D, J.z, J.top); for (const o of O) if (o.balcony) { const [t0, t1] = ledge(o, l); block(t0, t1, LEDGE, o.z - .2, o.z + .95); }
@@ -260,14 +266,15 @@ function drawBlock(kit, b, s, fine, found) {
       // Climbing plant, clear of the doors and windows, where the lane leaves it room.
       const R = .55 + .3 * hash(s, k, 34), up = z + 1.9 + .8 * hash(s, k, 33), m = [.7, .3, .5, .85, .15].map(f => f * l).find(m => m > R + .1 && m < l - R - .1 && O.every(o => Math.abs(o.t - m) > o.w / 2 + .55));
       if (m && T > .2 && hash(s, k, 32) < .12 && up < top && [-R, 0, R].every(e => !blocked(...at(k, m + e, .4 + 2 * R), z + 1, .1, 1.5) && !blocked(...at(k, m + e, .4 + R), z + 1, .1, 1.5))) { found.flowers.push([...at(k, m, .4), up, R, hash(s, k, 35)]); climbers.push(Math.min(9, ...O.map(o => Math.abs(o.t - m) - o.w / 2))); }
-      if (T > .4 && hash(s, k, 36) < .14 && !onRoad(...at(k, l * .88, .42), .1)) found.pots.push([...at(k, l * .88, .42), hash(s, k, 37)]);
+      if (T > .4 && !b.read && hash(s, k, 36) < .14 && !onRoad(...at(k, l * .88, .42), .1)) found.pots.push([...at(k, l * .88, .42), hash(s, k, 37)]);
     }
   });
   // Rounded corners, the soft rim of the parapet and its inner face, the roof.
-  round.forEach((q, k) => { if (q) kit.corner(wall, b.pts[k], E[(k + N - 1) % N], E[k], q.cut, Math.min(foot[k], foot[(k + N - 1) % N], zs[k]) - 1, top - .05, coat); });
+  round.forEach((q, k) => { if (q) kit.corner(wall, b.pts[k], E[(k + N - 1) % N], E[k], q.cut, Math.min(foot[k], foot[(k + N - 1) % N], zs[k]) - 1, top - .05, coat, 6); });
   const cap = grow(rim, -.05);
   if (fine) { kit.skin(plain, rim, top - .05, cap, top, tint); ring(kit, plain, cap, inner, top, tint); } else detail(kit, () => ring(kit, plain, rim, inner, top, tint));
   if (!hip) { afar(kit, () => kit.flat('concrete', b.pts, top - .02, pick(ROOF[b.church ? 'w' : b.cover], hash(seed, 62)))); detail(kit, () => { shrunk.forEach((p, k) => { const q = shrunk[(k + 1) % N]; kit.poly(plain, [[...q, roof], [...p, roof], [...p, top], [...q, top]], tint); }); kit.flat('concrete', shrunk, roof + .01, pick(ROOF[b.church ? 'w' : b.cover], hash(seed, 62))); }); }
+  if (b.read?.upper) upperStorey(kit, b, top + .22, {wall, coat, tint, plain, dressed, rock, join, fine});
   if (b.arch) vault(kit, b, E, at, hidden, tint, rock, fine, plain, dressed);
   if (hip) tiled(kit, b.pts, roof + .1, pick(CLAY, hash(seed, 63)));
   else if (b.church) church(kit, b, roof, fine);
@@ -296,8 +303,27 @@ function drawJetty(kit, {t0, t1, z, top, D, at}, O, {wall, coat, tint, plain, dr
   if (fine) facade(kit, kit, a, e, [z, z], top, own, {wall, col: coat, stone: dressed, stoneCol: rock, deep: .24, proud: .035, plain: true});
   else { kit.poly(wall, [[...a, z], [...e, z], [...e, top], [...a, top]], coat); for (const o of O) flatOpening(kit, (t, y, u) => [...at(t, D + u), y], o, dressed, join); }
   kit.poly(wall, [[...e, z], [...i, z], [...i, top], [...e, top]], coat); kit.poly(wall, [[...j, z], [...a, z], [...a, top], [...j, top]], coat); kit.flat(plain, [a, e, i, j], top, tint); kit.poly(plain, [[...j, z], [...i, z], [...e, z], [...a, z]], tint);
-  // Rounded corbels, thicker at the wall.
-  const N = Math.round((t1 - t0) / .52); if (fine) for (let c = 0; c <= N; c++) { const t = t0 + .1 + (t1 - t0 - .36) * c / N; [[D - .04, .14], [D * .68, .27], [D * .36, .4]].forEach(([o, h], n) => kit.prism(plain, [at(t, o), at(t + .16, o), at(t + .16, 0), at(t, 0)], z - h, z - (n ? h - .13 : 0) + .005, tint, {bottom: true})); }
+  if (fine) corbels(kit, at, t0 + .1, t1 - .1, D, z, plain, tint);
+}
+// Tapered corbels along a wall under what stands out by D; `clear(t)`: nothing below that they would mask.
+const corbels = (kit, at, t0, t1, D, z, plain, tint, clear = () => true) => {
+  const N = Math.max(1, Math.round((t1 - t0) / .5)), S = [[0, -.36], [D * .4, -.3], [D * .75, -.2], [D - .04, -.1], [D - .04, .005], [0, .005]];
+  for (let c = 0; c <= N; c++) {
+    const t = t0 + (t1 - t0 - .16) * c / N; if (!clear(t + .08)) continue; const side = t => S.map(([o, h]) => [...at(t, o), z + h]), A = side(t), B = side(t + .16);
+    kit.poly(plain, A, tint); kit.poly(plain, [...B].reverse(), tint); for (let k = 1; k < 5; k++) kit.poly(plain, [A[k - 1], B[k - 1], B[k], A[k]], tint);
+  }
+};
+// Storey of its own outline over the foot of a house, corbels under what stands out.
+function upperStorey(kit, b, top, {wall, coat, tint, plain, dressed, rock, join, fine}) {
+  const {z, open} = b.read.upper, P = signed(b.read.upper.pts) < 0 ? [...b.read.upper.pts].reverse() : b.read.upper.pts;
+  P.forEach((p, k) => {
+    const e = P[(k + 1) % P.length], {l, d, n} = along(p, e), own = open.filter(([x, y]) => segDist(x, y, p, e) < .3).map(([x, y, up, w, h]) => ({t: (x - p[0]) * d[0] + (y - p[1]) * d[1], z: z + up, w, h, kind: 'window', col: join, stoneCol: rock, frame: .15})), at = (t, o) => [p[0] + d[0] * t + n[0] * o, p[1] + d[1] * t + n[1] * o];
+    if (fine) facade(kit, kit, p, e, [z, z], top, own, {wall, col: coat, stone: dressed, stoneCol: rock, deep: .24, proud: .035, plain: true}); else { kit.poly(wall, [[...p, z], [...e, z], [...e, top], [...p, top]], coat); for (const o of own) flatOpening(kit, (t, y, u) => [...at(t, u), y], o, dressed, join); }
+    const inward = inPoly(...at(l / 2, -.75), b.pts) && !inPoly(...at(l / 2, .05), b.pts); if (fine && inward && l > .8) corbels(kit, (t, o) => at(t, o - .5), 0, l, .5, z, plain, tint, t => b.read.open.every(([x, y, , w, , kind]) => kind !== 'door' || Math.hypot(x - at(t, -.5)[0], y - at(t, -.5)[1]) > w / 2 + .3));
+    // Dark line of tiles along the eaves, and the cable below.
+    if (fine) { kit.prism('trachyte', [at(-.03, .07), at(l + .03, .07), at(l + .03, -.2), at(-.03, -.2)], top, top + .07, rock, {bottom: true}); kit.poly('metal', [[...at(0, .03), z + .14], [...at(l, .03), z + .14], [...at(l, .03), z + .175], [...at(0, .03), z + .175]], IRON); }
+  });
+  kit.flat('concrete', P, top + .02, pick(ROOF.w, .3)); kit.flat(plain, P, z, tint, true);
 }
 // Limewash brushed from the foot of the wall onto the paving.
 function skirt(kit, at, l, tint, s, k, turn = [0, 0], doors = []) {
@@ -305,9 +331,13 @@ function skirt(kit, at, l, tint, s, k, turn = [0, 0], doors = []) {
   // Stretches between the door steps, each cut in strips; the width is even at the corners, where two walls meet.
   const ends = [0, ...doors.flatMap(([a, b]) => [a, b]).sort((a, b) => a - b), l];
   for (let r = 0; r < ends.length; r += 2) {
-    const u = ends[r], v = ends[r + 1], m = Math.ceil((v - u) / 1.6); if (v - u < .15) continue;
-    const w = t => (t === 0 || t === m ? .15 : .1 + .12 * hash(s, k + 11 * r, 100 + t)), slide = t => t === 0 && u === 0 ? -.15 * turn[0] : t === m && v === l ? .15 * turn[1] : 0;
-    for (let t = 0; t < m; t++) { const a = u + (v - u) * t / m, e = u + (v - u) * (t + 1) / m, A = at(a, .1), B = at(e, .1); if (blocked(...at((a + e) / 2, .35), Math.max(ground(...A), ground(...B)), .1, .5)) continue; const o = at(a + slide(t), w(t)), q = at(e + slide(t + 1), w(t + 1)); kit.poly('limewash', [[...o, ground(...o) + .115], [...q, ground(...q) + .115], [...at(e, .005), ground(...B) + .19], [...at(a, .005), ground(...A) + .19]], tint); }
+    const u = ends[r], v = ends[r + 1], m = Math.ceil((v - u) / 1.1); if (v - u < .15) continue;
+    const w = t => t === 0 || t === m ? .17 : .13 + .08 * hash(s, k + 11 * r, 100 + t), rise = t => t === 0 || t === m ? 1 : .8 + .4 * hash(s, k + 11 * r, 120 + t), slide = t => t === 0 && u === 0 ? Math.max(0, -turn[0]) : t === m && v === l ? Math.min(0, turn[1]) : 0, open = (a, e) => !blocked(...at((a + e) / 2, .35), Math.max(ground(...at(a, .1)), ground(...at(e, .1))), .1, .5);
+    // Hollow curve from the stones up the wall: [part of the width, height].
+    const C = [[1, .06], [.55, .1], [.25, .18], [.08, .3], [.02, .46]], put = (row, M) => { for (let c = 1; c < C.length; c++) for (let i = 0; i < M; i++) kit.poly('limewash', [row(c - 1, i), row(c - 1, i + 1), row(c, i + 1), row(c, i)], tint); }, lay = (x, h, f) => [...x, ground(...x) + h * (h > .15 ? f : 1)];
+    for (let t = 0; t < m; t++) { const a = u + (v - u) * t / m, e = u + (v - u) * (t + 1) / m; if (open(a, e)) put((c, i) => { const [f, h] = C[c], o = f * w(t + i); return lay(at((i ? e : a) + slide(t + i) * o, o), h, rise(t + i)); }, 1); }
+    // Rounded ends: half of an outward corner, or a quarter turn beside a door.
+    for (const [t, sign, half] of [[u, -1, u === 0 ? Math.atan(Math.max(0, turn[0])) : Math.PI / 2], [v, 1, v === l ? Math.atan(Math.max(0, turn[1])) : Math.PI / 2]]) if (half > .05 && open(t - sign * .1, t - sign * .3)) put((c, i) => { const q = half * (sign > 0 ? i : 2 - i) / 2, [f, h] = C[c], o = f * .17; return lay(at(t + sign * Math.sin(q) * o, Math.cos(q) * o), h, 1); }, 2);
   }
 }
 // Depth of a balcony, and its stretch of the wall.
@@ -392,7 +422,7 @@ function church(kit, b, roof, fine) {
 
 // Court wall with a soft crest, or its gate.
 function drawCourt(kit, c, fine) {
-  const {l, d, n} = along(c.a, c.b), T = THICK, low = Math.min(c.za, c.zb) - .8, bare = hash(c.id >> 4, 96) < .03, tint = bare ? pick(BARE, hash(c.id >> 4, 95)) : pick(LIME.slice(0, 4), hash(c.id >> 4, 95)), wall = bare ? 'rubble' : hash(c.id >> 4, 94) < .12 ? 'plaster_old' : 'limewash', at = (t, o) => { const f = t / l, k = -o / T, i = o > 0 || c.gate ? [n[0] * o, n[1] * o] : [0, 1].map(e => k * ((c.P[3][e] - c.a[e]) * (1 - f) + (c.P[2][e] - c.b[e]) * f)); return [c.a[0] + d[0] * t + i[0], c.a[1] + d[1] * t + i[1]]; }, za = c.za + c.h, zb = c.zb + c.h;
+  const {l, d, n} = along(c.a, c.b), T = THICK, low = Math.min(...[0, 1, 2, 3].map(k => ground(...c.P[k])), ground(c.x, c.y)) - .8, bare = hash(c.id >> 4, 96) < .03, tint = bare ? pick(BARE, hash(c.id >> 4, 95)) : pick(LIME.slice(0, 4), hash(c.id >> 4, 95)), wall = bare ? 'rubble' : hash(c.id >> 4, 94) < .12 ? 'plaster_old' : 'limewash', at = (t, o) => { const f = t / l, k = -o / T, i = o > 0 || c.gate ? [n[0] * o, n[1] * o] : [0, 1].map(e => k * ((c.P[3][e] - c.a[e]) * (1 - f) + (c.P[2][e] - c.b[e]) * f)); return [c.a[0] + d[0] * t + i[0], c.a[1] + d[1] * t + i[1]]; }, za = c.za + c.h, zb = c.zb + c.h;
   if (c.gate) { const z = Math.max(c.za, c.zb), top = z + 2.72, [dressed, rock] = pick(FRAME, hash(c.id, 97)), o = {t: l / 2, z: z + .1, w: .98, h: 2.02, kind: 'door', frame: .17, col: pick(JOIN.chora, hash(c.id, 98)), cornice: true, arch: hash(c.id, 99) < .3}; if (fine) { facade(kit, kit, c.a, c.b, low, top, [o], {wall, col: tint, stone: dressed, stoneCol: rock, plain: true}); kit.prism(dressed, [at(l / 2 - .8, .36), at(l / 2 + .8, .36), at(l / 2 + .8, 0), at(l / 2 - .8, 0)], Math.min(c.za, c.zb) - .4, z + .08, rock); } else { kit.poly(wall, [[...c.a, low], [...c.b, low], [...c.b, top], [...c.a, top]], tint); flatOpening(kit, (t, z, u) => [...at(t, u), z], {...o, stoneCol: rock}, dressed, o.col); } kit.poly(wall, [[...c.P[2], low], [...c.P[3], low], [...c.P[3], top], [...c.P[2], top]], tint); for (const t of [0, l]) { const Q = [[...at(t, 0), low], [...at(t, -T), low], [...at(t, -T), top], [...at(t, 0), top]]; kit.poly(wall, t ? Q : Q.reverse(), tint); } kit.flat(wall, c.P, top, tint); return; }
   // Section of the wall: foot, shoulders, crest.
   const S = [[0, null], [0, -.12], [-.07, -.02], [-T / 2, .03], [-T + .07, -.02], [-T, -.12], [-T, null]], z = (h, u) => h === null ? low : u + h; for (let k = 1; k < S.length; k++) { if (!fine && k > 1 && k < 6 && k !== 3) continue; const [[o0, h0], [o1, h1]] = fine || k !== 3 ? [S[k - 1], S[k]] : [S[1], S[5]]; kit.poly(wall, [[...at(0, o0), z(h0, za)], [...at(l, o0), z(h0, zb)], [...at(l, o1), z(h1, zb)], [...at(0, o1), z(h1, za)]], tint); }

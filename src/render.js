@@ -86,8 +86,8 @@ export const DEPTH = `uniform sampler2D tDepth; uniform vec2 uSpan; uniform vec2
 // Air between the eye and a thing `m` metres away along `d`: it takes blue away first and gives back the light of the sky beside it.
 export const HAZE = `
   uniform float uMist;
-  // Past some seven kilometres the haze thickens: far islands fade into the foot of the sky.
-  vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = 3.2e-5 * smoothstep(7.0e3, 3.0e4, m) + vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + uMist * exp(-h / 900.0), gone = exp(-k * m); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone); }
+  // Past some seven kilometres the haze thickens and stays a little darker than the sky: far islands are blue-grey ranges.
+  vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = 3.2e-5 * smoothstep(7.0e3, 3.0e4, m) + vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + uMist * exp(-h / 900.0), gone = exp(-k * m); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone) * (1.0 - 0.2 * smoothstep(7.0e3, 2.0e4, m)); }
 `;
 // Red: openness to the sky; green: depth; blue: sun let through by what stands close by.
 const occlusion = (n, defines) => full(`varying vec2 vUv; uniform vec2 uPx; uniform vec3 uDir; uniform mat3 uTurn; ` + DEPTH + `
@@ -100,7 +100,7 @@ const occlusion = (n, defines) => full(`varying vec2 vUv; uniform vec2 uPx; unif
     vec3 a = abs(l - z) < abs(r - z) ? p - at(me - dx, l) : at(me + dx, r) - p, c = abs(b - z) < abs(t - z) ? p - at(me - dy, b) : at(me + dy, t) - p, N = normalize(cross(a, c));
     // Corners are looked for within reach of an arm close by, of a house far away.
     float R = clamp(0.5 + z * 0.07, 0.6, 9.0), reach = min(R / (z * uSpan.y) * 0.5, 0.22), turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), sum = 0.0;
-    for (int i = 0; i < ${n}; i++) { float f = (float(i) + 0.5) / ${n}.0, w = turn + float(i) * 2.399963; vec2 uv = mid(vUv + vec2(cos(w) * uSpan.y / uSpan.x, sin(w)) * reach * f); float q = far(uv); vec3 v = at(uv, q) - p; float d2 = dot(v, v), near = 1.0 - smoothstep(0.4 * R * R, 2.2 * R * R, d2); sum += near * max(0.0, dot(v, N) - 0.012 * z * uSpan.y - 0.01) / (sqrt(d2) + 1e-3) * step(1e-6, d2); }
+    for (int i = 0; i < ${n}; i++) { float f = pow((float(i) + 0.5) / ${n}.0, 1.6), w = turn + float(i) * 2.399963; vec2 uv = mid(vUv + vec2(cos(w) * uSpan.y / uSpan.x, sin(w)) * reach * f); float q = far(uv); vec3 v = at(uv, q) - p; float d2 = dot(v, v), near = 1.0 - smoothstep(0.4 * R * R, 2.2 * R * R, d2); sum += near * max(0.0, dot(v, N) - 0.012 * z * uSpan.y - 0.01) / (sqrt(d2) + 1e-3) * step(1e-6, d2); }
     // A short walk towards the sun finds the pebble, the sill or the stem that hides it.
     float sun = 1.0; vec3 L = uDir * uTurn; if (z < 60.0 && dot(N, L) > 0.05) { float arm = 0.12 + z * 0.02; vec3 o = p + N * (0.004 + z * 0.0012); for (int i = 0; i < 8; i++) { vec3 q = o + L * arm * (float(i) + fract(turn * 0.159155 + 0.5)) / 8.0; vec2 uv = q.xy / (-q.z * uSpan) * 0.5 + 0.5; float gap = -q.z - far(mid(uv)); if (gap > 0.002 + z * 0.0008 && gap < arm * 0.7) { sun = smoothstep(35.0, 60.0, z); break; } } }
     gl_FragColor = vec4(pow(clamp(1.0 - sum * 1.9 / ${n}.0, 0.0, 1.0), 1.5), z, sun, 1.0);
@@ -121,7 +121,8 @@ const lay = defines => full(`varying vec2 vUv; uniform sampler2D tScene, tAo, uH
     if (z < uRange.y * 0.97) { vec3 ray = uTurn * at(vUv, 1.0); float len = length(ray); vec3 P = uEye + ray * z;
       // Hills keep the sun off all that stands under the line of light they cut.
       vec2 g = (vec2(P.x, -P.z) - uGround.xy) / uGround.zw; if (g == clamp(g, 0.0, 1.0)) { float soft = 1.5 + 0.004 * z; sun *= smoothstep(-soft, soft, P.y - texture2D(uHills, g).r - 1.0); }
-      c *= mix(sun, open, s.a); c = haze(c, uEye, ray / len, z * len); }
+      // Tight corners also lose a part of the direct light: grain and joints too fine for the shadow maps.
+      c *= mix(sun * mix(1.0, open, 0.8), open, s.a); c = haze(c, uEye, ray / len, z * len); }
     gl_FragColor = vec4(c, 1.0);
   }`, {...behind, tAo: {value: null}, uHalf: {value: new THREE.Vector2()}, uLut, uDir, uHills, uGround}, {defines});
 const develop = () => full(`varying vec2 vUv; uniform sampler2D tMap, tBloom; uniform float uExposure;
@@ -130,6 +131,8 @@ const develop = () => full(`varying vec2 vUv; uniform sampler2D tMap, tBloom; un
   void main() {
     vec3 c = mix(texture2D(tMap, vUv).rgb, texture2D(tBloom, vUv).rgb, 0.022);
     c *= uExposure; c = min(film(max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.16), 0.0)) * 1.1, 1.0); c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(0.41666)) - 0.055, step(0.0031308, c));
+    // A lens: corners a little darker, a trace of grain.
+    c *= 1.0 - 0.07 * pow(length(vUv - 0.5) * 1.414, 3.0); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
   }`, {tMap: {value: null}, tBloom: {value: null}, uExposure: {value: 1.0}});

@@ -17,7 +17,7 @@ export async function picture(url) {
   const at = URL.createObjectURL(await (await get(url)).blob());
   try { return await show(at); } finally { URL.revokeObjectURL(at); }
 }
-// A texture that shows its picture as soon as it is there.
-export function texture(url) {
-  const t = new THREE.Texture(); picture(url).then(im => { t.image = im; t.needsUpdate = true; }, e => console.warn(e.message)); return t;
+// A texture that shows its picture as soon as it is there; asked for once `after` is settled.
+export function texture(url, after) {
+  const t = new THREE.Texture(); Promise.resolve(after).then(() => picture(url)).then(im => { t.image = im; t.needsUpdate = true; }, e => console.warn(e.message)); return t;
 }

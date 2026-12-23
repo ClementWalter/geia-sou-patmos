@@ -46,8 +46,8 @@ export const PLANTED =  [
   ...bushes([[-1692, -1010], [-1650, -1012], [-1648, -968], [-1690, -964]], 2.3, ['mastic', 'mastic', 'spurge', 'mastic', 'oleander', 'thyme'], .6, 1.05),
   ...bushes([[-1661, -992], [-1658, -999], [-1677, -1008], [-1681, -1001]], 1.5, ['mastic', 'spurge', 'mastic', 'twigs', 'bougainvillea', 'mastic'], .5, .85),
   [-1662, -1000, 1.1, 'bougainvillea'], [-1664, -1003, 1.3, 'bougainvillea'], [-1666, -1006, 1.1, 'bougainvillea'], [-1667.5, -1001, 1.1, 'bougainvillea'], [-1669, -1004.5, 1.2, 'bougainvillea'], [-1668, -992, .8, 'cypress'], [-1672, -998, .75, 'cypress'],
-  // Psili Ammos: three round tamarisks of unequal height with sand between them, the tallest in front, and two low bushes at their left; then the line along the beach.
-  [-1441, -4867, 5.3, 'tamariskRound', 9.4, [.86, .98, .66]], [-1460, -4868, 4.2, 'tamariskRound', 7.6, DEEP], [-1444, -4885, 4.3, 'tamariskRound', 8.8, [.92, .9, .74]], [-1428, -4880.5, 2.4, 'mastic', 3.2, DEEP], [-1453.5, -4911, 2.1, 'tamarisk', 2.8, DEEP],
+  // Psili Ammos: five tamarisks of unequal height grown into each other by the huts, the broadest in front, a dark one behind the awning; small loners towards the rock; then the line along the beach.
+  [-1441, -4868, 5.2, 'tamariskHeads', 9.4, [1.5, 1.42, .72]], [-1445.5, -4875.8, 4.6, 'tamariskHeads', 8.2, [1.62, 1.46, .78]], [-1444, -4883.5, 3.5, 'tamariskHeads', 6.4, [1.5, 1.36, .78]], [-1453, -4874, 4.5, 'tamariskHeads', 9, [1.36, 1.36, .7]], [-1459, -4869, 4.3, 'tamariskHeads', 7.6, [1, 1.08, .68]], [-1449, -4893.5, 2.3, 'tamariskHeads', 4.1, [1.4, 1.36, .74]], [-1457, -4902, 1.9, 'tamarisk', 3, DEEP], [-1428, -4880.5, 2.4, 'mastic', 3.2, DEEP], [-1453.5, -4911, 2.1, 'tamarisk', 2.8, DEEP],
   ...[[-1482, -4935, 3.6], [-1476, -4953, 4.4], [-1490, -4977, 4.2], [-1489, -4997, 4.2], [-1493, -5011, 3], [-1503, -5027, 4.6], [-1515, -5043, 3.8], [-1448, -5040, 2.6]].map(([x, y, r]) => [x, y, r * 1.3]),
   // Meloi; the first tree leans over the sand.
   [-729.9, 1012.4, 8, 'tamariskTall', 11, null, 3.26],

@@ -1,0 +1,964 @@
+{
+ "clerk": {
+  "who": {
+   "fr": "Au comptoir de location",
+   "en": "At the rental counter",
+   "el": "Στον πάγκο ενοικιάσεων"
+  },
+  "start": [
+   {
+    "has": "keys",
+    "node": "again"
+   },
+   {
+    "node": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "line": {
+     "fr": "Bonjour ! Vous cherchez un scooter, ou votre chemin ?",
+     "en": "Hello! Are you looking for a scooter, or for the way?",
+     "el": "Γεια σας! Ψάχνετε σκούτερ ή τον δρόμο σας;"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je voudrais un scooter",
+       "en": "I'd like a scooter",
+       "el": "Θα ήθελα ένα σκούτερ"
+      },
+      "to": "engine"
+     },
+     {
+      "text": {
+       "fr": "Je cherche mon chemin",
+       "en": "I'm looking for the way",
+       "el": "Ψάχνω τον δρόμο"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Au revoir",
+       "en": "Goodbye",
+       "el": "Αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "engine": {
+    "line": {
+     "fr": "J'ai des 50 et des 125. Le 125 roule plus vite, le 50 est plus tranquille.",
+     "en": "I have 50s and 125s. The 125 is faster, the 50 is gentler.",
+     "el": "Έχω 50άρια και 125άρια. Το 125 πάει πιο γρήγορα, το 50 είναι πιο ήρεμο."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Le 50, pour flâner",
+       "en": "The 50, to take it easy",
+       "el": "Το 50, για βόλτα"
+      },
+      "to": "taken",
+      "do": "rent:50"
+     },
+     {
+      "text": {
+       "fr": "Le 125, pour aller loin",
+       "en": "The 125, to go far",
+       "el": "Το 125, για μακριά"
+      },
+      "to": "taken",
+      "do": "rent:125"
+     },
+     {
+      "text": {
+       "fr": "Pas aujourd'hui",
+       "en": "Not today",
+       "el": "Όχι σήμερα"
+      },
+      "to": "hello"
+     }
+    ]
+   },
+   "taken": {
+    "line": {
+     "fr": "Voici les clés. Il vous attend devant la porte. Bonne route !",
+     "en": "Here are the keys. It's waiting outside the door. Have a good ride!",
+     "el": "Ορίστε τα κλειδιά. Σας περιμένει έξω από την πόρτα. Καλό δρόμο!"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Où me conseillez-vous d'aller ?",
+       "en": "Where should I go?",
+       "el": "Πού να πάω;"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "again": {
+    "line": {
+     "fr": "Alors, cette promenade ?",
+     "en": "So, how is the ride?",
+     "el": "Λοιπόν, πώς πάει η βόλτα;"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je rends le scooter",
+       "en": "I'm returning the scooter",
+       "el": "Επιστρέφω το σκούτερ"
+      },
+      "to": "back",
+      "do": "giveBack"
+     },
+     {
+      "text": {
+       "fr": "J'en voudrais un autre",
+       "en": "I'd like a different one",
+       "el": "Θα ήθελα ένα άλλο"
+      },
+      "to": "engine"
+     },
+     {
+      "text": {
+       "fr": "Je cherche mon chemin",
+       "en": "I'm looking for the way",
+       "el": "Ψάχνω τον δρόμο"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Au revoir",
+       "en": "Goodbye",
+       "el": "Αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "back": {
+    "line": {
+     "fr": "Merci ! Revenez quand vous voulez.",
+     "en": "Thank you! Come back any time.",
+     "el": "Ευχαριστώ! Ελάτε ξανά όποτε θέλετε."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je cherche mon chemin",
+       "en": "I'm looking for the way",
+       "el": "Ψάχνω τον δρόμο"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Au revoir",
+       "en": "Goodbye",
+       "el": "Αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "where": {
+    "line": {
+     "fr": "Où voulez-vous aller ? Je vous le marque sur la petite carte.",
+     "en": "Where do you want to go? I'll mark it on your small map.",
+     "el": "Πού θέλετε να πάτε; Θα σας το σημειώσω στον μικρό χάρτη."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "À la grotte de l'Apocalypse",
+       "en": "To the Cave of the Apocalypse",
+       "el": "Στο Σπήλαιο της Αποκάλυψης"
+      },
+      "to": "cave",
+      "do": "mark:apocalypse"
+     },
+     {
+      "text": {
+       "fr": "À Chora",
+       "en": "To Chora",
+       "el": "Στη Χώρα"
+      },
+      "to": "chora",
+      "do": "mark:chora"
+     },
+     {
+      "text": {
+       "fr": "À la plage",
+       "en": "To the beach",
+       "el": "Στην παραλία"
+      },
+      "to": "beach"
+     },
+     {
+      "text": {
+       "fr": "Non merci",
+       "en": "No, thank you",
+       "el": "Όχι, ευχαριστώ"
+      },
+      "to": null
+     }
+    ]
+   },
+   "beach": {
+    "line": {
+     "fr": "Il y en a tout autour de l'île. Laquelle ?",
+     "en": "They're all around the island. Which one?",
+     "el": "Υπάρχουν γύρω γύρω στο νησί. Ποια;"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Meloi, tout près",
+       "en": "Meloi, close by",
+       "el": "Μελόι, εδώ κοντά"
+      },
+      "to": "meloi",
+      "do": "mark:meloi"
+     },
+     {
+      "text": {
+       "fr": "Grikos, au sud-est",
+       "en": "Grikos, in the south-east",
+       "el": "Γροίκος, νοτιοανατολικά"
+      },
+      "to": "grikos",
+      "do": "mark:grikos"
+     },
+     {
+      "text": {
+       "fr": "Lambi, au nord",
+       "en": "Lambi, in the north",
+       "el": "Λάμπη, στον βορρά"
+      },
+      "to": "lambi",
+      "do": "mark:lambi"
+     },
+     {
+      "text": {
+       "fr": "Psili Ammos, au sud",
+       "en": "Psili Ammos, in the south",
+       "el": "Ψιλή Άμμος, στον νότο"
+      },
+      "to": "psili",
+      "do": "mark:psili"
+     }
+    ]
+   },
+   "cave": {
+    "line": {
+     "fr": "Prenez la route de Chora : la grotte est à mi-pente.",
+     "en": "Take the road to Chora: the cave is halfway up.",
+     "el": "Πάρτε τον δρόμο για τη Χώρα: το σπήλαιο είναι στη μέση της ανηφόρας."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je cherche un autre endroit",
+       "en": "I'm looking for another place",
+       "el": "Ψάχνω κι άλλο μέρος"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "chora": {
+    "line": {
+     "fr": "Toujours en montant, vers le sud. Le monastère se voit de loin.",
+     "en": "Keep going up, to the south. You can see the monastery from afar.",
+     "el": "Όλο ανηφόρα, προς τον νότο. Το μοναστήρι φαίνεται από μακριά."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je cherche un autre endroit",
+       "en": "I'm looking for another place",
+       "el": "Ψάχνω κι άλλο μέρος"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "meloi": {
+    "line": {
+     "fr": "Au nord-est de Skala, avec des tamaris au bord de l'eau.",
+     "en": "North-east of Skala, with tamarisks at the water's edge.",
+     "el": "Βορειοανατολικά της Σκάλας, με αλμυρίκια δίπλα στο νερό."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je cherche un autre endroit",
+       "en": "I'm looking for another place",
+       "el": "Ψάχνω κι άλλο μέρος"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "grikos": {
+    "line": {
+     "fr": "Une baie ronde, au sud-est, abritée par un îlot.",
+     "en": "A round bay in the south-east, sheltered by an islet.",
+     "el": "Ένας στρογγυλός κόλπος νοτιοανατολικά, προστατευμένος από ένα νησάκι."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je cherche un autre endroit",
+       "en": "I'm looking for another place",
+       "el": "Ψάχνω κι άλλο μέρος"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "lambi": {
+    "line": {
+     "fr": "Tout au nord. Les galets de couleur se regardent, mais ils restent sur la plage.",
+     "en": "Far in the north. Look at the coloured pebbles, but leave them on the beach.",
+     "el": "Στον βορρά, στην άκρη. Τα χρωματιστά βότσαλα τα κοιτάμε, αλλά μένουν στην παραλία."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je cherche un autre endroit",
+       "en": "I'm looking for another place",
+       "el": "Ψάχνω κι άλλο μέρος"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "psili": {
+    "line": {
+     "fr": "Au sud, après Diakofti. La fin du chemin se fait à pied.",
+     "en": "In the south, past Diakofti. The last stretch is on foot.",
+     "el": "Στον νότο, μετά το Διακόφτι. Το τελευταίο κομμάτι γίνεται με τα πόδια."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Je cherche un autre endroit",
+       "en": "I'm looking for another place",
+       "el": "Ψάχνω κι άλλο μέρος"
+      },
+      "to": "where"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   }
+  }
+ },
+ "waiter": {
+  "who": {
+   "fr": "Le serveur",
+   "en": "The waiter",
+   "el": "Ο σερβιτόρος"
+  },
+  "start": [
+   {
+    "has": "coffee",
+    "node": "served"
+   },
+   {
+    "node": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "line": {
+     "fr": "Bonjour ! Installez-vous où vous voulez. Je vous sers quelque chose ?",
+     "en": "Hello! Sit wherever you like. Can I get you something?",
+     "el": "Γεια σας! Καθίστε όπου θέλετε. Να σας φέρω κάτι;"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Un freddo, s'il vous plaît",
+       "en": "A freddo, please",
+       "el": "Έναν φρέντο, παρακαλώ"
+      },
+      "to": "sugar"
+     },
+     {
+      "text": {
+       "fr": "Un freddo, c'est quoi ?",
+       "en": "What is a freddo?",
+       "el": "Τι είναι ο φρέντο;"
+      },
+      "to": "what"
+     },
+     {
+      "text": {
+       "fr": "Rien, merci",
+       "en": "Nothing, thank you",
+       "el": "Τίποτα, ευχαριστώ"
+      },
+      "to": null
+     }
+    ]
+   },
+   "what": {
+    "line": {
+     "fr": "Un café glacé : un espresso battu avec des glaçons, jusqu'à la mousse.",
+     "en": "An iced coffee: espresso shaken with ice until it foams.",
+     "el": "Παγωμένος καφές: εσπρέσο χτυπημένος με πάγο, μέχρι να αφρίσει."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Alors un freddo",
+       "en": "A freddo, then",
+       "el": "Τότε έναν φρέντο"
+      },
+      "to": "sugar"
+     },
+     {
+      "text": {
+       "fr": "Une autre fois",
+       "en": "Another time",
+       "el": "Μια άλλη φορά"
+      },
+      "to": null
+     }
+    ]
+   },
+   "sugar": {
+    "line": {
+     "fr": "Avec ou sans sucre ?",
+     "en": "With or without sugar?",
+     "el": "Με ζάχαρη ή χωρίς;"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Sans sucre",
+       "en": "No sugar",
+       "el": "Σκέτο"
+      },
+      "to": "served",
+      "do": "add:coffee"
+     },
+     {
+      "text": {
+       "fr": "Un peu de sucre",
+       "en": "A little sugar",
+       "el": "Μέτριο"
+      },
+      "to": "served",
+      "do": "add:coffee"
+     },
+     {
+      "text": {
+       "fr": "Bien sucré",
+       "en": "Sweet",
+       "el": "Γλυκό"
+      },
+      "to": "served",
+      "do": "add:coffee"
+     }
+    ]
+   },
+   "served": {
+    "line": {
+     "fr": "Voilà votre freddo. Prenez votre temps.",
+     "en": "Here's your freddo. Take your time.",
+     "el": "Ορίστε ο φρέντο σας. Με την ησυχία σας."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Merci !",
+       "en": "Thank you!",
+       "el": "Ευχαριστώ!"
+      },
+      "to": null
+     },
+     {
+      "text": {
+       "fr": "Au revoir",
+       "en": "Goodbye",
+       "el": "Αντίο"
+      },
+      "to": null
+     }
+    ]
+   }
+  }
+ },
+ "seller": {
+  "who": {
+   "fr": "Au comptoir du gyros",
+   "en": "At the gyros counter",
+   "el": "Στον πάγκο του γύρου"
+  },
+  "start": [
+   {
+    "has": "gyros",
+    "node": "ready"
+   },
+   {
+    "node": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "line": {
+     "fr": "Bonjour ! Un gyros ?",
+     "en": "Hello! A gyros?",
+     "el": "Γεια σας! Έναν γύρο;"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Oui, avec tout",
+       "en": "Yes, with everything",
+       "el": "Ναι, απ' όλα"
+      },
+      "to": "ready",
+      "do": "add:gyros"
+     },
+     {
+      "text": {
+       "fr": "Oui, sans oignon",
+       "en": "Yes, no onion",
+       "el": "Ναι, χωρίς κρεμμύδι"
+      },
+      "to": "ready",
+      "do": "add:gyros"
+     },
+     {
+      "text": {
+       "fr": "Il y a quoi dedans ?",
+       "en": "What's in it?",
+       "el": "Τι έχει μέσα;"
+      },
+      "to": "what"
+     },
+     {
+      "text": {
+       "fr": "Non merci",
+       "en": "No, thank you",
+       "el": "Όχι, ευχαριστώ"
+      },
+      "to": null
+     }
+    ]
+   },
+   "what": {
+    "line": {
+     "fr": "De la viande grillée, de la tomate, de l'oignon, des frites et du tzatziki, dans une pita.",
+     "en": "Grilled meat, tomato, onion, chips and tzatziki, in a pita.",
+     "el": "Ψητό κρέας, ντομάτα, κρεμμύδι, πατάτες και τζατζίκι, μέσα σε πίτα."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Alors un, avec tout",
+       "en": "One with everything, then",
+       "el": "Τότε έναν, απ' όλα"
+      },
+      "to": "ready",
+      "do": "add:gyros"
+     },
+     {
+      "text": {
+       "fr": "Une autre fois",
+       "en": "Another time",
+       "el": "Μια άλλη φορά"
+      },
+      "to": null
+     }
+    ]
+   },
+   "ready": {
+    "line": {
+     "fr": "Et voilà ! Attention, c'est chaud. Bon appétit !",
+     "en": "There you go! Careful, it's hot. Enjoy!",
+     "el": "Έτοιμος! Προσοχή, καίει. Καλή όρεξη!"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Merci !",
+       "en": "Thank you!",
+       "el": "Ευχαριστώ!"
+      },
+      "to": null
+     },
+     {
+      "text": {
+       "fr": "Au revoir",
+       "en": "Goodbye",
+       "el": "Αντίο"
+      },
+      "to": null
+     }
+    ]
+   }
+  }
+ },
+ "agent": {
+  "who": {
+   "fr": "Au guichet",
+   "en": "At the ticket desk",
+   "el": "Στο ταμείο"
+  },
+  "start": [
+   {
+    "has": "ticket",
+    "node": "have"
+   },
+   {
+    "node": "hello"
+   }
+  ],
+  "nodes": {
+   "hello": {
+    "line": {
+     "fr": "Bonjour ! Un billet pour le tour de la baie en ferry ?",
+     "en": "Hello! A ticket for the ferry trip round the bay?",
+     "el": "Γεια σας! Ένα εισιτήριο για τον γύρο του κόλπου με το πλοίο;"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Oui, un billet",
+       "en": "Yes, one ticket",
+       "el": "Ναι, ένα εισιτήριο"
+      },
+      "to": "sold",
+      "do": "add:ticket"
+     },
+     {
+      "text": {
+       "fr": "Où va le ferry ?",
+       "en": "Where does the ferry go?",
+       "el": "Πού πάει το πλοίο;"
+      },
+      "to": "trip"
+     },
+     {
+      "text": {
+       "fr": "Non merci",
+       "en": "No, thank you",
+       "el": "Όχι, ευχαριστώ"
+      },
+      "to": null
+     }
+    ]
+   },
+   "trip": {
+    "line": {
+     "fr": "Il quitte le quai, fait le tour de la baie et revient à Skala.",
+     "en": "It leaves the pier, goes round the bay and comes back to Skala.",
+     "el": "Φεύγει από την προβλήτα, κάνει τον γύρο του κόλπου και γυρίζει στη Σκάλα."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Un billet, alors",
+       "en": "One ticket, then",
+       "el": "Τότε ένα εισιτήριο"
+      },
+      "to": "sold",
+      "do": "add:ticket"
+     },
+     {
+      "text": {
+       "fr": "Une autre fois",
+       "en": "Another time",
+       "el": "Μια άλλη φορά"
+      },
+      "to": null
+     }
+    ]
+   },
+   "sold": {
+    "line": {
+     "fr": "Voici votre billet. Vous le montrerez à la passerelle. Bon voyage !",
+     "en": "Here's your ticket. Show it at the gangway. Have a good trip!",
+     "el": "Ορίστε το εισιτήριό σας. Θα το δείξετε στη ράμπα. Καλό ταξίδι!"
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Où est le ferry ?",
+       "en": "Where is the ferry?",
+       "el": "Πού είναι το πλοίο;"
+      },
+      "to": "pier"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "have": {
+    "line": {
+     "fr": "Vous avez déjà votre billet. Montrez-le à la passerelle.",
+     "en": "You already have your ticket. Show it at the gangway.",
+     "el": "Έχετε ήδη το εισιτήριό σας. Δείξτε το στη ράμπα."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Où est le ferry ?",
+       "en": "Where is the ferry?",
+       "el": "Πού είναι το πλοίο;"
+      },
+      "to": "pier"
+     },
+     {
+      "text": {
+       "fr": "Merci, au revoir",
+       "en": "Thank you, goodbye",
+       "el": "Ευχαριστώ, αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "pier": {
+    "line": {
+     "fr": "À la jetée du port. C'est le grand bateau bleu et blanc.",
+     "en": "At the pier in the port. It's the big blue and white ship.",
+     "el": "Στην προβλήτα του λιμανιού. Είναι το μεγάλο μπλε και άσπρο πλοίο."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Merci !",
+       "en": "Thank you!",
+       "el": "Ευχαριστώ!"
+      },
+      "to": null
+     },
+     {
+      "text": {
+       "fr": "Au revoir",
+       "en": "Goodbye",
+       "el": "Αντίο"
+      },
+      "to": null
+     }
+    ]
+   }
+  }
+ },
+ "sailor": {
+  "who": {
+   "fr": "Le marin à la passerelle",
+   "en": "The sailor at the gangway",
+   "el": "Ο ναύτης στη ράμπα"
+  },
+  "start": [
+   {
+    "has": "ticket",
+    "node": "check"
+   },
+   {
+    "node": "none"
+   }
+  ],
+  "nodes": {
+   "none": {
+    "line": {
+     "fr": "Bonjour ! Il faut un billet pour monter à bord.",
+     "en": "Hello! You need a ticket to come aboard.",
+     "el": "Γεια σας! Χρειάζεστε εισιτήριο για να ανεβείτε."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Où l'acheter ?",
+       "en": "Where can I buy one?",
+       "el": "Πού μπορώ να το αγοράσω;"
+      },
+      "to": "office"
+     },
+     {
+      "text": {
+       "fr": "Je reviens",
+       "en": "I'll be back",
+       "el": "Θα ξανάρθω"
+      },
+      "to": null
+     }
+    ]
+   },
+   "office": {
+    "line": {
+     "fr": "À l'agence de voyages, près de la place de Skala.",
+     "en": "At the travel agency, near the square in Skala.",
+     "el": "Στο ταξιδιωτικό γραφείο, κοντά στην πλατεία της Σκάλας."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Merci, j'y vais",
+       "en": "Thank you, I'm going",
+       "el": "Ευχαριστώ, πηγαίνω"
+      },
+      "to": null
+     },
+     {
+      "text": {
+       "fr": "Au revoir",
+       "en": "Goodbye",
+       "el": "Αντίο"
+      },
+      "to": null
+     }
+    ]
+   },
+   "check": {
+    "line": {
+     "fr": "Bonjour ! Votre billet, s'il vous plaît.",
+     "en": "Hello! Your ticket, please.",
+     "el": "Γεια σας! Το εισιτήριό σας, παρακαλώ."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Le voici",
+       "en": "Here it is",
+       "el": "Ορίστε"
+      },
+      "to": "aboard",
+      "do": "take:ticket"
+     },
+     {
+      "text": {
+       "fr": "Pas tout de suite",
+       "en": "Not just yet",
+       "el": "Όχι ακόμα"
+      },
+      "to": null
+     }
+    ]
+   },
+   "aboard": {
+    "line": {
+     "fr": "Bienvenue à bord ! Le pont est ouvert, on part bientôt.",
+     "en": "Welcome aboard! The deck is open, we leave soon.",
+     "el": "Καλώς ήρθατε! Το κατάστρωμα είναι ανοιχτό, φεύγουμε σε λίγο."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Merci !",
+       "en": "Thank you!",
+       "el": "Ευχαριστώ!"
+      },
+      "to": null
+     },
+     {
+      "text": {
+       "fr": "On va où ?",
+       "en": "Where are we going?",
+       "el": "Πού πάμε;"
+      },
+      "to": "trip"
+     }
+    ]
+   },
+   "trip": {
+    "line": {
+     "fr": "Le tour de la baie, puis retour à Skala.",
+     "en": "Round the bay, then back to Skala.",
+     "el": "Τον γύρο του κόλπου και μετά πίσω στη Σκάλα."
+    },
+    "answers": [
+     {
+      "text": {
+       "fr": "Parfait",
+       "en": "Perfect",
+       "el": "Τέλεια"
+      },
+      "to": null
+     },
+     {
+      "text": {
+       "fr": "Merci !",
+       "en": "Thank you!",
+       "el": "Ευχαριστώ!"
+      },
+      "to": null
+     }
+    ]
+   }
+  }
+ }
+}

@@ -18,12 +18,18 @@ export const daylight = {value: 1}, eye = {value: new THREE.Vector3()}, clock = 
 export const world = {};
 // Bytes of a gzip file, or the bytes themselves when the server has opened it already.
 async function unpack(b) { const [p, q] = new Uint8Array(b, 0, 2); return p === 0x1f && q === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; }
-// Values of a grid whose rows are written as differences between neighbours.
-export function rows(d, nx, unit) { const out = new Float32Array(d.length); let v = 0; for (let k = 0; k < d.length; k++) { if (k % nx === 0) v = 0; v += d[k]; out[k] = v * unit; } return out; }
+// Grid number k of world/island.bin, nx by ny: low bytes, then high bytes, of folded differences from the plane through the neighbours to the left and below (tools/grids.py).
+export function grid(bytes, k, nx, ny, unit) {
+  const n = nx * ny, at = 2 * n * k, out = new Float32Array(n), row = new Int32Array(nx);
+  for (let j = 0, q = 0; j < ny; j++) for (let i = 0, along = 0; i < nx; i++, q++) { const z = bytes[at + q] | bytes[at + n + q] << 8; along += (z >> 1) ^ -(z & 1); out[q] = (row[i] += along) * unit; }
+  return out;
+}
+// Settled once the relief is here or has failed: what the start does not wait for leaves the line free until then.
+let told; export const arrived = new Promise(done => { told = done; });
 export async function loadWorld() {
-  const [doc, bin, around] = await Promise.all([get('world/world.json').then(r => r.json()), get('world/island.bin').then(r => r.arrayBuffer()), get('world/around.bin').then(r => r.arrayBuffer())]);
-  const n = doc.nx * doc.ny, raw = await unpack(bin);
-  Object.assign(world, doc, {h: rows(new Int16Array(raw, 0, n), doc.nx, .1), shore: rows(new Int16Array(raw, 2 * n, n), doc.nx, .1), far: new Int16Array(around)});
+  const [doc, bin, around] = await Promise.all([get('world/world.json').then(r => r.json()), get('world/island.bin').then(r => r.arrayBuffer()).finally(told), get('world/around.bin').then(r => r.arrayBuffer())]);
+  const raw = new Uint8Array(await unpack(bin));
+  Object.assign(world, doc, {h: grid(raw, 0, doc.nx, doc.ny, .1), shore: grid(raw, 1, doc.nx, doc.ny, .1), far: new Int16Array(around)});
   world.has = new Set(doc.chunks.map(c => c.join('_')));
   world.solids = new Map();
   doc.houses.forEach((b, i) => {
@@ -80,17 +86,17 @@ export function town(x, y) {
   for (const b of some) n += 1 - ramp(16, 26, Math.hypot(b.x - x, b.y - y));
   return ramp(1.2, 4, n);
 }
-// Solids the walker meets: {pts, z, base} polygons with their top and underside, in 20 m cells.
+// Solids the walker meets: {pts, z, base, box} polygons with their top, underside and extent, in 20 m cells.
 export function addSolid(pts, z, base = -1e9) {
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), s = {pts, z, base};
-  for (let i = Math.floor((Math.min(...xs) - 1) / 20); i <= Math.floor((Math.max(...xs) + 1) / 20); i++) for (let j = Math.floor((Math.min(...ys) - 1) / 20); j <= Math.floor((Math.max(...ys) + 1) / 20); j++) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], s = {pts, z, base, box};
+  for (let i = Math.floor((box[0] - 1) / 20); i <= Math.floor((box[1] + 1) / 20); i++) for (let j = Math.floor((box[2] - 1) / 20); j <= Math.floor((box[3] + 1) / 20); j++) {
     const k = i + '_' + j; if (!world.solids.has(k)) world.solids.set(k, []); world.solids.get(k).push(s);
   }
 }
 // Is a body of radius r and height `tall`, feet at z, stopped here?
 export function blocked(x, y, z, r = .3, tall = 1.75) {
   for (const s of world.solids.get(Math.floor(x / 20) + '_' + Math.floor(y / 20)) || []) {
-    if (z >= s.z - .05 || z + tall <= s.base) continue;
+    const b = s.box; if (x < b[0] - r || x > b[1] + r || y < b[2] - r || y > b[3] + r || z >= s.z - .05 || z + tall <= s.base) continue;
     if (inPoly(x, y, s.pts) || s.pts.some((p, i) => segDist(x, y, p, s.pts[(i + 1) % s.pts.length]) < r)) return true;
   }
   return false;

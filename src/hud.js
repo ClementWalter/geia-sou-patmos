@@ -1,6 +1,7 @@
 // What stays on screen while playing: the small map round the walker, the scooter's speed, the list of commands.
 import {world} from './world.js';
 import {picture} from './get.js';
+import {steering} from './ways.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, KEPT = 'patmos-commandes';
 const SEA = '#2c6f8c', ROAD = '#f3e6c4', HOUSE = '#fffdf6', MARK = '#ffd27d';
@@ -27,7 +28,7 @@ function drawPatch(x, y, reach, px) {
 // The small map: the way the walker looks is up. `marks` are {x, y, next}; the next goal stays on the rim when it is farther.
 export function minimap(me, marks) {
   const c = $('#mini canvas'), px = Math.round(c.clientWidth * Math.min(2, devicePixelRatio)); if (!px) return; if (c.width !== px) c.width = c.height = px;
-  const reach = me.scooter ? FAR : NEAR; if (at.reach !== reach || at.px !== px || at.whole !== !!sheet || Math.hypot(me.x - at.x, me.y - at.y) > reach * (WIDE - 1)) drawPatch(me.x, me.y, reach, px);
+  const reach = steering(me) ? FAR : NEAR; if (at.reach !== reach || at.px !== px || at.whole !== !!sheet || Math.hypot(me.x - at.x, me.y - at.y) > reach * (WIDE - 1)) drawPatch(me.x, me.y, reach, px);
   const g = c.getContext('2d'), r = px / 2, k = r / reach, u = px / 190, turn = (x, y) => { const X = (x - me.x) * k, Y = (me.y - y) * k, s = Math.sin(me.yaw), q = Math.cos(me.yaw); return [X * q - Y * s, X * s + Y * q]; };
   g.setTransform(1, 0, 0, 1, r, r); g.save(); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip(); g.fillStyle = SEA; g.fillRect(-r, -r, px, px); g.save(); g.rotate(me.yaw); g.drawImage(patch, (at.x - me.x) * k - patch.width / 2, (me.y - at.y) * k - patch.height / 2); g.restore();
   for (const m of marks) { let [x, y] = turn(m.x, m.y); const d = Math.hypot(x, y), rim = r - 11 * u; if (d > rim) { if (!m.next) continue; x *= rim / d; y *= rim / d; } g.fillStyle = m.next ? MARK : '#fff'; g.strokeStyle = 'rgba(15,40,52,.9)'; g.lineWidth = 2 * u; g.beginPath(); g.arc(x, y, (m.next ? 7 : 4.5) * u, 0, TAU); g.fill(); g.stroke(); }
@@ -35,9 +36,9 @@ export function minimap(me, marks) {
   const n = $('#mini i'), R = c.clientWidth / 2; n.style.transform = `translate(${Math.sin(me.yaw) * R}px,${-Math.cos(me.yaw) * R}px)`;
 }
 
-// Speed in km/h while riding, and the commands that then apply.
+// Speed in km/h while driving, and the commands that then apply.
 export function speed(me) {
-  $('#hud').classList.toggle('riding', me.scooter); if (me.scooter) { const v = String(Math.round(Math.abs(me.speed) * 3.6)), b = $('#speed b'); if (b.textContent !== v) b.textContent = v; }
+  $('#hud').classList.toggle('riding', steering(me)); $('#hud').dataset.way = me.way ?? 'foot'; if (steering(me)) { const v = String(Math.round(Math.abs(me.speed) * 3.6)), b = $('#speed b'); if (b.textContent !== v) b.textContent = v; }
 }
 
 // Opens or folds the list of commands, and remembers it for the next visit.

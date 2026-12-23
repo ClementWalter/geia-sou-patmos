@@ -1,10 +1,14 @@
 // The boats of Patmos: open boats, caiques, yachts, the ferry; their berths, the bays they anchor in, and their motion.
 import * as THREE from 'three';
-import {V, shore, ground, steep, blocked, inPoly, addSolid, hash, WATER} from './world.js';
+import {V, shore, ground, steep, blocked, inPoly, addSolid, hash, world, clock, WATER} from './world.js';
 import {B3, CY, lamps, shade} from './parts.js';
 import {ball, cast, coat, Crowd, pipe, watch} from './solids.js';
 import {FLEET, skiff, body, deck, draw, house, line, lines} from './hulls.js';
 import {buildCars, park, showCars, PAINT} from './cars.js';
+import {SKIFF, launch, sail, float, way, ashore as landing} from './helm.js';
+import {avatar} from './figure.js';
+import {offer} from './actions.js';
+import {ways, take} from './ways.js';
 
 export const claims = () => false, clear = [];
 
@@ -12,9 +16,10 @@ const crews = {}, boats = [];
 export {boats as fleet};
 // A boat of the fleet at x, y with its bow at angle a.
 export function moor(kind, x, y, a, quay = false) {
-  const [, l, w] = FLEET[kind], c = Math.cos(a), s = Math.sin(a); if (boats.some(b => Math.hypot(b.x - x, b.y - y) < (b.w + w) * .95)) return false;
-  boats.push({x, y, a, l, w, kind, quay, k: hash(boats.length, 7) * 6, slow: 5 / (l + 4)}); addSolid([[-l, -w], [l, -w], [l, w], [-l, w]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]), 1); return true;
+  const [, l, w] = FLEET[kind]; if (boats.some(b => Math.hypot(b.x - x, b.y - y) < (b.w + w) * .95)) return false;
+  boats.push({x, y, a, l, w, kind, quay, k: hash(boats.length, 7) * 6, slow: 5 / (l + 4)}); addSolid(boats.at(-1).pts = outline(boats.at(-1)), 1); return true;
 }
+const outline = ({x, y, a, l, w}) => [[-l, -w], [l, -w], [l, w], [-l, w]].map(([u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)]);
 const ashore = [];
 // A skiff lying keel up on the ground z at x, y.
 export function careen(x, y, z, a, paint) { ashore.push([x, y, z, a, paint]); const c = Math.cos(a), s = Math.sin(a); addSolid([[-2.3, -.85], [2.3, -.85], [2.3, .85], [-2.3, .85]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]), z + .9); }
@@ -35,6 +40,7 @@ export function rockBoats(t, x, y, camera) {
   for (const k in crews) crews[k].begin();
   for (const b of boats) {
     const d = Math.hypot(b.x - x, b.y - y); if (d > 2600) continue;
+    if (b.helm) { lay(b, t); crews[b.kind].add(d, O.matrix); continue; }
     O.position.set(b.x, WATER + .06 * Math.sin(t * 1.1 * b.slow + b.k), -b.y); O.rotation.set(.045 * b.slow * Math.sin(t * 1.3 * b.slow + b.k), b.a, .02 * b.slow * Math.sin(t * .9 * b.slow + b.k * 2)); O.updateMatrix(); crews[b.kind].add(d, O.matrix);
   }
   for (const k in crews) crews[k].end();
@@ -47,6 +53,7 @@ export function anchorFleet(quays) {
   // No berth where another quay already stands.
   const decks = quays.filter(q => !q.thin).map(q => q.poly), dry = b => [-1, 0, 1].some(k => decks.some(p => inPoly(b.x + k * b.l * Math.cos(b.a), b.y + k * b.l * Math.sin(b.a), p))); for (let k = boats.length - 1; k >= 0; k--) if (dry(boats[k])) boats.splice(k, 1);
   // Boats known at their place: Grikos, Meloi, Agriolivado, Kampos, Vagia.
+  if (moor('blue', ...BERTH)) own = boats.at(-1);
   for (const b of KNOWN) moor(...b);
   // At anchor in the bays, 22 to 95 m off the shore, all heading to the wind.
   const c = Math.cos(FERRY_YAW), s = Math.sin(FERRY_YAW); addSolid([[-48, -7.8], [28.8, -7.8], [48, 0], [28.8, 7.8], [-48, 7.8]].map(([u, v]) => [FERRY[0] + u * c - v * s, FERRY[1] + u * s + v * c]), 14); let n = 0;
@@ -86,7 +93,7 @@ const FERRY = [-1617, 31], FERRY_YAW = 2.54;
 // Ropes: stern lines to the quay behind, a bow line down to the anchor.
 function moorings(scene) {
   const parts = [], HIGH = {trawler: [1.5, 1.95], navy: [1.5, 1.95], red: [1.5, 1.95], sloop: [1.1, 1.4], ketch: [1.35, 1.75], cutter: [1.2, 1.6], launch: [1.5, 2.5], superyacht: [2.8, 4.6], gulet: [2.9, 3.4]};
-  for (const b of boats) {
+  for (const b of boats) if (b !== own) {
     const [aft, bow] = HIGH[b.kind] || [.8, .95], c = Math.cos(b.a), s = Math.sin(b.a), at = (u, v, z) => [b.x + u * c - v * s, z + WATER, -(b.y + u * s + v * c)], sag = (p, q, d) => [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - d, (p[2] + q[2]) / 2], q], rope = pts => parts.push([pipe(pts, .016, 4, 6), 0xb9a883, 'cloth']);
     if (b.quay) for (const v of [-1, 1]) rope(sag(at(.35 - b.l, v * b.w * .55, aft), at(-b.l - 1.75, v * b.w * .95, 1.22), .12)); rope(sag(at(b.l * .93, 0, bow), at(b.l + 2.5 + bow, 0, -.5), .1));
   }
@@ -99,3 +106,41 @@ export function build(scene) {
   buildFerry(scene); buildCars(scene); moorings(scene);
   for (const kind in FLEET) { const n = boats.filter(b => b.kind === kind).length; if (n) crews[kind] = new Crowd(scene, 'fleet-' + kind, [70, 320, 2600].map((reach, level) => [draw(FLEET[kind][0], level), reach]), n); }
 }
+
+// --- The small boat one steers ------------------------------------------------------
+// Off the shingle of the south cove, stern to the strand, bow to the open bay.
+const BERTH = [-1582.7, -74.9, .75], STERN = [-1.7, .16];
+let own = null, spot = null, wait = 0, last = null;
+// Lays O on the waves as the boat under way lies.
+function lay(b, t) { const f = float(b.helm, t, .35); O.position.set(b.x, WATER + f.z, -b.y); O.rotation.set(f.roll, b.a, f.pitch); O.updateMatrix(); }
+// Nearest point of the hull to a walker.
+function side(b, me) { const c = Math.cos(b.a), s = Math.sin(b.a), dx = me.x - b.x, dy = me.y - b.y, u = Math.max(-b.l, Math.min(b.l, dx * c + dy * s)), v = Math.max(-b.w, Math.min(b.w, dy * c - dx * s)); return [b.x + u * c - v * s, b.y + u * s + v * c, WATER + .5]; }
+// A boat under way is no obstacle to itself, nor to the camera behind it.
+function lift(pts) { for (const list of world.solids.values()) { const k = list.findIndex(s => s.pts === pts); if (k >= 0) list.splice(k, 1); } }
+/* Lets `me` board the small boat, steer it and step ashore; `floor(x, y)` is the height a walker stands at. */
+export function embark(me, floor) {
+  if (!own) return; const b = own, sea = {
+    open: (x, y) => floor(x, y) < WATER - .3 && !blocked(x, y, WATER, .15, 1.5),
+    stand(x, y) { const z = floor(x, y); return z > WATER - .4 && z < WATER + 1.7 && !blocked(x, y, z, .35) ? z : null; }};
+  ways.boat = {
+    eye: 1.75, back: () => 3.2 + .25 * Math.abs(me.speed), pose: 'stand', steer: true, out: 'do_boatOff', slow: .9, engine: .05, rev: () => 34 + 22 * Math.abs(b.helm.gas),
+    step(_, dt, {fw, sd, quick}) {
+      const h = b.helm, a = h.a; sail(h, {gas: fw * (fw > 0 && !quick ? .6 : 1), helm: sd}, dt, sea);
+      me.yaw += Math.atan2(Math.sin(h.a - a), Math.cos(h.a - a)); me.face = h.a - HALF; me.x = b.x = h.x; me.y = b.y = h.y; b.a = h.a; me.z = WATER; me.speed = way(h);
+      if ((wait -= dt) <= 0) { wait = .2; spot = landing(h, sea); } return 0;
+    },
+    // The helmsman stands at the tiller and leans with the hull.
+    draw() { const A = avatar.root; lay(b, clock.value); A.position.set(STERN[0], STERN[1], 0).applyMatrix4(O.matrix); A.quaternion.copy(O.quaternion).multiply(TURN); },
+    // Only where there is ground to step on.
+    get leave() { return spot && (() => {
+      const [x, y, z] = spot; b.helm = null; addSolid(b.pts = outline(b), 1); take(me, null); Object.assign(me, {x, y, z, swim: 0}); spot = null; return true;
+    }); },
+    home: () => last,
+    // Back at its berth, nobody aboard.
+    moor() { lift(b.pts); b.helm = spot = null; [b.x, b.y, b.a] = BERTH; addSolid(b.pts = outline(b), 1); },
+  };
+  offer({at: () => side(b, me), reach: 2.6, high: 1.2, verb: 'do_boatOn', when: () => !me.air, act() {
+    last = {x: me.x, y: me.y, yaw: me.yaw}; lift(b.pts); b.helm = launch(SKIFF, b.x, b.y, b.a); spot = null; wait = 0; take(me, 'boat'); me.face = me.yaw = b.a - HALF; me.x = b.x; me.y = b.y; me.z = WATER;
+  }});
+}
+const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -HALF);

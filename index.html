@@ -13,10 +13,80 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=GFS+Didot&family=Alegreya+Sans:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="src/style.css">
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<!-- Every module and what the start waits for, asked for at once: none is found only after another has arrived. -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/ways.js">
+<link rel="modulepreload" href="src/actions.js">
+<link rel="modulepreload" href="src/world.js">
+<link rel="modulepreload" href="src/render.js">
+<link rel="modulepreload" href="src/sky.js">
+<link rel="modulepreload" href="src/skyline.js">
+<link rel="modulepreload" href="src/fade.js">
+<link rel="modulepreload" href="src/sea.js">
+<link rel="modulepreload" href="src/shingle.js">
+<link rel="modulepreload" href="src/litter.js">
+<link rel="modulepreload" href="src/village.js">
+<link rel="modulepreload" href="src/parts.js">
+<link rel="modulepreload" href="src/places/index.js">
+<link rel="modulepreload" href="src/roads.js">
+<link rel="modulepreload" href="src/port.js">
+<link rel="modulepreload" href="src/boats.js">
+<link rel="modulepreload" href="src/helm.js">
+<link rel="modulepreload" href="src/life.js">
+<link rel="modulepreload" href="src/build.js">
+<link rel="modulepreload" href="src/rocks.js">
+<link rel="modulepreload" href="src/plants.js">
+<link rel="modulepreload" href="src/figure.js">
+<link rel="modulepreload" href="src/language.js">
+<link rel="modulepreload" href="src/sound.js">
+<link rel="modulepreload" href="src/get.js">
+<link rel="modulepreload" href="src/hud.js">
+<link rel="modulepreload" href="src/materials.js">
+<link rel="modulepreload" href="src/textures.js">
+<link rel="modulepreload" href="src/waves.js">
+<link rel="modulepreload" href="src/kit.js">
+<link rel="modulepreload" href="assets/tex/index.js">
+<link rel="modulepreload" href="src/roofs.js">
+<link rel="modulepreload" href="src/places/monastery.js">
+<link rel="modulepreload" href="src/places/mills.js">
+<link rel="modulepreload" href="src/places/kalikatsou.js">
+<link rel="modulepreload" href="src/places/skala.js">
+<link rel="modulepreload" href="src/places/chora.js">
+<link rel="modulepreload" href="src/places/cave.js">
+<link rel="modulepreload" href="src/places/patmias.js">
+<link rel="modulepreload" href="src/places/grikos.js">
+<link rel="modulepreload" href="src/places/north.js">
+<link rel="modulepreload" href="src/places/south.js">
+<link rel="modulepreload" href="src/places/fields.js">
+<link rel="modulepreload" href="src/solids.js">
+<link rel="modulepreload" href="src/cars.js">
+<link rel="modulepreload" href="src/hulls.js">
+<link rel="modulepreload" href="src/planted.js">
+<link rel="modulepreload" href="src/foliage.js">
+<link rel="modulepreload" href="src/shrubs.js">
+<link rel="modulepreload" href="src/gait.js">
+<link rel="modulepreload" href="src/scooter.js">
+<link rel="modulepreload" href="src/blocks.js">
+<link rel="modulepreload" href="src/tavern.js">
+<link rel="modulepreload" href="src/beach.js">
+<link rel="modulepreload" href="src/hedges.js">
+<link rel="modulepreload" href="src/annunciation.js">
+<link rel="modulepreload" href="src/south/psili.js">
+<link rel="modulepreload" href="src/south/diakofti.js">
+<link rel="modulepreload" href="src/south/ilias.js">
+<link rel="modulepreload" href="src/south/shape.js">
+<link rel="preload" as="fetch" crossorigin href="data/text.json">
+<link rel="preload" as="fetch" crossorigin href="data/places.json">
+<link rel="preload" as="fetch" crossorigin href="world/world.json">
+<link rel="preload" as="fetch" crossorigin href="world/around.bin">
+<link rel="preload" as="fetch" crossorigin href="world/island.bin">
+<link rel="preload" as="fetch" crossorigin href="assets/models/life/walker.json">
+<link rel="preload" as="fetch" crossorigin href="assets/models/life/walker.bin">
 </head>
 <body>
 <canvas id="view"></canvas>
-<video id="film" poster="assets/title/flight.jpg" autoplay muted loop playsinline aria-hidden="true">
+<video id="film" poster="assets/title/flight.jpg" preload="none" muted loop playsinline aria-hidden="true">
   <source src="assets/title/flight.av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'>
   <source src="assets/title/flight.mp4" type="video/mp4">
 </video>
@@ -25,7 +95,10 @@
   <p id="goal"></p>
   <div id="score"></div>
   <div id="card" role="status"></div>
-  <p id="hint"></p>
+  <div id="actions" aria-live="polite"></div>
+  <i id="spot" hidden></i>
+  <ul id="pocket"></ul>
+  <div id="talk" role="dialog" hidden></div>
   <button id="help" aria-expanded="false" aria-controls="commands"><kbd class="keyed">H</kbd><span class="keyed" data-t="commands">Commandes</span><span class="touched">?</span></button>
   <ul id="commands" hidden>
     <li class="foot keyed"><kbd data-t="kMove"></kbd> <span data-t="walk"></span></li>
@@ -38,7 +111,9 @@
     <li class="ride keyed"><kbd>F</kbd> <span data-t="dismount"></span></li>
     <li class="keyed"><kbd data-t="kMouse"></kbd> <span data-t="look"></span></li>
     <li class="keyed"><kbd data-t="kWheel"></kbd> <span data-t="zoom"></span></li>
-    <li class="keyed"><kbd>E</kbd> <span data-t="ring"></span></li>
+    <li class="foot keyed"><kbd>E</kbd> <span data-t="deal"></span></li>
+    <li class="foot keyed"><kbd>Tab</kbd> <span data-t="another"></span></li>
+    <li class="foot keyed"><kbd>G</kbd> <span data-t="hand"></span></li>
     <li class="keyed"><kbd>M</kbd> <span data-t="map"></span></li>
     <li class="keyed"><kbd>T</kbd> <span data-t="hour"></span></li>
     <li class="keyed"><kbd>H</kbd> <span data-t="fold"></span></li>
@@ -46,12 +121,13 @@
     <li class="foot touched"><kbd data-t="kStickFar"></kbd> <span data-t="run"></span></li>
     <li class="ride touched"><kbd data-t="kStick"></kbd> <span data-t="steer"></span></li>
     <li class="ride touched"><kbd data-t="kStickFar"></kbd> <span data-t="faster"></span></li>
+    <li class="foot touched"><kbd data-t="kLine"></kbd> <span data-t="deal"></span></li>
     <li class="touched"><kbd data-t="kDrag"></kbd> <span data-t="look"></span></li>
     <li class="touched"><kbd data-t="kMini"></kbd> <span data-t="map"></span></li>
   </ul>
   <div id="dash"><p id="speed"><b>0</b> <span data-t="kmh">km/h</span></p><button id="mini" data-act="map"><canvas></canvas><i data-t="north">N</i></button></div>
   <div id="stick"><span></span></div>
-  <div id="pads"><button data-act="jump" data-t="bJump">Saut</button><button data-act="scooter" data-t="bScooter">Scooter</button><button data-act="use" data-t="bBell">Cloche</button><button data-act="map" data-t="bMap">Carte</button></div>
+  <div id="pads"><button data-act="jump" data-t="bJump">Saut</button><button data-act="scooter" data-t="bScooter">Scooter</button><button data-act="map" data-t="bMap">Carte</button></div>
 </div>
 <div id="map" hidden><canvas></canvas><p><span data-t="mapHelp">Clique un lieu déjà visité pour y retourner.</span> <span class="keyed"><kbd>M</kbd> <span data-t="mapClose">pour fermer.</span></span><span class="touched" data-t="mapTouch">Touche à côté de la carte pour la fermer.</span></p></div>
 <main id="title">

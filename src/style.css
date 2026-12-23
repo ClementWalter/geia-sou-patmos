@@ -16,7 +16,23 @@ html,body{margin:0;height:100%;overflow:hidden;background:#9cc7da;color:var(--li
 #card{position:absolute;left:4vw;bottom:12%;width:min(400px,70vw);transform:translateY(14px);opacity:0;transition:.6s}
 #card.on{opacity:1;transform:none}
 #card b{display:block;font:400 clamp(28px,5vw,44px)/1.1 "GFS Didot",serif}
-#hint{position:absolute;bottom:8%;left:0;right:0;margin:0;text-align:center}
+#actions{position:absolute;bottom:9%;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px}
+#actions button{pointer-events:auto;max-width:min(560px,60vw);color:var(--lime);background:rgba(23,50,63,.72);font-weight:500;line-height:1.25;padding:9px 16px 9px 10px;text-shadow:none}
+#actions .first{font-size:20px;border:1px solid rgba(255,210,125,.85)}
+#actions .other{font-size:15px;padding:5px 12px 5px 8px;opacity:.85}
+#actions kbd,#talk kbd{margin:0 9px 0 0}
+#actions .first kbd{color:var(--ink);background:#ffd27d;border-color:#ffd27d}
+#spot{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#ffd27d;box-shadow:0 0 0 3px rgba(15,40,52,.75)}
+#pocket{position:absolute;right:226px;bottom:18px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;font-size:15px}
+#pocket li{padding:3px 10px;background:rgba(23,50,63,.62);border-radius:4px}
+#talk{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);width:min(620px,92vw);padding:18px 22px;background:rgba(23,50,63,.93);border-radius:6px;pointer-events:auto;text-shadow:none;font-size:18px}
+#talk b{font:400 25px/1.1 "GFS Didot",serif;color:#ffd27d}
+#talk p{margin:8px 0 12px}
+#talk ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+#talk button{width:100%;text-align:left;color:var(--lime);background:rgba(247,243,232,.1);font-weight:500;line-height:1.25;padding:10px 12px}
+#talk .close{position:absolute;top:8px;right:8px;width:40px;height:40px;padding:0;text-align:center;font-size:26px;background:none}
+#talk button:hover,#talk button:focus-visible{background:rgba(247,243,232,.24)}
+#hud.talking :is(#actions,#spot,#card,#commands,#stick,#pads){visibility:hidden}
 #help,#mini{pointer-events:auto;color:var(--lime);font-weight:500}
 #help{position:absolute;top:calc(54px + env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));font-size:16px;padding:7px 10px 7px 8px;background:rgba(23,50,63,.55);border:1px solid rgba(247,243,232,.45)}
 #help kbd{margin:0 7px 0 0}
@@ -61,8 +77,14 @@ button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
   #speed b{font-size:24px}
   /* The card stands above the stick and the buttons, and upright the goal below the score, the map below the menu of languages. */
   #card{bottom:calc(152px + env(safe-area-inset-bottom));width:min(400px,88vw)}
-  #hint{bottom:calc(150px + env(safe-area-inset-bottom));padding:0 16px}
-  #card.on~#hint{visibility:hidden}
+  #actions{bottom:calc(152px + env(safe-area-inset-bottom))}
+  #actions button{max-width:88vw}
+  #actions .other kbd{display:none}
+  /* A card in view takes the place of the prompt. */
+  #card.on~#actions{visibility:hidden}
+  #pocket{top:calc(100px + env(safe-area-inset-top));bottom:auto;right:122px;font-size:13px}
+  #hud.talking #dash,#hud.talking #pocket{visibility:hidden}
+  #talk{bottom:calc(14px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;font-size:16px;padding:14px 16px}
   #hud{text-shadow:0 1px 3px rgba(10,30,40,.9),0 0 12px rgba(10,30,40,.7)}
   #map{padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
   #map canvas{max-height:calc(100% - 64px);min-height:0}

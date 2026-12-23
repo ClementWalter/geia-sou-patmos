@@ -4,6 +4,7 @@ import {world, loadWorld, ground, shore, blocked, buildTerrain, buildHorizon, bu
 import {createView} from './render.js';
 import {setHour, light} from './sky.js';
 import {hideBehindHills} from './skyline.js';
+import {arrive} from './fade.js';
 import {buildSea} from './sea.js';
 import {dressShingle} from './shingle.js';
 import {dressLitter} from './litter.js';
@@ -12,7 +13,7 @@ import {lights} from './parts.js';
 import {buildPlaces, placeTop} from './places/index.js';
 import {stepTop, deck, dressRoads} from './roads.js';
 import {levelQuays} from './port.js';
-import {rockBoats} from './boats.js';
+import {rockBoats, embark} from './boats.js';
 import {buildLife, live} from './life.js';
 import {refresh} from './build.js';
 import {layStones, dressRocks} from './rocks.js';
@@ -22,6 +23,8 @@ import {t, own, greek, onLanguage, loadLanguage} from './language.js';
 import * as sound from './sound.js';
 import {get, picture as imageOf} from './get.js';
 import {minimap, speed, commands, startCommands} from './hud.js';
+import {offer, look as lookAround, next, act, pointOut, talk, talking, talkKey, endTalk, deeds, pocket, guide, guided, arrived, nearby} from './actions.js';
+import {ways, wayOf, steering, take} from './ways.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, touch = matchMedia('(pointer: coarse)').matches;
 const EYE = 1.6, SWIM = 1.3, WALK = 2.1, RUN = 6.2, RIDE = 25, RUSH = 36, SAVE = 'patmos-a-pied';
@@ -30,7 +33,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .15
 const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
 
 let places, saved = {}; try { saved = JSON.parse(localStorage.getItem(SAVE)) || {}; } catch { /* a blocked storage starts a new walk */ }
-const me = {x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, air: false, yaw: 0, pitch: -.12, face: 0, dist: 4.2, phase: 0, stroke: 0, run: 0, swim: 0, scooter: false, speed: 0, hour: 9, seen: new Set(), rung: new Set(), playing: false};
+const me = {x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, air: false, yaw: 0, pitch: -.12, face: 0, dist: 4.2, phase: 0, stroke: 0, run: 0, swim: 0, way: null, held: false, get scooter() { return me.way === 'scooter'; }, set scooter(on) { me.way = on ? 'scooter' : null; }, parked: null, speed: 0, hour: 9, seen: new Set(), rung: new Set(), playing: false};
 const keys = new Set(), stick = {x: 0, y: 0};
 
 // Surface under a body whose feet are at z: ground, covering of a road, pier deck, or the sea bed held at swimming depth.
@@ -52,12 +55,16 @@ function land(x, y, yaw) {
   }
 }
 
+// The scooter waits a few steps ahead of a new walk.
+function parkNear() { for (const r of [5, 7, 9]) for (const a of [-.5, .5, -1, 1, 0, 2, -2, 3]) { const x = me.x - Math.sin(me.face + a) * r, y = me.y + Math.cos(me.face + a) * r, z = floor(x, y); if (shore(x, y) > 2 && !blocked(x, y, z, .8) && Math.abs(z - me.z) < .5) { me.parked = {x, y, z, face: me.face + 1.2}; return; } } }
+
 function move(dt) {
   let fw = keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0, sd = keys.has('KeyD') ? 1 : 0; if (keys.has('KeyS') || keys.has('ArrowDown')) fw--; if (keys.has('KeyA')) sd--;
-  if (me.scooter) { if (keys.has('ArrowRight')) sd++; if (keys.has('ArrowLeft')) sd--; } else { if (keys.has('ArrowRight')) me.yaw -= 1.9 * dt; if (keys.has('ArrowLeft')) me.yaw += 1.9 * dt; }
-  fw += stick.y; sd += stick.x; const m = Math.hypot(fw, sd); if (m > 1) { fw /= m; sd /= m; }
+  if (steering(me)) { if (keys.has('ArrowRight')) sd++; if (keys.has('ArrowLeft')) sd--; } else { if (keys.has('ArrowRight')) me.yaw -= 1.9 * dt; if (keys.has('ArrowLeft')) me.yaw += 1.9 * dt; }
+  fw += stick.y; sd += stick.x; if (talking() || me.held) fw = sd = 0; const m = Math.hypot(fw, sd); if (m > 1) { fw /= m; sd /= m; }
   const here = floor(me.x, me.y), depth = WATER - here, afloat = depth > SWIM - .25 && me.z < WATER; me.swim += ((afloat ? 1 : 0) - me.swim) * Math.min(1, 5 * dt);
-  if (me.scooter && depth > .35) { me.scooter = false; say(t('dry'), ''); }
+  const way = wayOf(me); if (way && !me.scooter) { me.swim = me.run = 0; return way.step?.(me, dt, {fw, sd, quick: keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(stick.x, stick.y) > .97}) ?? 0; }
+  if (me.scooter && depth > .35) { leaveScooter(); say(t('dry'), ''); }
   let pace;
   if (me.scooter) {
     const ahead = floor(me.x - Math.sin(me.face) * 3, me.y + Math.cos(me.face) * 3), slope = (ahead - here) / 3, quick = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(stick.x, stick.y) > .97, top = (quick ? RUSH : RIDE) * (1 - .45 * ramp(.1, .5, slope));
@@ -78,19 +85,27 @@ function move(dt) {
   return pace;
 }
 
+// The scooter waits where it was left; the walker gets off on its free side.
+function leaveScooter() { me.parked = {x: me.x, y: me.y, z: me.z, face: me.face}; take(me, null); for (const s of [-.8, .8]) { const x = me.x + s * Math.cos(me.face), y = me.y + s * Math.sin(me.face); if (free(x, y, me.z)) { me.x = x; me.y = y; break; } } }
+function rideScooter() { const p = me.parked; if (p && Math.hypot(p.x - me.x, p.y - me.y) < 4) { me.x = p.x; me.y = p.y; me.z = p.z; me.face = p.face; } take(me, 'scooter'); me.parked = null; me.yaw = me.face; }
+ways.scooter = {eye: 1.35, back: () => 1.6 + me.speed * .07, pose: 'ride', seat: [0, .27, .33], steer: true, leave() { leaveScooter(); return true; }};
+// Getting off is offered once slow enough.
+offer({at: () => [me.x, me.y, me.z], mark: false, in: null, verb: () => wayOf(me).out ?? 'do_scooterOff', when: () => wayOf(me)?.leave && Math.abs(me.speed) < (wayOf(me).slow ?? 3), act: () => wayOf(me).leave(me)});
+offer({at: () => me.parked && [me.parked.x, me.parked.y, me.parked.z], reach: 2.6, high: 1.35, verb: 'do_scooterOn', when: () => me.swim < .3 && !me.air, act: rideScooter});
+
 const cam = {x: 0, y: 0, z: 0, d: 4};
 function aim(dt) {
-  const h = (me.z + (me.scooter ? 1.35 : EYE - .1)) * (1 - me.swim) + (WATER + .5) * me.swim, want = me.dist + (me.scooter ? 1.6 + me.speed * .07 : 0), cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dy = -Math.cos(me.yaw) * cp, dz = -Math.sin(me.pitch); let d = want;
+  const way = wayOf(me), h = (me.z + (way?.eye ?? EYE - .1)) * (1 - me.swim) + (WATER + .5) * me.swim, want = me.dist + (way?.back?.(me) ?? 0), cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dy = -Math.cos(me.yaw) * cp, dz = -Math.sin(me.pitch); let d = want;
   for (let t = .4; t <= want; t += .25) { const x = me.x + dx * t, y = me.y + dy * t, z = h + dz * t; if (z < Math.max(ground(x, y), WATER) + .3 || blocked(x, y, z, .25, .25)) { d = Math.max(.7, t - .35); break; } }
   cam.d += (d - cam.d) * (d < cam.d ? 1 : Math.min(1, 3 * dt)); const X = me.x + dx * cam.d, Y = me.y + dy * cam.d, Z = Math.max(h + dz * cam.d, Math.max(ground(X, Y), WATER) + .28);
-  camera.position.copy(V(X, Y, Z)); camera.lookAt(V(me.x, me.y, h + .15 - .06 * (4 - Math.min(4, cam.d)))); eye.value.copy(camera.position); avatar.root.visible = cam.d > .95;
+  camera.position.copy(V(X, Y, Z)); camera.lookAt(V(me.x, me.y, h + .15 - .06 * (4 - Math.min(4, cam.d)))); eye.value.copy(camera.position); avatar.root.visible = cam.d > .95 && way?.pose !== 'hidden';
 }
 
 // --- Discoveries -------------------------------------------------------------
 let cardTimer;
 function say(title, text) { const c = $('#card'); c.replaceChildren(Object.assign(document.createElement('b'), {textContent: title}), text || ''); c.classList.add('on'); clearTimeout(cardTimer); cardTimer = setTimeout(() => c.classList.remove('on'), 3500 + 45 * (text || '').length); }
-const goal = () => places.story.map(id => places.places.find(p => p.id === id)).find(p => !me.seen.has(p.id));
-const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, seen: [...me.seen], rung: [...me.rung], scooter: me.scooter})); } catch { /* the walk goes on without a memory */ } };
+const goal = () => guided() ?? stage(), stage = () => places.story.map(id => places.places.find(p => p.id === id)).find(p => !me.seen.has(p.id));
+const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, ...wayOf(me)?.home?.(me), seen: [...me.seen], rung: [...me.rung], scooter: me.scooter, parked: me.parked, pocket: pocket.all()})); } catch { /* the walk goes on without a memory */ } };
 function score() { $('#score').textContent = ''; $('#score').append(t('places', {a: me.seen.size, b: places.places.length}), document.createElement('br'), t('bells', {a: me.rung.size, b: world.chapels.length}), document.createElement('br'), t('clock', {h: String(Math.floor(me.hour)).padStart(2, '0'), m: String(Math.floor(me.hour % 1 * 6) * 10).padStart(2, '0')})); }
 // Greek names in Latin letters.
 const PAIRS = {ου: 'ou', αι: 'ai', ει: 'ei', οι: 'oi', γγ: 'ng', μπ: 'b', ντ: 'd', θ: 'th', χ: 'ch', ψ: 'ps', ξ: 'x', α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ο: 'o', π: 'p', ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', ω: 'o'};
@@ -98,13 +113,17 @@ export const latin = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').rep
 const chapelName = i => { const n = world.chapels[i].n; return n === 'Chapelle' ? t('chapel') : greek() ? n : latin(n); };
 const distance = d => d < 1000 ? `${Math.round(d / 10) * 10} ${t('m')}` : `${(d / 1000).toFixed(1).replace('.', t('decimal'))} ${t('km')}`;
 let chapel = null;
+// Marks the place of an id on the small map, as people do when they show the way.
+deeds.mark = id => { const p = places.places.find(q => q.id === id); if (p) guide(p); };
 function discover() {
-  for (const p of places.places) if (!me.seen.has(p.id) && Math.hypot(p.x - me.x, p.y - me.y) < p.r) { me.seen.add(p.id); say(own(p.n), own(p.t)); sound.bell(.2); store(); if (!goal() && places.story.includes(p.id)) setTimeout(() => say(t('done'), t('doneText')), 9000); break; }
+  for (const p of places.places) if (!me.seen.has(p.id) && Math.hypot(p.x - me.x, p.y - me.y) < p.r) { me.seen.add(p.id); say(own(p.n), own(p.t)); sound.bell(.2); store(); if (!stage() && places.story.includes(p.id)) setTimeout(() => say(t('done'), t('doneText')), 9000); break; }
   chapel = null; let best = 16; world.chapels.forEach((c, i) => { const d = Math.hypot(c.x - me.x, c.y - me.y); if (d < best) { best = d; chapel = i; } });
-  $('#hint').textContent = chapel !== null && !me.rung.has(chapel) ? t(touch ? 'ringTouch' : 'ringKey', {n: chapelName(chapel)}) : '';
+  const there = arrived(me); if (there) { say(own(there.n), ''); sound.bell(.2); }
   const g = goal(); $('#goal').textContent = g ? t('away', {n: own(g.n), d: distance(Math.hypot(g.x - me.x, g.y - me.y))}) : ''; score();
 }
 function ring() { if (chapel === null) return; sound.bell(.4 + (chapel * 7 % 10) / 10); if (!me.rung.has(chapel)) { me.rung.add(chapel); say(chapelName(chapel), t(me.rung.size > 1 ? 'rung' : 'rungOne', {a: me.rung.size, b: world.chapels.length})); store(); discover(); } }
+for (const [id, verb] of [['gyros', 'do_eat'], ['coffee', 'do_drink']]) pocket.uses[id] = {verb, act: () => pocket.take(id)};
+offer({at: () => chapel === null ? null : [world.chapels[chapel].x, world.chapels[chapel].y, me.z], reach: 16, mark: false, verb: 'do_ringBell', name: () => chapelName(chapel), in: [null, 'scooter'], act: ring});
 function compass() {
   const box = $('#ticks'), w = box.parentNode.clientWidth, put = (el, bearing) => { const a = Math.atan2(Math.sin(bearing + me.yaw), Math.cos(bearing + me.yaw)); el.style.left = `${w / 2 + a / 1.15 * w / 2}px`; el.hidden = Math.abs(a) > 1.15; };
   if (!box.children.length) for (const w of [...t('compass').split(' '), '◆']) box.append(Object.assign(document.createElement('span'), {textContent: w, className: w === '◆' ? 'goal' : ''}));
@@ -112,7 +131,7 @@ function compass() {
 }
 
 // Places on the small map: those already seen and the next one.
-const marks = () => { const g = goal(); return places.places.filter(p => p === g || me.seen.has(p.id)).map(p => ({x: p.x, y: p.y, next: p === g})); };
+const marks = () => { const g = goal(); return [...places.places.filter(p => p !== g && me.seen.has(p.id)), ...(g ? [g] : [])].map(p => ({x: p.x, y: p.y, next: p === g})); };
 
 // --- Map ---------------------------------------------------------------------
 let sheet = new Image(); imageOf('world/island.jpg').then(im => { sheet = im; }, e => console.warn(e.message)); // Part of the island on the sheet (west, north, metres per unit), on 1000 x 1600 units.
@@ -140,9 +159,9 @@ $('#map').addEventListener('click', ev => {
 });
 
 // --- Controls ----------------------------------------------------------------
-const acts = {jump() { if (!me.air && !me.scooter && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air) return; me.scooter = !me.scooter; me.speed = me.vx = me.vy = 0; if (me.scooter) me.yaw = me.face; }, use: ring, map: () => openMap(), help: () => commands(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
-const BIND = {Space: 'jump', KeyF: 'scooter', KeyE: 'use', KeyM: 'map', Semicolon: 'map', KeyT: 'hour', KeyH: 'help'};
-addEventListener('keydown', ev => { if (!me.playing || ev.ctrlKey || ev.metaKey || ev.altKey) return; if (ev.code === 'Escape') return openMap(false); const letter = ev.key.toLowerCase(), act = letter === 'm' || letter === 'μ' ? 'map' : BIND[ev.code]; if (act && !(act === 'map' && !'mμ'.includes(letter))) { ev.preventDefault(); if (!ev.repeat || act === 'hour') acts[act](); return; } if (!$('#map').hidden) return; if (/^(Key[WASD]|Arrow|Shift)/.test(ev.code)) { ev.preventDefault(); keys.add(ev.code); } });
+const acts = {jump() { if (!me.air && !me.way && !me.held && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air || talking() || me.held) return; if (me.way) wayOf(me).leave?.(me); else rideScooter(); }, use: act, next, hand: () => pocket.use(), map: () => openMap(), help: () => commands(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
+const BIND = {Space: 'jump', KeyF: 'scooter', KeyE: 'use', Tab: 'next', KeyG: 'hand', KeyM: 'map', Semicolon: 'map', KeyT: 'hour', KeyH: 'help'};
+addEventListener('keydown', ev => { if (!me.playing || ev.ctrlKey || ev.metaKey || ev.altKey) return; if (talking() && $('#map').hidden) { ev.preventDefault(); if (!ev.repeat) talkKey(ev.code); return; } if (ev.code === 'Escape') return openMap(false); const letter = ev.key.toLowerCase(), act = letter === 'm' || letter === 'μ' ? 'map' : BIND[ev.code]; if (act && !(act === 'map' && !'mμ'.includes(letter))) { ev.preventDefault(); if (!ev.repeat || act === 'hour') acts[act](); return; } if (!$('#map').hidden) return; if (/^(Key[WASD]|Arrow|Shift)/.test(ev.code)) { ev.preventDefault(); keys.add(ev.code); } });
 addEventListener('keyup', ev => keys.delete(ev.code)); addEventListener('blur', () => keys.clear());
 const look = (dx, dy) => { me.yaw -= dx * .0032; me.pitch = Math.max(-1.2, Math.min(.55, me.pitch - dy * .0026)); };
 let drag = null; const view = $('#view');
@@ -162,21 +181,23 @@ const lamps = Array.from({length: 4}, () => new THREE.PointLight(0xffb566, 0, 14
 function lightLamps() { const near = light.night > .05 ? lights.map(p => [Math.hypot(p[0] - me.x, p[1] - me.y), p]).filter(q => q[0] < 45).sort((a, b) => a[0] - b[0]) : []; lamps.forEach((l, i) => { l.intensity = near[i] ? 14 * light.night * ramp(45, 32, near[i][0]) : 0; if (near[i]) l.position.copy(V(...near[i][1])); }); }
 let last = 0, tick = 0; const facing = new THREE.Vector3();
 // Chunks around the walker, then what is dressed around the eye: each part in a frame of its own while walking, all at once by `stream`.
-function streamNear() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; layStones(c, p).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); }
+function streamNear() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; /* Walls and plants join later, softly. */ p.addEventListener('childadded', e => arrive(e.child)); layStones(c, p).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); }
 const DRESS = [() => dressRoads(town, chunks, me.x, me.y), () => dressTrees(scene, chunks, me.x, me.y), () => dressRocks(scene, chunks, me.x, me.y), () => dressGround(scene, me.x, me.y), () => dressShingle(scene), () => dressLitter(scene)];
 function stream() { streamNear(); for (const f of DRESS) f(); }
 export function frame(dt) {
   clock.value += dt; let pace = 0; const open = $('#map').hidden;
   if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }
-  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: me.scooter ? 1 : 0});
-  scooter.visible = me.scooter;
+  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: wayOf(me)?.pose === 'ride' ? 1 : 0});
+  const way = wayOf(me); if (way && !me.scooter) { if (way.seat) { A.translateX(way.seat[0]); A.translateY(way.seat[1]); A.translateZ(way.seat[2]); } way.draw?.(me, dt); }
+  const stood = !me.scooter && me.parked; scooter.visible = me.scooter || !!stood && Math.hypot(stood.x - me.x, stood.y - me.y) < 250;
+  if (stood && scooter.visible) { scooter.position.copy(V(stood.x, stood.y, stood.z)); scooter.rotation.order = 'YXZ'; scooter.rotation.set(0, stood.face, .12); scooter.lamp.intensity = 0; }
   if (me.scooter) { scooter.position.copy(A.position); const f = [-Math.sin(me.face), Math.cos(me.face)], tilt = Math.atan2(floor(me.x + f[0] * .7, me.y + f[1] * .7) - floor(me.x - f[0] * .7, me.y - f[1] * .7), 1.4); for (const o of [scooter, A]) { o.rotation.order = 'YXZ'; o.rotation.set(tilt, me.face, -(me.lean || 0)); } A.translateZ(.33); A.translateY(.27); scooter.wheels.forEach(w => { w.rotation.x -= me.speed * dt / .25; }); scooter.lamp.intensity = 60 * light.night; }
   if (game.view) { const {at, to, fov} = game.view; camera.position.copy(V(...at)); camera.lookAt(V(...to)); camera.fov = fov; camera.updateProjectionMatrix(); eye.value.copy(camera.position); }
   else aim(dt);
   setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z, camera); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
   // Behind the film the ground is shaped in larger slices, and one picture in ten is drawn.
-  mouldOn(me.playing ? .8 : 12); pour(renderer); const turn = ++tick % 12; if (turn === 0) streamNear(); else DRESS[[2, 4, 6, 8, 10, 11].indexOf(turn)]?.(); if (turn === 0) { lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: me.scooter ? .07 : 0, rev: 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
-  if (me.playing) { compass(); speed(me); minimap(me, marks()); } hideBehindHills(scene, ground, camera.position); if (me.playing || game.view || tick % 10 === 0) picture.draw(scene, camera);
+  mouldOn(me.playing ? .8 : 12); pour(renderer); const turn = ++tick % 12; if (turn === 0) streamNear(); else DRESS[[2, 4, 6, 8, 10, 11].indexOf(turn)]?.(); if (turn === 0) { lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: steering(me) ? wayOf(me).engine ?? .07 : 0, rev: wayOf(me)?.rev?.(me) ?? 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
+  if (me.playing) { if (tick % 6 === 0) lookAround(me); pointOut(camera); compass(); speed(me); minimap(me, marks()); } hideBehindHills(scene, ground, camera.position); if (me.playing || game.view || tick % 10 === 0) picture.draw(scene, camera);
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (game.paused) return; frame(dt); if (dt < .05) picture.pace(dt); }
 
@@ -184,20 +205,22 @@ function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - la
 const label = key => { $('#play').dataset.t = key; $('#play').textContent = t(key); };
 onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) drawMap(); });
 async function boot() {
-  await loadLanguage(); const [, p] = await Promise.all([Promise.all([loadWorld(), loadFigure().catch(e => console.error(e))]), get('data/places.json').then(r => r.json())]); places = p; await filming; levelQuays();
-  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); buildPlaces(scene); for (const c of chunks.values()) { town.add(buildHouses(c)); if (c.flowers.length) town.add(buildFlowers(c.flowers)); } buildLife(scene, floor); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
-  const old = Number.isFinite(saved.x); land(...(old ? [saved.x, saved.y, saved.yaw] : places.start)); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); }
+  const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; await roll(); levelQuays();
+  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); buildPlaces(scene); for (const c of chunks.values()) { town.add(buildHouses(c)); if (c.flowers.length) town.add(buildFlowers(c.flowers)); } buildLife(scene, floor); embark(me, floor); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
+  const old = Number.isFinite(saved.x); land(...(old ? [saved.x, saved.y, saved.yaw] : places.start)); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); }
+  if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
 }
-// The long work of the start waits for the film to run, a second at most: once started it moves by itself.
-const filming = new Promise(r => { const f = $('#film'); if (f.readyState > 2) return r(); f.addEventListener('playing', () => setTimeout(r, 50), {once: true}); setTimeout(r, 1000); });
-// The flight over the island leaves with the title, and its picture is given back.
-const film = $('#film'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) film.removeAttribute('autoplay'), film.pause();
+// The flight over the island behind the title, given back when the walk starts. Once running it moves by itself, so the long work of the start waits for it, a second at most.
+const film = $('#film'), still = matchMedia('(prefers-reduced-motion: reduce)').matches; let rolling;
+const roll = () => rolling ??= new Promise(r => { if (still) return r(); film.addEventListener('playing', () => setTimeout(r, 50), {once: true}); setTimeout(r, 1000); film.play().catch(r); });
+// On a thin line, told by the time three.js took, the still picture holds until the island has arrived.
+const lib = performance.getEntriesByType('resource').find(e => e.name.includes('three.module')), thin = lib && lib.transferSize > 0 && lib.responseEnd - lib.responseStart > 60; if (!thin) roll();
 function endFilm() { film.classList.add('off'); setTimeout(() => { film.pause(); film.replaceChildren(); film.load(); film.hidden = true; }, 1300); }
 function play() { sound.startSound(); me.playing = true; endFilm(); $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); startCommands(touch); if (!me.seen.size) say(t('title'), t('arrive')); }
 $('#play').addEventListener('click', play);
-$('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; me.scooter = false; land(...places.start); store(); play(); });
-export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, ground, discover, goal, openMap, paused: false,
+$('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; take(me, null); me.parked = null; pocket.fill([]); guide(null); land(...places.start); parkNear(); store(); play(); });
+export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, ground, discover, goal, openMap, offer, talk, talking, endTalk, deeds, pocket, guide, nearby, ways, take: id => take(me, id), paused: false,
   // A fixed camera {at, to, fov} in place of the walker's, to frame a view.
   view: null}; window.game = game;
 boot().catch(e => { console.error(e); label('failed'); });

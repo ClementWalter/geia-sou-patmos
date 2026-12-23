@@ -5,6 +5,8 @@ import {deck} from './roads.js';
 import {Kit, along, grow, rect, signed, facade, lit} from './kit.js';
 import tex from '../assets/tex/index.js';
 import {light} from './sky.js';
+import {arrive, fading} from './fade.js';
+import {buildFlowers} from './plants.js';
 import covers from './roofs.js';
 import {claimed} from './places/index.js';
 import {cut, lights, lamps, glow} from './parts.js';
@@ -135,9 +137,9 @@ export function settleHouses(claims = claimed) {
 }
 // Top of what stands at a spot under `below`: a roof or the ground.
 const roofs = new Map(), place = (x, y) => Math.floor(x / 20) + '_' + Math.floor(y / 20);
-function addRoof(b) { const xs = b.pts.map(p => p[0]), ys = b.pts.map(p => p[1]); for (let x = Math.floor(Math.min(...xs) / 20); x <= Math.max(...xs) / 20; x++) for (let y = Math.floor(Math.min(...ys) / 20); y <= Math.max(...ys) / 20; y++) { const k = x + '_' + y; if (!roofs.has(k)) roofs.set(k, []); roofs.get(k).push(b); } }
+function addRoof(b) { const xs = b.pts.map(p => p[0]), ys = b.pts.map(p => p[1]); b.box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; for (let x = Math.floor(Math.min(...xs) / 20); x <= Math.max(...xs) / 20; x++) for (let y = Math.floor(Math.min(...ys) / 20); y <= Math.max(...ys) / 20; y++) { const k = x + '_' + y; if (!roofs.has(k)) roofs.set(k, []); roofs.get(k).push(b); } }
 function floorAt(x, y, below, self) {
-  let z = ground(x, y); for (const b of roofs.get(place(x, y)) || []) if (b.pts !== self && b.roof > z && (!b.arch || b.base < below) && inPoly(x, y, b.pts)) z = b.roof; return z;
+  let z = ground(x, y); for (const b of roofs.get(place(x, y)) || []) if (b.pts !== self && b.roof > z && (!b.arch || b.base < below) && x >= b.box[0] && x <= b.box[1] && y >= b.box[2] && y <= b.box[3] && inPoly(x, y, b.pts)) z = b.roof; return z;
 }
 // Outside stair to a terrace, along a wall with room before it.
 function climb(b, s) {
@@ -208,8 +210,12 @@ const detail = (kit, draw) => kit.as ? kit.as(0, draw) : draw(), afar = (kit, dr
 
 // Limewash tinted with cream, as on about one house in ten of Chora.
 const CREAM = [0xd9cdb6, 0xe0d3ba, 0xd3c4ab].map(c => lin(c));
+// Balconies and upper storeys carried over a lane, of the square being drawn: its own windows heed them, those of other squares do not,
+// so that a house is the same in whatever order the squares come. They turn solid when the last square is drawn.
+let loose = []; const hung = [];
+const stands = (x, y, z, r, tall) => blocked(x, y, z, r, tall) || loose.some(({pts, z: top, base, box: b}) => x >= b[0] - r && x <= b[1] + r && y >= b[2] - r && y <= b[3] + r && z < top - .05 && z + tall > base && (inPoly(x, y, pts) || pts.some((p, i) => segDist(x, y, p, pts[(i + 1) % pts.length]) < r)));
 // Light left at the foot of a wall seen from afar: little where another wall stands close before it.
-export const shade = (at, l, z, top) => { const near = [1, 2.2, 3.6].find(o => [.25, .5, .75].filter(f => blocked(...at(l * f, o), (z + top) / 2, .1, .3)).length > 1); return near ? .42 + .1 * near : 1; };
+export const shade = (at, l, z, top) => { const near = [1, 2.2, 3.6].find(o => [.25, .5, .75].filter(f => stands(...at(l * f, o), (z + top) / 2, .1, .3)).length > 1); return near ? .42 + .1 * near : 1; };
 
 // Level just under the lowest ground beneath an outline.
 export const sunk = P => Math.min(...P.map(p => ground(...p)), ...P.map((p, i) => { const q = P[(i + 1) % P.length]; return ground((p[0] + q[0]) / 2, (p[1] + q[1]) / 2); })) - .3;
@@ -234,7 +240,7 @@ function drawBlock(kit, b, s, fine, found) {
   const N = b.pts.length, E = b.pts.map((p, k) => along(p, b.pts[(k + 1) % N])), at = (k, t, o = 0) => [b.pts[k][0] + E[k].d[0] * t + E[k].n[0] * o, b.pts[k][1] + E[k].d[1] * t + E[k].n[1] * o];
   // What each wall stands on at its lowest, sampled all along: ground, or the roof of a lower neighbour that carries the whole of it; walls hidden by a taller one are left out.
   const foot = E.map(({l}, k) => Math.min(...Array.from({length: Math.max(3, Math.ceil(l / .4)) + 1}, (_, i, n = Math.max(3, Math.ceil(l / .4))) => floorAt(...at(k, .05 + (l - .1) * i / n, .3), 1e9, b.pts)))), hidden = foot.map(z => z > top - .05), zs = b.pts.map(p => ground(...p));
-  const free = (x, y, z) => !blocked(x, y, z, .1, .6), front = E.reduce((m, {l}, k) => { const q = at(k, l / 2, .6), v = l * (onRoad(...at(k, l / 2, 1.2), 1) ? 2 : 1); return !hidden[k] && l > 1.6 && v > m[1] && free(...q, ground(...q) + .5) ? [k, v] : m; }, [-1, 1.7])[0];
+  const free = (x, y, z) => !stands(x, y, z, .1, .6), front = E.reduce((m, {l}, k) => { const q = at(k, l / 2, .6), v = l * (onRoad(...at(k, l / 2, 1.2), 1) ? 2 : 1); return !hidden[k] && l > 1.6 && v > m[1] && free(...q, ground(...q) + .5) ? [k, v] : m; }, [-1, 1.7])[0];
   // Convex corners in the open are rounded by hand and lime; one that a neighbour touches stays square, so that no slit opens.
   const touched = p => ring10(p, .12).some(q => floorAt(...q, 1e9, b.pts) > ground(...q) + .5);
   const round = b.pts.map((p, k) => { const j = (k + N - 1) % N, a = E[j], c = E[k], turn = Math.atan2(a.n[0] * c.n[1] - a.n[1] * c.n[0], a.n[0] * c.n[0] + a.n[1] * c.n[1]); return fine && !quoins && !b.arch && !hidden[k] && !hidden[j] && turn > .5 && turn < 2.2 && Math.min(a.l, c.l) > 1 && !touched(p) ? {turn, r: b.read ? .06 : (chora ? .1 + .16 * hash(seed, k, 62) : .04), cut: 0} : null; });
@@ -260,8 +266,8 @@ function drawBlock(kit, b, s, fine, found) {
         for (let q = rows ? -Math.max(0, Math.floor((low - foot[k]) / H)) : 0; q < storeys; q++) {
           let z = low + q * H + (q ? .92 : 1.05), h = tall * (q ? 1 : .92) * (b.grand || rows ? 1 : .82 + .4 * hash(s, k, 53 + q)), w = wide * (b.grand || rows ? 1 : .88 + .28 * hash(s, k * 31 + m, 55 + q)); if (chora && m >= gap && m <= gap + bare2 && hash(s, k * 5 + q, 57) < .75) continue; const r = b.grand ? .9 : rows ? hash(s, k * 31 + m, 60 + (q & 7)) < quiet ? 0 : .5 : hash(s, k * 31 + m, 60 + q); if (blind || r < (q ? .16 : lane ? .24 : chora ? .4 : .22)) continue;
           if (m === taken[0] && z < taken[1]) continue; if (r > (b.grand ? .93 : .87) && chora) { h = .55; w = .5; z += .5; }
-          const out = !chora && q && k === front && hash(s, k * 17 + m, 45) < .5 && l > 2.8 && !blocked(...at(k, t, 1.2), low + q * H - .3, .5, 1.5); if (out) { z = low + q * H + .05; h = 2.1; w = 1; }
-          if (z < f + (out ? 2 : .55) || z + h > roof - .14 || [-w / 2, 0, w / 2].some(e => blocked(...at(k, t + e, .6), z, .1, h))) continue;
+          const out = !chora && q && k === front && hash(s, k * 17 + m, 45) < .5 && l > 2.8 && !stands(...at(k, t, 1.2), low + q * H - .3, .5, 1.5); if (out) { z = low + q * H + .05; h = 2.1; w = 1; }
+          if (z < f + (out ? 2 : .55) || z + h > roof - .14 || [-w / 2, 0, w / 2].some(e => stands(...at(k, t + e, .6), z, .1, h))) continue;
           add({t, z, w, h, kind: out ? 'door' : hash(seed, 21) < (b.grand ? .25 : rows ? (panes === 'tall' ? .6 : 0) : south ? .5 : chora ? .1 : .6) ? 'shutters' : 'window', arch: chora && q === storeys - 1 && hash(seed, 22) < .07, cornice: chora && q > 0 && hash(seed, 20) < (b.grand ? .7 : .2), bars: chora && !q && hash(seed, 23) < .35, lit: hash(s, k * 7 + m, 24 + q) < .42, balcony: out});
         }
       }
@@ -286,7 +292,7 @@ function drawBlock(kit, b, s, fine, found) {
     // Upper storey carried over the lane on corbels, with the windows of its stretch.
     const J = kept ? kept.J : b.read ? null : lane && storeys > 1 && l > 4.2 && !b.grand && !quoins && foot[k] < zs[k] + 1 && hash(seed, k, 66) < .5 ? jetty(b, at.bind(null, k), l, low + H - .12, roof, O, hash(seed, k, 67)) : null;
     if (!kept) {
-      (b.walls ||= [])[k] = {O: [...O], J}; const block = (t0, t1, D, z, top) => addSolid([at(k, t0, D), at(k, t1, D), at(k, t1, 0), at(k, t0, 0)], top, z);
+      (b.walls ||= [])[k] = {O: [...O], J}; const block = (t0, t1, D, z, top) => { const pts = [at(k, t0, D), at(k, t1, D), at(k, t1, 0), at(k, t0, 0)], xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); loose.push({pts, z: top, base: z, box: [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]}); };
       if (J) block(J.t0, J.t1, J.D, J.z, J.top); for (const o of O) if (o.balcony) { const [t0, t1] = ledge(o, l); block(t0, t1, LEDGE, o.z - .2, o.z + .95); }
     }
     if (J) { const over = O.filter(J.holds); O.splice(0, O.length, ...O.filter(o => !J.holds(o))); drawJetty(kit, J, over, {wall, coat, tint, plain, dressed, rock, join, fine}); }
@@ -316,7 +322,7 @@ function drawBlock(kit, b, s, fine, found) {
       if (T > .5 && hash(s, k, 31) < (chora ? .34 : .1) && !O.some(o => Math.abs(o.t - t) < 1 && o.z + o.h > z + 2)) { found.lanterns.push([...mid, z + 2.7, Math.atan2(n[1], n[0])]); lights.push([mid[0] + n[0] * .5, mid[1] + n[1] * .5, z + 2.6]); }
       // Climbing plant, clear of the doors and windows, where the lane leaves it room.
       const R = .55 + .3 * hash(s, k, 34), up = z + 1.9 + .8 * hash(s, k, 33), m = [.7, .3, .5, .85, .15].map(f => f * l).find(m => m > R + .1 && m < l - R - .1 && O.every(o => Math.abs(o.t - m) > o.w / 2 + .55));
-      if (m && T > .2 && hash(s, k, 32) < .12 && up < top && [-R, 0, R].every(e => !blocked(...at(k, m + e, .4 + 2 * R), z + 1, .1, 1.5) && !blocked(...at(k, m + e, .4 + R), z + 1, .1, 1.5))) { found.flowers.push([...at(k, m, .4), up, R, hash(s, k, 35)]); climbers.push(Math.min(9, ...O.map(o => Math.abs(o.t - m) - o.w / 2))); }
+      if (m && T > .2 && hash(s, k, 32) < .12 && up < top && [-R, 0, R].every(e => !stands(...at(k, m + e, .4 + 2 * R), z + 1, .1, 1.5) && !stands(...at(k, m + e, .4 + R), z + 1, .1, 1.5))) { found.flowers.push([...at(k, m, .4), up, R, hash(s, k, 35)]); climbers.push(Math.min(9, ...O.map(o => Math.abs(o.t - m) - o.w / 2))); }
       if (T > .4 && !b.read && hash(s, k, 36) < .14 && !onRoad(...at(k, l * .88, .42), .1)) found.pots.push([...at(k, l * .88, .42), hash(s, k, 37)]);
     }
   });
@@ -374,7 +380,7 @@ function flatOpening(kit, at, o, stone, join) {
 export function jetty(b, at, l, z, roof, O, h) {
   const D = .5, wide = Math.min(l - .7, 2.6 + 2.2 * h), t0 = h < .5 ? .35 : l - wide - .35, t1 = t0 + wide, holds = o => o.z > z && o.t > t0 && o.t < t1;
   if (O.some(o => (o.z + o.h + .4 > z && o.z < z || o.z > z) && [t0, t1].some(t => Math.abs(o.t - t) < o.w / 2 + .3) || o.balcony)) return null;
-  for (let t = t0; t <= t1 + .01; t += wide / 4) { const g = ground(...at(t, D)); if (z - g < 2.5 || blocked(...at(t, D + .55), z, .1, roof - z - .3)) return null; }
+  for (let t = t0; t <= t1 + .01; t += wide / 4) { const g = ground(...at(t, D)); if (z - g < 2.5 || stands(...at(t, D + .55), z, .1, roof - z - .3)) return null; }
   return {t0, t1, z, top: roof - .1, D, at, holds};
 }
 function drawJetty(kit, {t0, t1, z, top, D, at}, O, {wall, coat, tint, plain, dressed, rock, join, fine}) {
@@ -431,7 +437,7 @@ function skirt(kit, at, l, tint, s, k, turn = [0, 0], doors = []) {
   const ends = [0, ...doors.flatMap(([a, b]) => [a, b]).sort((a, b) => a - b), l];
   for (let r = 0; r < ends.length; r += 2) {
     const u = ends[r], v = ends[r + 1], m = Math.ceil((v - u) / 1.1); if (v - u < .15) continue;
-    const w = t => t === 0 || t === m ? .17 : .13 + .08 * hash(s, k + 11 * r, 100 + t), rise = t => t === 0 || t === m ? 1 : .8 + .4 * hash(s, k + 11 * r, 120 + t), slide = t => t === 0 && u === 0 ? Math.max(0, -turn[0]) : t === m && v === l ? Math.min(0, turn[1]) : 0, open = (a, e) => !blocked(...at((a + e) / 2, .35), Math.max(ground(...at(a, .1)), ground(...at(e, .1))), .1, .5);
+    const w = t => t === 0 || t === m ? .17 : .13 + .08 * hash(s, k + 11 * r, 100 + t), rise = t => t === 0 || t === m ? 1 : .8 + .4 * hash(s, k + 11 * r, 120 + t), slide = t => t === 0 && u === 0 ? Math.max(0, -turn[0]) : t === m && v === l ? Math.min(0, turn[1]) : 0, open = (a, e) => !stands(...at((a + e) / 2, .35), Math.max(ground(...at(a, .1)), ground(...at(e, .1))), .1, .5);
     // Hollow curve from the stones up the wall: [part of the width, height].
     const C = [[1, .06], [.55, .1], [.25, .18], [.08, .3], [.02, .46]], put = (row, M) => { for (let c = 1; c < C.length; c++) for (let i = 0; i < M; i++) kit.poly('limewash', [row(c - 1, i), row(c - 1, i + 1), row(c, i + 1), row(c, i)], tint); }, lay = (x, h, f) => [...x, ground(...x) + h * (h > .15 ? f : 1)];
     for (let t = 0; t < m; t++) { const a = u + (v - u) * t / m, e = u + (v - u) * (t + 1) / m; if (open(a, e)) put((c, i) => { const [f, h] = C[c], o = f * w(t + i); return lay(at((i ? e : a) + slide(t + i) * o, o), h, rise(t + i)); }, 1); }
@@ -450,7 +456,7 @@ function balcony(kit, at, o, l, seed, fine, tint) {
 function vault(kit, b, E, at, hidden, tint, rock, fine, plain, dressed) {
   kit.flat('wood', [...b.pts], b.base, [.8, .8, .8], true);
   E.forEach(({l}, k) => {
-    const q = at(k, l / 2, .4), g = ground(...at(k, l / 2)); if (hidden[k] || blocked(...q, g + .3, .1, 1) || l < 1.6) return;
+    const q = at(k, l / 2, .4), g = ground(...at(k, l / 2)); if (hidden[k] || stands(...q, g + .3, .1, 1) || l < 1.6) return;
     const r = l / 2 - .12, spring = Math.max(g + 1.2, b.base - .06 - Math.min(r, 1.25)), rise = b.base - .06 - spring, M = 10, arc = Array.from({length: M + 1}, (_, i) => [l / 2 - r * Math.cos(i * Math.PI / M), spring + rise * Math.sin(i * Math.PI / M)]);
     for (const [u, side] of [[0, 1], [-.4, -1]]) for (let i = 0; i < M; i++) { const Q = [[...at(k, arc[i][0], u), arc[i][1]], [...at(k, arc[i + 1][0], u), arc[i + 1][1]], [...at(k, arc[i + 1][0], u), b.base + .02], [...at(k, arc[i][0], u), b.base + .02]]; kit.poly(plain, side > 0 ? Q : Q.reverse(), tint); }
     for (let i = 0; i < M; i++) { const [p, q] = [arc[i], arc[i + 1]]; kit.poly(plain, [[...at(k, p[0], -.4), p[1]], [...at(k, q[0], -.4), q[1]], [...at(k, q[0]), q[1]], [...at(k, p[0]), p[1]]], tint); if (fine) { const o = f => [l / 2 + (p[0] - l / 2) * f, spring + (p[1] - spring) * f], w = f => [l / 2 + (q[0] - l / 2) * f, spring + (q[1] - spring) * f], [A, B] = [o(1), w(1)], C = [q[0] + (q[0] - l / 2) / r * .12, q[1] + Math.sin((i + 1) * Math.PI / M) * .22], F = [p[0] + (p[0] - l / 2) / r * .12, p[1] + Math.sin(i * Math.PI / M) * .22]; kit.poly(dressed, [[...at(k, ...[A[0]], .025), A[1]], [...at(k, B[0], .025), B[1]], [...at(k, C[0], .025), C[1]], [...at(k, F[0], .025), F[1]]], rock); } }
@@ -497,7 +503,7 @@ const ring10 = ([x, y], r) => Array.from({length: 10}, (_, i) => [x + r * Math.c
 // Apse at the east end, down to the ground there, where neighbours and lanes leave it room: {at, ra, foot}.
 function apseOf(b) {
   const u = lengthwise(b.pts), e = u[0] >= 0 ? u : neg(u), [a, z] = span(b.pts, e), [p, q] = span(b.pts, [-e[1], e[0]]), W = Math.min(z - a, area(b.pts) / (z - a)), ra = Math.min(1.7, W * .24), mid = (p + q) / 2, on = i => [e[0] * i - e[1] * mid, e[1] * i + e[0] * mid], tip = on(z + ra + .3), at = on(z - .15);
-  if (blocked(...tip, ground(...tip) + .5, .2, 1) || ring10(at, ra).some(t => onRoad(...t, .1))) return null;
+  if (stands(...tip, ground(...tip) + .5, .2, 1) || ring10(at, ra).some(t => onRoad(...t, .1))) return null;
   return {at, ra, foot: Math.min(ground(...at), ground(...on(z + ra)), ground(at[0] - e[1] * ra, at[1] + e[0] * ra), ground(at[0] + e[1] * ra, at[1] - e[0] * ra)) - .6};
 }
 // Churches whose dome is tiled on photographs: a point inside each.
@@ -542,22 +548,39 @@ const nearCells = new Map(), farCells = [], key = (x, y) => Math.floor(x / CELL)
 const cellOf = (x, y) => { const k = key(x, y); let c = nearCells.get(k); if (!c) nearCells.set(k, c = {x: (Math.floor(x / CELL) + .5) * CELL, y: (Math.floor(y / CELL) + .5) * CELL, blocks: [], courts: [], stairs: [], lanterns: [], pots: [], flowers: [], group: null}); return c; };
 let sorted = false;
 function sortCells() { if (sorted) return; sorted = true; world.houses.forEach((b, s) => { if (!b.skip) cellOf(b.x, b.y).blocks.push([b, s]); }); for (const c of courts) cellOf(c.x, c.y).courts.push(c); for (const s of stairs) cellOf(s.x, s.y).stairs.push(s); }
-// Everything of a cell in a kit.
-function drawCell(kit, c, fine) {
-  for (const [b, s] of c.blocks) drawBlock(kit, b, s, fine, fine ? null : c); for (const w of c.courts) drawCourt(kit, w, fine); for (const S of c.stairs) drawStair(kit, S, fine);
+// Everything of a cell in a kit, a piece at a time.
+function* drawing(kit, c, fine) {
+  for (const [b, s] of c.blocks) { drawBlock(kit, b, s, fine, fine ? null : c); yield; } for (const w of c.courts) { drawCourt(kit, w, fine); yield; } for (const S of c.stairs) { drawStair(kit, S, fine); yield; }
   if (!fine) for (const w of c.courts) if (!w.gate && hash(w.id, 89) < .05) { const {n} = along(w.a, w.b); c.flowers.push([w.x + .22 * n[0], w.y + .22 * n[1], (w.za + w.zb) / 2 + w.h + .1, .75 + .35 * hash(w.id, 85), hash(w.id, 84)]); }
   if (fine) { for (const l of c.lanterns) lamp(kit, l); for (const p of c.pots) potted(kit, p); }
 }
-let parent;
-// Far meshes of a chunk; `flowers` receives its climbing plants.
-export function buildHouses(c) {
-  sortCells(); parent ||= new THREE.Group(); const group = new THREE.Group(), X = c.cx * world.chunk, Y = c.cy * world.chunk; c.flowers = []; if (!parent.parent) group.add(parent);
-  for (let x = X; x < X + world.chunk; x += FAR) for (let y = Y; y < Y + world.chunk; y += FAR) {
-    const kit = new FarKit(), ranges = []; for (let i = x + CELL / 2; i < x + FAR; i += CELL) for (let j = y + CELL / 2; j < y + FAR; j += CELL) { const q = nearCells.get(key(i, j)); if (!q) continue; const night = kit.sheet('lit').i, from = [kit.all.i.length, night.length]; drawCell(kit, q, false); ranges.push([q, from, [kit.all.i.length, night.length]]); c.flowers.push(...q.flowers, ...q.pots.map(([a, b, k]) => [a, b, ground(a, b) + .85 * (.8 + .5 * k), .33 + .2 * k, .6 + k * .4])); }
-    if (!ranges.length) continue; const g = new THREE.Group(); g.userData.houses = "far"; kit.meshes(g); group.add(g); const f = {x: x + FAR / 2, y: y + FAR / 2, level: 0, cells: ranges.map(r => r[0]), parts: ['plaster', 'lit'].map((name, k) => ({m: g.children.find(o => o.name === name), levels: [0, 1].map(n => { const at = [], index = []; for (const [, a, z] of ranges) { const from = index.length; for (const i of k ? kit.sheet(name).i.slice(a[1], z[1]) : kit.level(n, a[0], z[0])) index.push(i); at.push([from, index.length]); } return {index: new Uint32Array(index), at}; })})).filter(p => p.m)}; mask(f); farCells.push(f); for (const [q] of ranges) q.far = f;
+function drawCell(kit, c, fine) { for (const _ of drawing(kit, c, fine)); }
+// Holds every house drawn.
+export const houses = new THREE.Group();
+let jobs;
+/* The far squares still to draw, as jobs {x, y, reach, first, work}: centre and half side in metres; `first` where a roof is in sight over the bare ground from `eye` = [x, y].
+   work(late) yields after each small piece and shows its square whole at the end; `late` lets it come in softly. */
+export function farJobs(eye) {
+  if (!jobs) {
+    sortCells(); const squares = new Map();
+    for (const c of nearCells.values()) { const x = (Math.floor(c.x / FAR) + .5) * FAR, y = (Math.floor(c.y / FAR) + .5) * FAR, k = x + '_' + y; if (!squares.has(k)) squares.set(k, {x, y, reach: FAR / 2, first: false, cells: []}); squares.get(k).cells.push(c); }
+    jobs = new Set(squares.values()); for (const q of jobs) { q.cells.sort((a, b) => a.x - b.x || a.y - b.y); q.work = late => square(q, late); }
   }
-  return group;
+  if (eye) { const z = ground(...eye) + 4; for (const q of jobs) q.first = q.cells.some(c => c.blocks.some(([b]) => inSight(eye, z, b))); }
+  return [...jobs];
 }
+// Does the top of a house rise over the ground between it and an eye at height z?
+function inSight([x, y], z, b) { const l = Math.hypot(b.x - x, b.y - y), top = b.roof + .5; for (let s = 15; s < l - 15; s += 15) if (ground(x + (b.x - x) * s / l, y + (b.y - y) * s / l) > z + (top - z) * s / l) return false; return true; }
+function* square(q, late) {
+  const kit = new FarKit(), ranges = [], flowers = [], own = []; if (!jobs.has(q)) return;
+  for (const c of q.cells) { const night = kit.sheet('lit').i, from = [kit.all.i.length, night.length]; c.flowers = []; c.pots = []; c.lanterns = []; loose = own; for (const _ of drawing(kit, c, false)) { yield; loose = own; } ranges.push([from, [kit.all.i.length, night.length]]); flowers.push(...c.flowers, ...c.pots.map(([a, b, k]) => [a, b, ground(a, b) + .85 * (.8 + .5 * k), .33 + .2 * k, .6 + k * .4])); }
+  const levels = {plaster: [], lit: []}; for (const name of ['plaster', 'lit']) for (const n of [0, 1]) { const at = [], index = []; for (const [a, z] of ranges) { const from = index.length; for (const i of name === 'lit' ? kit.sheet(name).i.slice(a[1], z[1]) : kit.level(n, a[0], z[0])) index.push(i); at.push([from, index.length]); yield; } levels[name].push({index: new Uint32Array(index), at}); yield; }
+  const g = new THREE.Group(); g.userData.houses = 'far'; kit.meshes(g); yield;
+  const f = {x: q.x, y: q.y, level: 0, cells: q.cells, parts: g.children.map(m => ({m, levels: levels[m.name]}))}; mask(f); farCells.push(f); for (const c of q.cells) c.far = f;
+  for (const m of g.children) { fading(m.material); if (late) arrive(m); } houses.add(g); buildFlowers(flowers); hung.push(...own); loose = []; jobs.delete(q); if (!jobs.size) for (const s of hung.splice(0)) addSolid(s.pts, s.z, s.base);
+}
+// All far squares of a chunk at once.
+export function buildHouses(c) { const X = c.cx * world.chunk, Y = c.cy * world.chunk; c.flowers = []; for (const q of farJobs()) if (q.x > X && q.x < X + world.chunk && q.y > Y && q.y < Y + world.chunk) for (const _ of q.work()); return houses; }
 // Fills a far mesh with its level of detail, less the cells drawn in full.
 function mask(f) { for (const {m, levels} of f.parts) { const I = m.geometry.index, {index, at} = levels[f.level]; let n = 0; f.cells.forEach((c, i) => { if (c.group) return; const [a, z] = at[i]; I.array.set(index.subarray(a, z), n); n += z - a; }); I.needsUpdate = true; m.geometry.setDrawRange(0, n); } }
 // Metres beyond which a far mesh shows its lighter level, and under which it comes back.
@@ -567,15 +590,15 @@ const gap = (c, x, y) => Math.hypot(Math.max(0, Math.abs(x - c.x) - CELL / 2), M
 // Builds the nearest missing cell around a spot, gives back those left behind; true when something changed.
 export function streamHouses(x, y, all = false) {
   setLevels(x, y); let best = null, d = SHOW, done = false;
-  for (const c of nearCells.values()) { const g = gap(c, x, y); if (c.group && (g > DROP || c.early && deck(...c.early) !== null)) { c.group.traverse(m => m.geometry?.dispose()); parent.remove(c.group); c.group = null; mask(c.far); done = true; } else if (!c.group && g < d) { d = g; best = c; } }
-  if (best) { const kit = new Kit(); early = null; drawCell(kit, best, true); best.early = early; best.group = kit.meshes(new THREE.Group()); for (const m of best.group.children) m.castShadow = CAST.has(m.name); parent.add(best.group); mask(best.far); if (all) streamHouses(x, y, true); return true; }
+  for (const c of nearCells.values()) { const g = gap(c, x, y); if (c.group && (g > DROP || c.early && deck(...c.early) !== null)) { c.group.traverse(m => m.geometry?.dispose()); houses.remove(c.group); c.group = null; mask(c.far); done = true; } else if (!c.group && c.far && g < d) { d = g; best = c; } }
+  if (best) { const kit = new Kit(); early = null; drawCell(kit, best, true); best.early = early; best.group = kit.meshes(new THREE.Group()); for (const m of best.group.children) m.castShadow = CAST.has(m.name); houses.add(best.group); mask(best.far); if (all) streamHouses(x, y, true); return true; }
   return done;
 }
 let tick = 0;
 // Per frame: lamps behind the panes at night, and the houses near the eye.
 export function nightWindows() {
   const on = ramp(.25, .8, light.night); lit.emissiveIntensity = 1.6 * on; for (const m of lamps) m.emissiveIntensity = 1.4 * on; glow.emissiveIntensity = 3 * ramp(.1, .6, light.night);
-  if (parent && ++tick % 3 === 0) streamHouses(eye.value.x, -eye.value.z);
+  if (++tick % 3 === 0) streamHouses(eye.value.x, -eye.value.z);
 }
 // Distance of each climbing plant to the nearest opening of its wall.
 export const climberGaps = () => climbers;

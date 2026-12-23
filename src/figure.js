@@ -35,6 +35,17 @@ function assemble(body, cloth, keep = () => true) {
   }
   body.limbs = limbs(Object.fromEntries(head.joints.map((j, i) => [j.name, rest[i]]))); return body;
 }
+/* Head, neck and shoulders of the walker's body as it rests, facing -z, for a statue: what lies above `y0` and within `half` of the middle.
+   Null while nothing is loaded. */
+export function bustShape(y0 = 1.33, half = .23) {
+  if (!mould) return null; const {head, shared, index} = mould, P = shared.position, pos = [], nor = [];
+  for (const {name, start, count} of head.parts) {
+    if (name !== 'body' && name !== 'bare') continue;
+    for (let t = start; t < start + count; t += 3) { const tri = [index[t], index[t + 1], index[t + 2]]; if (tri.some(v => P.getY(v) <= y0 || Math.abs(P.getX(v)) >= half)) continue;
+      for (const v of tri) { pos.push(P.getX(v), P.getY(v) - y0, P.getZ(v)); nor.push(shared.normal.getX(v), shared.normal.getY(v), shared.normal.getZ(v)); } }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
+}
 // Another body, bareheaded and shod, in the cloth that `dress` makes of the walker's; null while nothing is loaded.
 export const newBody = dress => mould && assemble(empty('person'), dress(mould.cloth), name => name !== 'hat');
 // What the rest pose tells of each side: rotations that hang the limb straight, lengths, points of the sole.

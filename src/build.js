@@ -87,7 +87,7 @@ export function wall(k, L, h0, h1, holes = [], {mat = 'plaster', tint = LIME, t 
   k.add(mat, new THREE.ExtrudeGeometry(s, {depth: t, bevelEnabled: false}), tint, 0, 0, -t); return k;
 }
 // Border of width b around an opening, open at the foot.
-const rim = (w, H, arch, b, depth) => { const a = gate(0, 0, w + 2 * b, H + b, arch), i = gate(0, 0, w, H, arch).reverse(); return slabOf([...a, ...i], depth); };
+export const rim = (w, H, arch, b, depth) => { const a = gate(0, 0, w + 2 * b, H + b, arch), i = gate(0, 0, w, H, arch).reverse(); return slabOf([...a, ...i], depth); };
 // Joinery of a window: pane, sash, glazing bars, stone surround, sill, shutters.
 export function sash(k, o, {paint = BROWN, stone = OCHRE, shutters = 0, deep = .2} = {}) {
   const {u, h, w, H, arch} = o, head = H - (arch ? w / 2 : 0), near = {fine: true};
@@ -152,16 +152,20 @@ export function roofTop(k, L, D, h, seed) {
 const within = (P, d) => P.map((p, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length], la = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, lb = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1, x = -(p[1] - a[1]) / la - (b[1] - p[1]) / lb, y = (p[0] - a[0]) / la + (b[0] - p[0]) / lb, k = 2 * d / Math.max(.45, x * x + y * y); return [p[0] + x * k, p[1] + y * k]; });
 // Grey run of rain down a wall, from h downwards.
 export const streak = (k, u, h, w, H, d = .025) => k.add('drip', new THREE.PlaneGeometry(w, H), 0x87817a, u, h - H / 2, d, {fine: true});
-// House on a polygon (counter-clockwise on the map). `style`: levels, storey, parapet, stone, paint, shutters, shop (edges with shop fronts), balconies (every how many bays, or which: (bay, floor, bays)), seed, front (heading its main fronts look to).
+/* What else may give a wall its openings: functions (p, l, a, base) for an edge from p along the heading a, its house level at `base`, giving stretches {u0, u1, top, holes, draw(k, pts, base), room}.
+   A house with a `room` behind one of them has no solid of its own.
+   Within a stretch, up to `top` metres, the house leaves its own openings out. */
+export const fronts = [];
+// House on a polygon (counter-clockwise on the map). `style`: hollow (no solid of its own), levels, storey, parapet, stone, paint, shutters, shop (edges with shop fronts), balconies (every how many bays, or which: (bay, floor, bays)), seed, front (heading its main fronts look to).
 // Floors of the terraces: mostly limed, some of bare screed or red tiles.
 const TERRACE = [['plaster', 0xf2f3f4], ['plaster', 0xe6e8ea], ['plaster', 0xf6f6f4], ['concrete', 0xc4cfe2], ['plaster', 0xeceeef], ['plaster', 0xd8a78f], ['concrete', 0xb4bed0]];
 export function house(k, pts, style = {}) {
-  const P = area(pts) < 0 ? [...pts].reverse() : pts, {levels = 2, storey = 3.15, par = .55, seed = 1, paint = BROWN, stone = OCHRE, shutters = 0, front = null, shops = false, balconies = false, tint = LIME, mat = 'plaster', roof = 'flat', cornice = true, arched = false, base = Math.max(...P.map(p => ground(...p))), tilt = 0} = style;
+  const P = area(pts) < 0 ? [...pts].reverse() : pts, {levels = 2, storey = 3.15, par = .55, seed = 1, paint = BROWN, stone = OCHRE, shutters = 0, front = null, shops = false, balconies = false, tint = LIME, mat = 'plaster', roof = 'flat', cornice = true, hollow = false, arched = false, base = Math.max(...P.map(p => ground(...p))), tilt = 0} = style; let room = hollow;
   const H = levels * storey + .25, low = Math.min(...P.map(p => ground(...p))) - .6 - base, edges = P.map((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return {p, l, a: Math.atan2(q[1] - p[1], q[0] - p[0])}; });
   edges.forEach(({p, l, a}, e) => k.at(...p, base, a, () => {
-    if (l < .3) return; const facing = front === null ? 1 : Math.cos(a - Math.PI / 2 - front), main = facing > .6, n = Math.max(1, Math.round(l / (main && shops ? 3.6 : 3))), bay = l / n, holes = [], after = [];
+    if (l < .3) return; const facing = front === null ? 1 : Math.cos(a - Math.PI / 2 - front), main = facing > .6, n = Math.max(1, Math.round(l / (main && shops ? 3.6 : 3))), bay = l / n, holes = [], after = [], given = fronts.flatMap(f => f(p, l, a, base)); for (const g of given) { holes.push(...g.holes); after.push(() => g.draw(k, P, base)); room ||= g.room; }
     if (l > 2) for (let f = 0; f < levels; f++) for (let i = 0; i < n; i++) {
-      const u = (i + .5) * bay, r = hash(seed, e * 40 + i, f), z = f * storey; if (!main && r < .16) continue;
+      const u = (i + .5) * bay, r = hash(seed, e * 40 + i, f), z = f * storey; if (!main && r < .16 || given.some(g => z < g.top && u + bay / 2 - .4 > g.u0 && u - bay / 2 + .4 < g.u1)) continue;
       if (!f && main && shops) { const o = {u, h: .02, w: Math.min(2.5, bay - .9), H: 2.6, arch: shops === 'arch' ? 'round' : 0}; holes.push(o); after.push(() => { if (r > .3) shop(k, o, {paint, stone, seed: seed * 100 + i}); else door(k, o, {paint, stone}); if (r < .7) awning(k, u, 3.05, bay - .3, {deep: 1.5 + r, tint: [0xe5dcc6, 0xf0eee6, 0x355f8a, 0xc9b48c][Math.floor(r * 40) % 4]}); }); }
       else if (!f && main && i === Math.floor(hash(seed, e) * n)) { const o = {u, h: .02, w: 1.15, H: 2.3}; holes.push(o); after.push(() => door(k, o, {paint, stone})); }
       else if (f && main && balconies && (typeof balconies === 'function' ? balconies(i, f, n) : (i + f) % balconies === 0)) { const o = {u, h: z + .18, w: 1.15, H: 2.2}; holes.push({...o, h: Math.max(.31, o.h)}); after.push(() => { sash(k, o, {paint, stone, shutters}); balcony(k, u, z + .16, Math.min(2.5, bay - .3)); }); }
@@ -169,7 +173,7 @@ export function house(k, pts, style = {}) {
     }
     wall(k, l, low, H + (roof === 'flat' ? par : 0), holes, {mat, tint}); after.forEach(f => f()); if (l > 2) { holes.forEach((o, i) => { if (o.h > .5 && hash(seed, e, i + 7) < .55) streak(k, o.u + .4 * (hash(seed, e, i) - .5), o.h - .08, .5, .9 + .7 * hash(seed, i, e)); }); for (let u = .8; u < l; u += 2.1) if (hash(seed, e, u * 9) < .6) streak(k, u, H + (roof === 'flat' ? par : 0), .7, .8 + 1.4 * hash(seed, u * 5, e)); } if (cornice && roof === 'flat') k.add('plaster', box(l + .16, .14, .44), stone ?? LIME, l / 2, H + par, -.12);
   }));
-  k.at(0, 0, base, 0, () => k.add(roof !== 'flat' ? 'plaster' : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][0], new THREE.ExtrudeGeometry(shape(within(P, .15)), {depth: .2, bevelEnabled: false}).rotateX(-Math.PI / 2), roof !== 'flat' ? 0xd8d4c8 : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][1], 0, H - .2)); addSolid(P, base + H + (roof === 'flat' ? par : 0));
+  k.at(0, 0, base, 0, () => k.add(roof !== 'flat' ? 'plaster' : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][0], new THREE.ExtrudeGeometry(shape(within(P, .15)), {depth: .2, bevelEnabled: false}).rotateX(-Math.PI / 2), roof !== 'flat' ? 0xd8d4c8 : TERRACE[Math.floor(hash(seed, 77) * TERRACE.length)][1], 0, H - .2)); if (!room) addSolid(P, base + H + (roof === 'flat' ? par : 0));
   const e = edges.reduce((m, q) => q.l > m.l ? q : m), far = Math.max(...P.map(([x, y]) => -(x - e.p[0]) * Math.sin(e.a) + (y - e.p[1]) * Math.cos(e.a)));
   k.at(...e.p, base, e.a, () => { if (roof === 'hip') hip(k, e.l, far, H + tilt); else if (area(P) > 30) roofTop(k, e.l, far * .7, H, seed); }); return {base, H};
 }

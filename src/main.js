@@ -9,6 +9,7 @@ import {buildSea} from './sea.js';
 import {dressShingle} from './shingle.js';
 import {dressLitter} from './litter.js';
 import {settleHouses, farJobs, houses, nightWindows} from './village.js';
+import {loadShops} from './shops.js';
 import {lights} from './parts.js';
 import {buildPlaces, placeTop} from './places/index.js';
 import {stepTop, deck, dressRoads} from './roads.js';
@@ -213,7 +214,7 @@ function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - la
 const label = key => { $('#play').dataset.t = key; $('#play').textContent = t(key); };
 onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) drawMap(); });
 async function boot() {
-  const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; await roll(); levelQuays();
+  const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; await roll(); levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
   picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); embark(me, floor, say); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
   land(...here); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); }

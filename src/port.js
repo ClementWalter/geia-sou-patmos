@@ -138,7 +138,7 @@ export function buildPort({scene, painted, bake, glow, lights, slab, flags, tar,
     for (let u = 1.5; u < L - 1; u += 2.5) { const w = at(u, deep / 2); put(area, table(seats[Math.floor(u) % seats.length], cloth), ...w, undefined, a); solid(...w, .5, .8); lights.length < 4000 && hash(Math.round(u * 3), 71) < .3 && lights.push([...w, z + 2.2]); }
   };
   const BLUE = [0x1f5fc0, 0xf6f4ec], CREAM = [0xf1e8d2, 0xe6d9ba], SEA = [0x1c4fc4];
-  terrace('west', [-1812, 59.4], [-1825.5, 75], 3.1, BLUE, SEA, 0xf4f2ea); terrace('west', [-1797.5, 42.6], [-1809, 56], 3.1, CREAM, [0x6b4630, 0x2a6f9c], 0xe8eef0);
+  terrace('west', [-1812, 59.4], [-1825.5, 75], 3.1, BLUE, SEA, 0xf4f2ea); 
   // Beaches: rows of straw parasols and loungers, taverna tables under straw, [centre, radius, parasols, taverna, chairs].
   const beach = (area, bx, cy, rad, near, far, step, f) => { const taken = []; for (let y = cy - rad; y <= cy + rad; y += 1.5) for (let x = bx - rad; x <= bx + rad; x += 1.5) { const s = shore(x, y); if (s < near || s > far || Math.hypot(x - bx, y - cy) > rad || taken.some(p => Math.hypot(p[0] - x, p[1] - y) < step)) continue; const z = ground(x, y); if (z > 4 || onRoad(x, y, 1.6) || blocked(x, y, z, 1.5)) continue; taken.push([x, y]); const e = 3, a = Math.atan2(shore(x, y - e) - shore(x, y + e), shore(x - e, y) - shore(x + e, y)); f(x, y, z, a, taken.length); } };
   const shade = (area, bx, cy, rad, near = 6, far = 9) => beach(area, bx, cy, rad, near, far, 5, (x, y, z, a) => { put(area, straw(), x, y, z, a); solid(x, y, .08, 2.2); for (const s of [-1, 1]) put(area, lounger, x - .4 * Math.cos(a) - s * .95 * Math.sin(a), y - .4 * Math.sin(a) + s * .95 * Math.cos(a), z, a); });

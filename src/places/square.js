@@ -5,6 +5,7 @@ import {matter} from '../materials.js';
 import {buildTufts} from '../plants.js';
 import {Kit, box, tube, ball, slabOf, cut, pave, IRON} from '../build.js';
 import {lights} from '../parts.js';
+import {bustShape} from '../figure.js';
 
 export const claims = () => false, clear = [];
 export const SQUARE = [[-1772, 40], [-1790, 46], [-1801, 24], [-1816, 4], [-1822, -12], [-1808, -30], [-1796, -44], [-1788, -72], [-1783, -72], [-1781, -30], [-1776, -20], [-1768, -4], [-1738, -11], [-1690, -21], [-1688, -12], [-1735, 2], [-1734, 14], [-1765, 24]];
@@ -102,16 +103,11 @@ function bust(k) {
   const chord = 2.1, disc = r => cut(ring(48, t => [r * Math.cos(t), r * Math.sin(t)]), [0, -1], chord);
   bed(k, disc(3.75), .3, {t: .7, soil: false}); bed(k, disc(3.15), .74, {t: .36});
   k.add('trachyte', box(.86, .22, .86), COPING, 0, .72, 0); k.add('trachyte', box(.62, 1.15, .62), COPING, 0, 1.38, 0); k.add('trachyte', box(.74, .1, .74), COPING, 0, 1.99, 0); k.add('gloss', box(.36, .24, .02), 0x6d5a3a, 0, 1.55, -.32);
-  // A head on broad shoulders in dark bronze, under a cap; no likeness.
-  k.sub(0, 2.04, 0, Math.PI, () => {
-    const b = (g, h, d, o) => k.add('gloss', g, BRONZE, 0, h, d, o);
-    // Chest and sloping shoulders in one outline, a short thick neck, the head large enough to read as one from the street.
-    b(slabOf([[-.27, 0], [.27, 0], [.36, .2], [.33, .27], [.12, .35], [-.12, .35], [-.33, .27], [-.36, .2]], .24).translate(0, 0, -.12), 0, 0);
-    for (const s of [-1, 1]) b(box(.07, .25, .02).rotateZ(s * .45), .2, .125);
-    b(tube(.085, .1, .1, 12), .39, 0);
-    b(ball(.175, 22, 18).scale(.92, 1.15, 1), .6, .01); b(box(.045, .09, .07), .58, .18); b(box(.2, .035, .05), .645, .155); b(box(.1, .022, .03), .52, .17);
-    for (const s of [-1, 1]) k.add('gloss', ball(.04, 8, 6).scale(.5, 1, .8), BRONZE, s * .165, .59, 0);
-    b(tube(.175, .17, .085, 22), .76, 0); b(ball(.18, 22, 8).scale(1, .32, 1), .8, 0); b(tube(.13, .13, .018, 16).scale(1.15, 1, .7), .725, .15, {rx: .2});
+  // Head and shoulders in dark bronze, shaped on the walker's own body: a man, no likeness.
+  k.sub(0, 1.98, -.1, 0, () => {
+    const man = bustShape(); if (man) k.add('gloss', man.scale(1.5, 1.5, 1.5), BRONZE, 0, .1, 0, {ry: Math.PI});
+    // One rounded mass of shoulders, over the cuts of the chest and of the arms.
+    k.add('gloss', ball(.3, 28, 18).scale(1.2, .62, .7), BRONZE, 0, .135, .05); k.add('gloss', box(.56, .09, .3), BRONZE, 0, .045, .06);
   });
   for (const [u, d] of [[-1.05, -.25], [1, .35]]) tuft(k, u, .54, d, .55, 'olive');
   for (const [u, d, r] of [[-1.9, .5, .55], [-1.2, 1.2, .5], [-.2, 1.7, .6], [.9, 1.6, .55], [1.8, .9, .55], [2, -.3, .5], [-2, -.7, .5], [.2, 1, .45], [-.7, -1.2, .45], [.7, -1.2, .45]]) tuft(k, u, .5, d, r, 'mastic');

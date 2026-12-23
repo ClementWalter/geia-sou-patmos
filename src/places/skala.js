@@ -5,9 +5,11 @@ import {matter} from '../materials.js';
 import {Kit, surface, wall, sash, door, railing, balcony, awning, hip, house, streak, rect, pave, box, tube, ball, slabOf, gate, cut, LIME, OCHRE, BROWN, IRON} from '../build.js';
 import {lights, bake, glow} from '../parts.js';
 import {careen} from '../boats.js';
+import {buildSigns} from '../shops.js';
 import {SQUARE, flags} from './square.js';
 import {divide, houston} from '../skala/houston.js';
 import {gableHouse} from '../skala/gable.js';
+import {waterfront, arion, ARION} from '../skala/waterfront.js';
 import {DECK, ROWS, PLACE, quays, buildPort} from '../port.js';
 import * as THREE from 'three';
 
@@ -106,8 +108,12 @@ const WEST = [
   // The corner of the square: a single storey under its terrace, then the white house of three, whose balconies look to the quay.
   [-1792.65, 8.35, 10, 10, {levels: 1, storey: 3.6, par: .2, shops: true, paint: 0x4a2f22, stone: 0x8f8778, seed: 2, turn: Math.PI / 4}],
   [-1786.46, 14.54, 7.5, 10, {levels: 3, shops: 'arch', balconies: (i, f, n) => i >= Math.floor(n / 2), paint: 0x4a2f22, shutters: 0x6b3a22, stone: 0x8f8778, seed: 3, turn: Math.PI / 4, front: Math.PI / 4}],
-  [-1805, 34.2, 10, 16.5, {levels: 1, storey: 4.5, roof: 'hip', shops: 'arch', paint: GREEN, seed: 5}],
-  [-1816.8, 49.5, 14, 14, {levels: 2, shops: 'arch', balconies: 2, paint: BROWN, seed: 6}],
+  // The quay north of the square: Arion, pale ochre cream and one high storey; the bakery's white house; the travel agency of four arches.
+  [...ARION.slice(0, 4), {levels: 1, storey: ARION[4], par: ARION[5], shops: true, tint: 0xe9ddbc, stone: 0xf4f1e8, paint: 0x3a2418, seed: 5}],
+  [-1808.2, 42.7, 7.4, 10, {levels: 2, shops: true, balconies: 1, paint: 0x6b8798, shutters: 0x5a7a90, stone: null, seed: 11}],
+  [-1816.8, 49.5, 14, 14, {levels: 3, shops: 'arch', balconies: 1, paint: BROWN, stone: 0x8f8778, seed: 6}],
+  // The low travel agency between Arion and the gabled house.
+  [-1796.9, 32, 3.8, 8, {levels: 1, storey: 3.3, par: .25, shops: true, paint: 0x4a2a1c, seed: 12}],
   [-1889, 192, 24, 12, {levels: 2, shops: 'arch', balconies: 1, paint: BLUE, seed: 9, turn: 1.62}], [-1888, 158, 26, 12, {levels: 2, shops: 'arch', balconies: 2, paint: BROWN, seed: 10, turn: 1.6}],
   [-1830.5, 70, 18, 9.5, {levels: 2, shops: true, balconies: 1, paint: BLUE, shutters: 0x3a6ea2, seed: 7}],
 ];
@@ -213,7 +219,7 @@ export function build(scene) {
   parcels('row', -.15, [9, 8, 9.5, 9, 7, 10], (P, i) => parcelsOf(P, [18, 20], (Q, j) => house(k, Q, {...look, levels: j ? 1 + (i % 2) : row[i][0], paint: row[i][1], shutters: row[i][2], balconies: row[i][3], shops: !j, seed: 50 + i * 3 + j, storey: 3.05 + .1 * (i % 3)})));
   parcels('gap', -1.45, [1], P => house(k, P, {...look, levels: 1, seed: 71}));
   for (const [x, y, L, D, a, style] of CHAPEL_BLOCK) house(k, rect(x, y, L, D, a), {front: a - Math.PI / 2, ...style});
-  square(k); fishing(k); apron(k); shoreRoad(k); piers(k); k.build(scene, 'skala'); scene.getObjectByName('skala-paving').material = flags();
+  square(k); fishing(k); apron(k); shoreRoad(k); piers(k); waterfront(k); arion(k, Math.max(LEVEL, ground(ARION[0], ARION[1]))); k.build(scene, 'skala'); scene.getObjectByName('skala-paving').material = flags(); buildSigns(scene);
   buildPort({scene, painted: surface('paint'), bake, glow, lights, slab: matter('concrete', {world: true, relief: .18, tint: 0xbccbe6}), flags: flags(), tar: matter('asphalt', {world: true}), house: HOUSE});
 }
 // Two halves of a parcel, front and back.
@@ -244,7 +250,8 @@ function apron(k) {
   });
   // White bays of the car park, and the crossing from the west quay to the square.
   for (const [x0, y0, x1, y1] of ROWS) k.at(x0, y0, Math.max(DECK, ground(x0, y0) + .13), Math.atan2(y1 - y0, x1 - x0), () => { for (let u = -PLACE / 2; u < Math.hypot(x1 - x0, y1 - y0) + PLACE; u += PLACE) flat('gloss', .1, 4.8, 0xe9e7df, u, 0, .05); });
-  k.at(-1782.2, 52, DECK, -1.8, () => { for (let u = 0; u < 15; u += 1) flat('gloss', .5, 3, 0xe9e7df, u, 0, .06); });
+  // Paint on the tar: each stripe lies flat, a hair above the road where it is.
+  k.at(0, 0, 0, 0, () => { for (let u = 0; u < 15; u += 1) { const x = -1782.2 + u * Math.cos(-1.8), y = 52 + u * Math.sin(-1.8); k.add('gloss', new THREE.PlaneGeometry(.5, 3).rotateX(-Math.PI / 2), 0xe9e7df, x, Math.max(ground(x, y) + .15, DECK + .03) + .004, -y, {ry: -1.8}); } });
 }
 // The shore road: thick white posts banded with yellow on the side of the sea, lanterns, round trees before the houses.
 function shoreRoad(k) {
@@ -298,9 +305,8 @@ function square(k) {
   for (const q of FRONT) pave(k, q, 'paving', {lift: .11}); for (const q of VERGE) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .1, floor: HAIR}); for (const q of LOT) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .13}); for (const q of GUTTER) pave(k, q, 'concrete', {tint: 0xbccbe6, lift: .13}); for (const q of SHINGLE) pave(k, q, 'pebbles', {tint: 0xf1f0ec, lift: .06});
   // Cafes and stalls, each row along a front: origin, heading of the front, what stands there.
   for (const [X, Y, a, items] of [
-    // Before the corner house, before the cafe under the tree, along the shops south of the customs house.
+    // Before the corner house, before the bank, along the shops south of the customs house.
     [-1796, -1.5, Math.PI / 4, [['r', 3.4, .8], ['r', 5, .8], ['c', 7.4, 2], ['r', 9.6, .8], ['r', 11.2, .8], ['c', 13.6, 2], ['r', 15.6, .8], ['r', 17, .8]]],
-    [-1799, -13, 1.107, [['c', 1.2, 2], ['t', 1.2, 1.6], ['c', 4.6, 2], ['t', 4.6, 1.6], ['r', 7.6, .7]]],
     [-1788, -25, 2.47, [['c', 1.5, 2], ['t', 1.5, 1.4], ['c', 4.9, 2], ['t', 4.9, 1.4], ['c', 8.3, 2], ['t', 8.3, 1.4]]],
     [-1770.4, -3.2, -1.88, [['r', .8, 1.1], ['c', 3.2, 2.3], ['r', 5.2, 1], ['r', 6.9, 1], ['t', 8.6, 1.6], ['t', 12.4, 1.6], ['c', 14, 2.6]]],
     [-1803, 45.5, 2.234, [['c', 0, 2], ['t', 0, 2], ['c', 3.4, 2], ['t', 3.4, 2], ['c', 6.8, 2], ['t', 6.8, 2], ['c', 10.2, 2], ['t', 10.2, 2]]],

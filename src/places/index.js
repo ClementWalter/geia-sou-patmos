@@ -1,6 +1,7 @@
 // Every place modelled one by one. A place exports `claims(house)`: a generated house it replaces; `clear`: outlines [[x, y], ...] where nothing grows; `build(scene)`; and, if one walks above the ground there, `top(x, y)`: height of the surface underfoot, or null. A place far from the start has `jobs(scene)` for src/later.js instead of `build`, and `early()` for what the whole island counts on: boats, hedges.
 import {inPoly} from '../world.js';
 import * as boats from '../boats.js';
+import * as rooms from '../rooms.js';
 import * as monastery from './monastery.js';
 import * as mills from './mills.js';
 import * as kalikatsou from './kalikatsou.js';
@@ -14,7 +15,7 @@ import * as north from './north.js';
 import * as south from './south.js';
 import * as fields from './fields.js';
 
-const PLACES = [monastery, mills, kalikatsou, skala, square, chora, cave, patmias, grikos, north, south, fields, boats];
+const PLACES = [monastery, mills, kalikatsou, skala, square, chora, cave, patmias, grikos, north, south, fields, boats, rooms];
 export const claimed = house => PLACES.some(p => p.claims(house));
 let boxes;
 // Does a place keep plants away from this point?

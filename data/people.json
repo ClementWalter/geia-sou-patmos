@@ -552,7 +552,7 @@
    }
   }
  },
- "seller": {
+ "seller": {"x": -1747.15, "y": -32, "face": 1.57,
   "who": {
    "fr": "Au comptoir du gyros",
    "en": "At the gyros counter",
@@ -664,7 +664,7 @@
    }
   }
  },
- "agent": {
+ "agent": {"x": -1791.9, "y": 34.5, "face": -0.8,
   "who": {
    "fr": "Au guichet",
    "en": "At the ticket desk",
@@ -817,7 +817,7 @@
    }
   }
  },
- "sailor": {
+ "sailor": {"x": -1616.3, "y": 2.2, "face": 2.57,
   "who": {
    "fr": "Le marin à la passerelle",
    "en": "The sailor at the gangway",

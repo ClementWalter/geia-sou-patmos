@@ -94,7 +94,7 @@
   "it_gyros": "Gyros",
   "it_coffee": "Freddo",
   "it_keys": "Clés du scooter",
-  "needTicket": "Il faut un billet pour embarquer.",
+  "needTicket": "Il faut un billet pour embarquer. L'agence Apollon en vend, au bout de la place.",
   "needKeys": "Il faut d'abord les clés."
  },
  "en": {
@@ -192,7 +192,7 @@
   "it_gyros": "Gyros",
   "it_coffee": "Freddo",
   "it_keys": "Scooter keys",
-  "needTicket": "You need a ticket to board.",
+  "needTicket": "You need a ticket to board. The Apollon agency sells them, at the end of the square.",
   "needKeys": "You need the keys first."
  },
  "el": {
@@ -290,7 +290,7 @@
   "it_gyros": "Γύρος",
   "it_coffee": "Φρέντο",
   "it_keys": "Κλειδιά του σκούτερ",
-  "needTicket": "Χρειάζεσαι εισιτήριο για να επιβιβαστείς.",
+  "needTicket": "Χρειάζεσαι εισιτήριο για να επιβιβαστείς. Πουλά το πρακτορείο Απόλλων, στην άκρη της πλατείας.",
   "needKeys": "Πρώτα χρειάζεσαι τα κλειδιά."
  }
 }

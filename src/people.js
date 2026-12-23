@@ -11,6 +11,10 @@ const FADE = [52, 62], HEED = 5, SHADOW = 35;
 /* Looks by id of data/people.json, which tells where each stands and what they say; `verb` names the talk in the prompt. shirt, shorts, hair, skin: factors on the walker's own colours; tall: share of the walker's height. */
 export const LOOKS = {
   clerk: {verb: 'do_talkClerk', shirt: [.16, .27, .42], shorts: [.55, .62, .78], hair: [1.5, 1.25, 1.05], skin: [.9, .86, .84], tall: .97},
+  waiter: {verb: 'do_talkWaiter', shirt: [1, .98, .95], shorts: [.14, .14, .17], hair: [.45, .4, .38], skin: [.95, .9, .86], tall: 1.02},
+  seller: {verb: 'do_talkSeller', shirt: [.5, .09, .06], shorts: [.3, .3, .32], hair: [.7, .6, .5], skin: [.82, .74, .7], tall: .94},
+  agent: {verb: 'do_talkAgent', shirt: [.55, .7, .9], shorts: [.18, .2, .3], hair: [1.9, 1.8, 1.75], skin: [.98, .93, .9], tall: .99},
+  sailor: {verb: 'do_talkSailor', shirt: [.07, .09, .17], shorts: [.12, .13, .18], hair: [.9, .7, .5], skin: [.75, .66, .6], tall: 1.04},
 };
 // The cloth with each region of the picture in a colour of its own.
 function dress({shirt, shorts, hair, skin}) {

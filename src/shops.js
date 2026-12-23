@@ -38,7 +38,8 @@ fronts.push((p, l, a, base) => list.flatMap(s => {
 // Words of the signs, one line each on a common sheet; write() puts one in the frame of a kit, `high` its letter line in metres.
 const LINE = 96, WIDE = 768;
 export function write(k, text, ink, u, h, d, high) { words.push({key: capitals(text) + '|' + ink, m: k.frame.clone().multiply(new THREE.Matrix4().setPosition(u, h, d)), high}); }
-/* The signs of all the fronts drawn so far, in one mesh. */
+/* The signs of all the fronts drawn so far, in one mesh. The letters stand a centimetre off their boards:
+   no polygon offset, whose sense turns with a reversed depth buffer. */
 export function buildSigns(scene) {
   if (!words.length) return;
   const keys = [...new Set(words.map(w => w.key))], c = document.createElement('canvas'); c.width = WIDE; c.height = LINE * keys.length; const g = c.getContext('2d'), map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
@@ -46,7 +47,7 @@ export function buildSigns(scene) {
   // Drawn again once the letters are there.
   draw(); document.fonts?.load(`400 ${LINE}px "GFS Didot"`, keys.join('')).then(draw, () => {});
   const plates = words.map(({key, m, high}) => { const p = new THREE.PlaneGeometry(high * WIDE / LINE, high), t = p.attributes.uv, i = keys.indexOf(key); for (let q = 0; q < t.count; q++) t.setY(q, 1 - (i + 1 - t.getY(q)) / keys.length); return [p, m, 0xffffff]; });
-  const o = new THREE.Mesh(merge(plates), new THREE.MeshStandardMaterial({map, transparent: true, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2})); o.name = 'signs'; o.receiveShadow = true; scene.add(o); words.length = 0;
+  const o = new THREE.Mesh(merge(plates), new THREE.MeshStandardMaterial({map, transparent: true, depthWrite: false, roughness: .9})); o.name = 'signs'; o.receiveShadow = true; scene.add(o); words.length = 0;
 }
 
 // The front of a shop in the frame of its wall: u along it, h up, d out into the street.

@@ -6,7 +6,7 @@ const BASE = new URL('../assets/tex/', import.meta.url).href, SMALL = matchMedia
 // Matter without courses or joints: neighbouring projections may melt into one another.
 const LOOSE = new Set(['cliff', 'coast_rock', 'boulder', 'soil', 'gravel', 'dry_grass', 'sand', 'pebbles', 'bark', 'plaster', 'limewash', 'trachyte', 'concrete']);
 // Limed rubble: the blue of the normal picture is the height, 0 to 1 over `RISE` metres (`LIMED` in tools/fetch_assets.py).
-const STONES = new Set(['limewash']), RISE = .12;
+const STONES = new Set(['limewash']), RISE = .16;
 export const matters = Object.keys(index);
 const sheets = new Map(), cache = new Map(), image = new THREE.ImageLoader();
 export const pending = {n: 0};
@@ -125,9 +125,10 @@ export const PLACE = '#include <project_vertex>\n{ vec4 mp = vec4(transformed, 1
 const CALM = {concrete: .22};
 const PALE = new Set(['plaster', 'plaster_old', 'limewash']);
 // Trodden and built edges of a road: attribute `worn` = metres left to the rim, lime 0..1, width of the ragged rim; past the rim nothing is drawn.
+// Dust darkens the rim of tar and stone; gravel and earth thin out in their own colour.
 const WORN = `
   { float wn = mnoise(vPlace.xz * 0.9) * 0.5 + mnoise(vPlace.xz * 3.7) * 0.3 + mnoise(vPlace.xz * 13.0) * 0.2, wide = smoothstep(0.7, 1.0, vWorn.z), rim = vWorn.x + vWorn.z * (mix(wn, mnoise(vPlace.xz * 0.9) * 0.82 + mnoise(vPlace.xz * 3.7) * 0.15 + mnoise(vPlace.xz * 13.0) * 0.03, wide) - 0.62); if (rim < 0.0) discard;
-  float dust = (1.0 - smoothstep(0.0, 0.12 + vWorn.z, rim)) * step(0.02, vWorn.z); dust = smoothstep(0.0, 0.35, dust + (wn - 0.5) * 1.5 - 0.4); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.31, 0.23, 0.15) * (0.75 + 0.5 * wn), dust * 0.75);
+  float dust = (1.0 - smoothstep(0.0, 0.12 + vWorn.z, rim)) * step(0.02, vWorn.z); dust = smoothstep(0.0, 0.35, dust + (wn - 0.5) * 1.5 - 0.4); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.31, 0.23, 0.15) * (0.75 + 0.5 * wn), dust * DUST);
   float lime = smoothstep(0.45, 0.62, vWorn.y * (0.75 + 0.5 * wn)); lime = max(lime, smoothstep(0.1, 0.4, vWorn.y) * (1.0 - smoothstep(0.35, 0.6, mt.m.r)) * 0.8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.73, 0.7), lime); }`;
 /* Years on a tarred road, told by the metres to its rim: wheel tracks, drips of oil down the lane, repairs with a sealed seam, cracks,
    and sand with grit blown over the rim. `px`: metres to a pixel; what is finer fades out. */
@@ -155,7 +156,7 @@ function byPlace(m, size, loose, pale, worn, pull = 0, tarred = false, stones = 
     s.vertexShader = `varying vec3 vPlace;${worn ? 'attribute vec3 worn; varying vec3 vWorn;' : ''}\n` + s.vertexShader.replace('#include <project_vertex>', PLACE + (worn ? '\nvWorn = worn;' : '') + (pull ? `\nmvPosition.xyz *= ${(1 - pull).toFixed(4)}; gl_Position = projectionMatrix * mvPosition;` : ''));
     // Small stones melt together with distance: `lumpy` is what stays of their relief.
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace; uniform float uSize;${worn ? 'varying vec3 vWorn;' : ''}\n${stones ? '#define LIMED_STONES\n' : ''}` + MATTER + (stones ? SHADED : ''))
-      .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); ${pale ? 'float beside = 1.0 - smoothstep(22.0, 42.0, length(vViewPosition)); ' : ''}${stones ? `float stone = ${clean ? '0.0' : 'stony(vPlace)'}, lumpy = mix(${clean ? '0.03' : '0.16'}, 1.0, stone) * (1.0 - 0.7 * smoothstep(6.0, 28.0, length(vViewPosition)) - 0.3 * smoothstep(28.0, 70.0, length(vViewPosition))); mt.n = normalize(mix(worldN, mt.n, lumpy)); mt.m.r = mix(1.0, mt.m.r, 0.5 * lumpy); ` : ''}diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.08 * beside' : '0.3'})${pale && !clean ? ` * mix(vec3(1.0), vec3(0.86, 0.845, 0.815), mt.m.b * ${stones ? 'mix(0.5, 0.25, stone)' : '0.5'} * beside)` : ''};${pale ? `${LIMED}${stones && !clean ? COATS : ''}` : ''}${worn && tarred ? TARRED : ''}${worn ? WORN : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
+      .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); ${pale ? 'float beside = 1.0 - smoothstep(22.0, 42.0, length(vViewPosition)); ' : ''}${stones ? `float stone = ${clean ? '0.0' : 'stony(vPlace)'}, lumpy = mix(${clean ? '0.03' : '0.16'}, 1.0, stone) * (1.0 - 0.7 * smoothstep(6.0, 28.0, length(vViewPosition)) - 0.3 * smoothstep(28.0, 70.0, length(vViewPosition))); mt.n = normalize(mix(worldN, mt.n, lumpy)); mt.m.r = mix(1.0, mt.m.r, 0.5 * lumpy); ` : ''}diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.08 * beside' : '0.3'})${pale && !clean ? ` * mix(vec3(1.0), vec3(0.86, 0.845, 0.815), mt.m.b * ${stones ? 'mix(0.5, 0.25, stone)' : '0.5'} * beside)` : ''};${pale ? `${LIMED}${stones && !clean ? COATS : ''}` : ''}${worn && tarred ? TARRED : ''}${worn ? WORN.replace('DUST', loose ? '0.0' : '0.75') : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mt.m.g;').replace('#include <metalnessmap_fragment>', pale ? 'float metalnessFactor = 0.0;' : 'float metalnessFactor = metalness * mt.m.b;')
       .replace('#include <normal_fragment_maps>', `normal = normalize(mix(normal, (viewMatrix * vec4(mt.n, 0.0)).xyz, normalScale.x));`)
       .replace('#include <lights_fragment_maps>', pale ? AROUND : '#include <lights_fragment_maps>')

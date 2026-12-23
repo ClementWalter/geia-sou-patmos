@@ -1,6 +1,7 @@
 // The picture: tiers of quality, sun shadows in cascades, ambient occlusion, haze of the air, bloom, tone and smooth edges.
 import * as THREE from 'three';
 import {SKY, uLut, uMist, uDir, uHills, uGround, full, pass, bakeSky, buildSky} from './sky.js';
+import {daylight} from './world.js';
 
 const {ShaderChunk: C, ShaderLib: L} = THREE;
 // One sun, whose shadow comes from the narrowest cascade that holds the point.
@@ -87,7 +88,8 @@ export const DEPTH = `uniform sampler2D tDepth; uniform vec2 uSpan; uniform vec2
 export const HAZE = `
   uniform float uMist;
   // Past some seven kilometres the haze thickens and stays a little darker than the sky: far islands are blue-grey ranges.
-  vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = 3.2e-5 * smoothstep(7.0e3, 3.0e4, m) + vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + uMist * exp(-h / 900.0), gone = exp(-k * m); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone) * (1.0 - 0.2 * smoothstep(7.0e3, 2.0e4, m)); }
+  // By day the first kilometre and a half is clear summer air.
+  vec3 haze(vec3 c, vec3 eye, vec3 d, float m) { float h = max(eye.y + 0.5 * d.y * m, 0.0); vec3 k = 3.2e-5 * smoothstep(7.0e3, 3.0e4, m) + vec3(5.8e-6, 13.6e-6, 28.0e-6) * exp(-h / 8000.0) + uMist * exp(-h / 900.0), gone = exp(-k * m * mix(mix(0.5, 1.0, smoothstep(1.5e3, 6.0e3, m)), 1.0, smoothstep(1.3e-5, 2.6e-5, uMist))); return c * gone + skyAt(normalize(vec3(d.x, max(d.y, 0.0) + 0.035, d.z))) * (1.0 - gone) * (1.0 - 0.2 * smoothstep(7.0e3, 2.0e4, m)); }
 `;
 // Red: openness to the sky; green: depth; blue: sun let through by what stands close by.
 const occlusion = (n, near, defines) => full(`varying vec2 vUv; uniform vec2 uPx; uniform vec3 uDir; uniform mat3 uTurn; ` + DEPTH + `
@@ -112,8 +114,9 @@ const occlusion = (n, near, defines) => full(`varying vec2 vUv; uniform vec2 uPx
   }`, {...behind, uDir}, {defines});
 const smooth = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
   void main() { vec2 c = texture2D(tMap, vUv).rg, s = vec2(0.0); float w = 0.0; for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) { vec3 q = texture2D(tMap, vUv + (vec2(x, y) + 0.5) * uPx).rgb; float k = max(0.0, 1.0 - abs(q.y - c.y) / (0.04 * c.y + 0.05)) + 1e-3; s += q.xz * k; w += k; } gl_FragColor = vec4(s.x / w, c.y, s.y / w, 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}});
+// Only light well over sunlit white glows: a glow of all light would be a veil over the dark things beside it.
 const shrink = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
-  void main() { vec3 c = 4.0 * texture2D(tMap, vUv).rgb; for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2) c += texture2D(tMap, vUv + vec2(x, y) * uPx).rgb; gl_FragColor = vec4(min(c / 8.0, vec3(24.0)), 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}});
+  void main() { vec3 c = 4.0 * texture2D(tMap, vUv).rgb; for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2) c += texture2D(tMap, vUv + vec2(x, y) * uPx).rgb; c /= 8.0; gl_FragColor = vec4(min(c * smoothstep(2.0, 4.0, max(c.r, max(c.g, c.b))), vec3(24.0)), 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}});
 // Glow of strong light: `n` widths of blur at once, read from the smaller copies the card makes of one small picture; each further pass would cost more than its pixels.
 const gather = n => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
   void main() { vec3 c = vec3(0.0); for (int k = 0; k < ${n}; k++) { vec2 s = uPx * exp2(float(k)) * 1.2; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += textureLod(tMap, vUv + vec2(x, y) * s, float(k)).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0); } gl_FragColor = vec4(c / 16.0, 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}});
@@ -129,21 +132,22 @@ const lay = defines => full(`varying vec2 vUv; uniform sampler2D tScene, tAo, uH
       vec2 g = (vec2(P.x, -P.z) - uGround.xy) / uGround.zw; if (g == clamp(g, 0.0, 1.0)) { float soft = 1.5 + 0.004 * z; sun *= smoothstep(-soft, soft, P.y - texture2D(uHills, g).r - 1.0); }
       // Tight corners also lose a part of the direct light: grain and joints too fine for the shadow maps.
       c *= mix(sun * mix(1.0, open, 0.8), open, s.a) * mix(vec3(1.0), vec3(0.93, 0.98, 1.08), 1.0 - open); c = haze(c, uEye, ray / len, z * len); }
-    // The open sky is deeper in tint than the things under it.
-    else c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.29), 0.0);
+    // The open sky is deeper in tint than the things under it, and its blue leans to cyan as photographs have it.
+    else c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.29), 0.0) * mix(vec3(1.0), vec3(0.62, 1.1, 1.0), clamp(1.4 * (c.b - c.r) / max(c.b, 1e-4) - 0.2, 0.0, 1.0));
     gl_FragColor = vec4(c, 1.0);
   }`, {...behind, tAo: {value: null}, uHalf: {value: new THREE.Vector2()}, uLut, uDir, uHills, uGround}, {defines});
-const develop = () => full(`varying vec2 vUv; uniform sampler2D tMap, tGlow; uniform float uExposure;
+const develop = () => full(`varying vec2 vUv; uniform sampler2D tMap, tGlow; uniform float uExposure, uDay;
   // Film: deep shade that keeps the tint of mid tones and deepens it only in the dark, a long slope that keeps differences in sunlit white, and light that pales only when very strong.
   vec3 film(vec3 c) { float top = max(c.r, max(c.g, c.b)); c = mix(c, vec3(top), vec3(0.62, 0.56, 0.4) * smoothstep(1.5, 40.0, top)); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c *= mix(c / (c + 0.11), vec3(l / (l + 0.11)), smoothstep(0.1, 0.5, l)); return min(0.95 * c / (1.0 + 0.68 * c), 1.0); }
   void main() {
     vec3 c = texture2D(tMap, vUv).rgb; c = mix(c, min(c, vec3(24.0)) + texture2D(tGlow, vUv).rgb, 0.022);
-    c *= uExposure; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = film(max(mix(vec3(l), c, 1.22 - 0.12 * smoothstep(0.1, 0.5, l)), 0.0)); c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(0.41666)) - 0.055, step(0.0031308, c));
+    // By day the darkest things fall away, whites keeping their place; at night they stay to be seen.
+    c *= uExposure + 0.05 * uDay; float deep = dot(c, vec3(0.2126, 0.7152, 0.0722)); c *= deep / (deep + 0.02 * uDay + 1e-6); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = film(max(mix(vec3(l), c, 1.22 - 0.12 * smoothstep(0.1, 0.5, l)), 0.0)); c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(0.41666)) - 0.055, step(0.0031308, c));
     // A lens: corners a little darker, a trace of grain.
     c *= 1.0 - 0.07 * pow(length(vUv - 0.5) * 1.414, 3.0); c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
-  }`, {tMap: {value: null}, tGlow: {value: null}, uExposure: {value: 1.15}});
+  }`, {tMap: {value: null}, tGlow: {value: null}, uExposure: {value: 1.25}, uDay: daylight});
 // Edges left jagged are smoothed along their own direction.
 const edges = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uPx;
   void main() { vec4 m = texture2D(tMap, vUv); float a = texture2D(tMap, vUv + vec2(-0.5, -0.5) * uPx).a, b = texture2D(tMap, vUv + vec2(0.5, -0.5) * uPx).a, c = texture2D(tMap, vUv + vec2(-0.5, 0.5) * uPx).a, d = texture2D(tMap, vUv + vec2(0.5, 0.5) * uPx).a, lo = min(m.a, min(min(a, b), min(c, d))), hi = max(m.a, max(max(a, b), max(c, d)));

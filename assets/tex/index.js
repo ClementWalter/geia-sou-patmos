@@ -97,7 +97,7 @@ export default {
   ]
  },
  "limewash": {
-  "size": 4.0,
+  "size": 8.0,
   "mean": [
    0.782,
    0.78,

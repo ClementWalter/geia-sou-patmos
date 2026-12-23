@@ -147,7 +147,7 @@ const SOIL = 0, GRASS = 1, CLIFF = 2, COAST = 3, SAND = 4, PEBBLES = 5, PAVE = 6
 const RANKS = `const float SOIL = ${SOIL}.0, GRASS = ${GRASS}.0, CLIFF = ${CLIFF}.0, COAST = ${COAST}.0, SAND = ${SAND}.0, PEBBLES = ${PEBBLES}.0, PAVE = ${PAVE}.0;`;
 // Ground: colour of the land from the photo placed by position, grain, relief and gloss from photographed matter chosen by slope, shore and use.
 function groundMaterial(map, box) {
-  stuff ||= layers(['soil', 'dry_grass', 'cliff', 'coast_rock', 'sand', 'pebbles', 'kalderimi']);
+  stuff ||= layers(['soil', 'dry_grass', 'cliff', 'coast_rock', 'sand', 'pebbles', 'flags']);
   const m = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 1, metalness: 0});
   m.userData.u = {uMap: {value: map}, uBox: {value: box}, uEye: eye, tc: {value: stuff.c}, tn: {value: stuff.n}, uSize: {value: stuff.size}, uMean: {value: stuff.mean.map(c => new THREE.Vector3(...c))}};
   m.onBeforeRender = () => stuff.load(); m.customProgramCacheKey = () => 'ground';
@@ -298,20 +298,26 @@ ${world.rugged.filter(w => !w[3]).map(([x, y, r]) => `  untilled = max(untilled,
   // Strand: trodden sand or pebbles in the colour of that beach, a band of wet brown shingle at the water.
   // Dark spots of the photo part the sand inland, but for the sands drawn by outline, 30 m wide or more.
   float strand = (vTown.w > 1.0 ? 1.0 - smoothstep(vTown.w * 0.75, vTown.w * 1.1, vTown.y + 3.0 * (n1 - 0.5)) : 0.0) * smoothstep(0.1, 0.2, lum + (vTown.w > 9.0 ? 1.0 : 0.4) * (1.0 - smoothstep(4.0, 14.0, vTown.y)) + step(29.0, vTown.w)) * open * (1.0 - rocky); strand *= 1.0 - smoothstep(0.2, 0.34, slope);
+  float south = 1.0 - smoothstep(90.0, 100.0, length(q - vec2(-215.0, -3290.0))), vagia = 1.0 - smoothstep(190.0, 200.0, length(q - vec2(790.0, 3010.0)));
   if (strand > 0.01) {
-    float stones = smoothstep(0.35, 0.65, vTown.z + 0.3 * (n1 - 0.5)); Matter s; if (stones < 0.99) s = trodden(sandy(q, g1, g2, X, Z, N), q, smoothstep(2.2, 4.2, vTown.y + 1.6 * nn(q * 0.6)) * (1.0 - 1.6 * vTown.z) * mix(0.35, 1.0, smoothstep(0.25, 0.6, nn(q * 0.23 + 2.0))) * mix(1.0, 0.4, smoothstep(9.0, 15.0, vTown.y)) * (1.0 - smoothstep(0.03, 0.22, max(length(g1), length(g2))))); if (stones > 0.01) { Matter t = pebbly(q, g1, g2, N, n1); t.c *= mix(0.5, 1.0, smoothstep(3.0, 15.0, d) + 1.0 - smoothstep(0.62, 0.7, vTown.z)); if (stones > 0.99) s = t; else s = blend(s, t, stones); }
+    float stones = smoothstep(0.35, 0.65, vTown.z + 0.3 * (n1 - 0.5)); Matter s;
+    // Vagia: bare sand between the pebbles and the water, narrower towards the far end; stones thin out into it.
+    if (vagia > 0.0) stones *= 1.0 - vagia * (1.0 - smoothstep(-2.0, 3.0, vTown.y - 6.0 + 3.5 * smoothstep(720.0, 860.0, q.x) + 3.0 * (nn(q * 0.3) - 0.5) + 1.2 * (nn(q * 1.7) - 0.5))); if (stones < 0.99) s = trodden(sandy(q, g1, g2, X, Z, N), q, smoothstep(2.2, 4.2, vTown.y + 1.6 * nn(q * 0.6)) * (1.0 - 1.6 * vTown.z) * mix(0.35, 1.0, smoothstep(0.25, 0.6, nn(q * 0.23 + 2.0))) * mix(1.0, 0.4, smoothstep(9.0, 15.0, vTown.y)) * (1.0 - smoothstep(0.03, 0.22, max(length(g1), length(g2))))); if (stones > 0.01) { Matter t = pebbly(q, g1, g2, N, n1); t.c *= mix(0.5, 1.0, smoothstep(3.0, 15.0, d) + 1.0 - smoothstep(0.62, 0.7, vTown.z)); if (stones > 0.99) s = t; else s = blend(s, t, stones); }
     // At Agriolivado the damp band is narrow, plain brown, darker at the very edge.
     float plain = 1.0 - smoothstep(280.0, 300.0, length(q - vec2(-720.0, 2110.0))), brown = 1.0 - smoothstep(0.8, 2.6, vTown.y + 1.2 * n1), damp = (1.0 - smoothstep(0.0, 0.2, vTown.z)) * (1.0 - smoothstep(2.3, 2.9, vTown.y + 1.2 * plain + 1.3 * nn(q * 0.45) + 0.3 * nn(q * 2.1))) * smoothstep(-1.2, 0.0, vTown.y) * (1.0 - 0.85 * smoothstep(17.0, 23.0, vTown.w));
-    // The gravel of Grikos is paler and greyer where the water reaches it.
-    vec3 dry = vStrand * mix(vec3(1.0), vec3(0.861, 0.983, 1.266), (1.0 - smoothstep(2.0, 4.0, vTown.y + 1.2 * n1)) * (1.0 - smoothstep(400.0, 420.0, length(q - vec2(-125.0, -2115.0)))));
+    // The sand of Grikos is brown in a narrow band where the water reaches it.
+    vec3 dry = vStrand * mix(vec3(1.0), vec3(0.72, 0.60, 0.46), (1.0 - smoothstep(0.9, 1.9, vTown.y + 1.0 * n1)) * (1.0 - smoothstep(400.0, 420.0, length(q - vec2(-125.0, -2115.0)))));
     // The flat of Psili Ammos: ochre in uneven patches, paler where people walk.
     if (vTown.w > 17.0 && vTown.z < 0.05) dry *= mix(vec3(0.84, 0.80, 0.74), vec3(1.08), smoothstep(0.25, 0.75, 0.6 * nn(q * 0.07 + 4.0) + 0.4 * nn(q * 0.31))) * (1.0 + 0.34 * tracks(q));
+    // Vagia: pebbles lighter and warmer, sand a little darker and warmer than they are, damp at the water; south of Petra cream, with a loose line of red-brown pebbles along the water.
+    dry *= mix(vec3(1.0), mix(vec3(0.90, 0.80, 0.66) * mix(vec3(1.0), vec3(0.85, 0.72, 0.60), 1.0 - smoothstep(0.8, 2.0, vTown.y + 0.8 * n1)), vec3(1.26, 1.17, 1.02), stones), vagia); if (south > 0.0) dry *= mix(vec3(1.0), mix(vec3(1.3, 1.23, 1.07), vec3(0.76, 0.61, 0.48) * (0.75 + 0.5 * nn(q * 6.0)), (1.0 - smoothstep(0.4, 1.1, vTown.y + 0.8 * (nn(q * 0.8) - 0.5))) * smoothstep(0.3, 0.5, nn(q * 9.0))), south);
     vec3 bed = dry * mix(vec3(1.0), vec3(0.8, 0.75, 0.55), 0.3 * brown) * mix(vec3(1.0), mix(vec3(0.86, 0.60, 0.28), vec3(0.80, 0.71, 0.58) * mix(0.72, 1.0, smoothstep(0.1, 0.9, vTown.y + 0.5 * n1)), plain), damp); c = mix(c, bed * s.c * (0.88 + 0.24 * n1), strand); mt = blend(mt, s, strand);
   }
   // Worn paving between the houses of a village.
-  float paved = vTown.x * (1.0 - smoothstep(60.0, 260.0, d)) * smoothstep(0.35, 0.55, vTown.x * 0.7 + 0.3 * n1); if (paved > 0.01) { Matter t = laid(PAVE, q, g1, g2, X, Z, N, 1.0); c = mix(c, uMean[int(PAVE)] * t.c, paved); mt = blend(mt, t, paved); }
+  // The yards of Chora lie in the warm slabs of its lanes, those of the other villages in browner stone.
+  float paved = vTown.x * (1.0 - smoothstep(60.0, 260.0, d)) * smoothstep(0.35, 0.55, vTown.x * 0.7 + 0.3 * n1); if (paved > 0.01) { Matter t = laid(PAVE, q, g1, g2, X, Z, N, 1.0); c = mix(c, mix(uMean[int(PAVE)], vec3(0.323, 0.248, 0.196), smoothstep(400.0, 430.0, length(q - vec2(-1300.0, -1620.0)))) * t.c, paved); mt = blend(mt, t, paved); }
   // Wet at the edge of the water: darker and glossy, less so on a broad beach of pale sand; red shingle turns dark, not orange.
-  float wet = (1.0 - smoothstep(0.16, 0.4, vP.y)) * (1.0 - smoothstep(1.5, 2.6, vTown.y + 1.0 - smoothstep(280.0, 300.0, length(q - vec2(-720.0, 2110.0))))); c *= mix(vec3(1.0), mix(mix(vec3(0.42, 0.39, 0.28), vec3(0.33, 0.33, 0.36), smoothstep(0.75, 1.0, vTown.z) * smoothstep(0.45, 0.58, 1.0 - vStrand.b / max(vStrand.r, 0.01))), vec3(0.62, 0.57, 0.47), smoothstep(17.0, 23.0, vTown.w) * (1.0 - smoothstep(0.0, 0.2, vTown.z))), wet); gGloss = mix(mt.m.g, 0.45, wet); gShade = mt.m.r; gDull = 1.0 - 0.85 * wet; gN = mt.n;
+  float wet = (1.0 - smoothstep(0.16, 0.4, vP.y)) * (1.0 - smoothstep(1.5, 2.6, vTown.y + 1.0 - smoothstep(280.0, 300.0, length(q - vec2(-720.0, 2110.0))))); c *= mix(vec3(1.0), mix(mix(vec3(0.42, 0.39, 0.28), vec3(0.33, 0.33, 0.36), smoothstep(0.75, 1.0, vTown.z) * smoothstep(0.45, 0.58, 1.0 - vStrand.b / max(vStrand.r, 0.01))), vec3(0.62, 0.57, 0.47), max(max(south, vagia), smoothstep(17.0, 23.0, vTown.w) * (1.0 - smoothstep(0.0, 0.2, vTown.z)))), wet); gGloss = mix(mt.m.g, 0.45, wet); gShade = mt.m.r; gDull = 1.0 - 0.85 * wet; gN = mt.n;
   diffuseColor.rgb = clamp(c, 0.0, 0.85);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gGloss, 0.2, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gShade; reflectedLight.indirectSpecular *= gShade * gDull;');
   };

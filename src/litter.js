@@ -26,8 +26,8 @@ const NAMES = Object.keys(KINDS);
 export const share = d => d >= REACH ? 0 : (1 - ramp(2, REACH, d)) ** 1.6;
 // Patches of ground richer or poorer in litter, 0 to 1.
 const patch = (x, y) => .5 + .25 * Math.sin(x * 1.3 + 1.7 * Math.sin(y * .9)) + .25 * Math.sin(y * 1.7 + 1.3 * Math.sin(x * 1.1));
-// Height of the tide line on the strand as a distance from the water (m), winding along the beach.
-export const wrack = (x, y) => 3.6 + .6 * Math.sin(x * .31 + y * .23) + .3 * Math.sin(x * .9 - y * .7);
+// The last wave's reach on the strand as a distance from the water (m), winding along the beach, where the wet sand ends.
+export const wrack = (x, y) => 2.6 + .3 * Math.sin(x * .31 + y * .23) + .15 * Math.sin(x * .9 - y * .7);
 
 // Mats of seagrass along that line, 0 between them to 1.
 export const mat = (x, y) => ramp(.5, .85, .5 + .3 * Math.sin(x * 1.1 + y * .8) + .2 * Math.sin(x * 2.3 - y * 2.9));
@@ -45,8 +45,8 @@ export function crust(x, y) {
 export function thick(kind, {under, d, strand, pebbles, wall, foot, verge, built, slope, heap, p, flat = false, mud = 0}) {
   if (kind === 'leaf') return Math.max(under * (.15 + .85 * p * p), foot || wall ? .12 * p : 0, verge ? .03 * p : .006 * p);
   if (kind === 'twig') return Math.max(under * (.3 + .7 * p), foot ? .3 * p : flat ? .12 * p : strand ? 0 : .01 * p, .3 * mud);
-  if (kind === 'weed') return Math.max(.3 * mud, strand ? ramp(.25 + .4 * heap, .05, Math.abs(d)) * (.12 + .88 * heap) : 0);
-  if (kind === 'ball') return strand ? ramp(.9, .1, Math.abs(d)) * (.1 + .9 * heap) : 0;
+  if (kind === 'weed') return Math.max(.3 * mud, strand ? ramp(.1 + .16 * heap, .02, Math.abs(d)) * (.05 + .95 * heap) : 0);
+  if (kind === 'ball') return strand ? ramp(.4, .05, Math.abs(d)) * (.1 + .9 * heap) : 0;
   if (kind === 'cobble') return strand || built > .3 ? 0 : Math.min(1, ramp(.06, .3, slope) * p + (foot ? .5 : verge ? .12 : 0));
   if (kind === 'tuft') return wall || foot ? .7 * p : flat ? .1 * p * p : 0;
   return built > .5 && !verge ? 0 : Math.max(verge ? .9 : 0, foot ? .5 : 0, pebbles, flat ? .08 * p : 0, strand ? .05 * p : .02 * p + .15 * ramp(.06, .3, slope) * p);

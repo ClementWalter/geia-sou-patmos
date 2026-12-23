@@ -159,23 +159,35 @@ function verge(out, r, pts, mine) {
     if (last !== null) { out.join(first, last, 2); out.join(first + 2, last + 2, 2); } last = first;
   });
 }
+// Metres by which the walls of a stair in town may stand further apart than its own width.
+const REACH = 2.4;
+// Rise per metre that calls for steps where a side lies open, and the fall from side to side (m) that forbids them.
+const STEEP = .22, ACROSS = .25;
 /* Treads of a stair or of the stepped way: {x, y, nx, ny, half width, half depth, z, tilt (rise per metre to the left)}. A stair climbs by 17 cm at most,
    the pilgrims' way by long sloping treads; a lane nearly flat has none. */
 export function treads(r) {
   const long = r.cover === 'kalderimi' && r.k !== 'steps', all = pace(r, r.cover === 'kalderimi' ? .1 : .5), length = all.at(-1).s; let climb = 0;
   for (let k = 1; k < all.length; k++) climb += Math.abs(ground(all[k].x, all[k].y) - ground(all[k - 1].x, all[k - 1].y));
   if (climb < .25) return [];
+  const townStair = r.cover === 'stone' && town(r.p[0], r.p[1]) > .5;
   const n = Math.max(2, Math.min(Math.round(length / .29), Math.max(Math.round(climb / .17), Math.round(length / .9)))), out = [], cuts = [0]; let q = 0;
   // The long treads end after 1.35 m or a climb of 20 cm; those of a stair are all alike.
   if (long) { let z = ground(all[0].x, all[0].y); for (const o of all) { const g = ground(o.x, o.y), l = o.s - cuts.at(-1); if (l >= 1.35 || l >= .3 && Math.abs(g - z) >= .2) { cuts.push(o.s); z = g; } } if (length - cuts.at(-1) > .3) cuts.push(length); }
   else for (let k = 1; k <= n; k++) cuts.push(k * length / n);
   for (let k = 1; k < cuts.length; k++) {
     const depth = cuts[k] - cuts[k - 1], s = (cuts[k] + cuts[k - 1]) / 2; while (q < all.length - 2 && all[q + 1].s < s) q++;
-    const a = all[q], b = all[q + 1], t = Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, l = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l, w = r.width / 2;
+    const a = all[q], b = all[q + 1], t = Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))); let x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, w = r.width / 2; const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
     // A stair gives way to the tar of a street, to an earth road for cars and to the paving of a lane it crosses.
     if (inside(x, y, 'tar') > -w - .1 || near(x, y).some(([p, q, h, o]) => o !== r && (o.k !== 'steps' && o.cover === 'stone' || o.cover === 'earth' && CARS.has(o.k)) && segDist(x, y, p, q) < h)) continue;
     // Where the pilgrims' way hardly climbs, and before the Cave, its paving runs on plain.
     if (r.cover === 'kalderimi' && (Math.hypot(x - FORECOURT[0], y - FORECOURT[1]) < FORECOURT[2] || Math.abs(ground(x + ny * .7, y - nx * .7) - ground(x - ny * .7, y + nx * .7)) < .14)) continue;
+    // In town a tread runs into the wall on either side. Along a single wall only a steep slope, level across, has steps: elsewhere it is paved plain.
+    if (townStair) {
+      let [L, R] = [1, -1].map(e => toWall({x, y, nx, ny}, w, e) ?? 1e3); const open = L + R > 2 * w + REACH;
+      if (open && (Math.min(L, R) > w + .8 || Math.abs(ground(x + ny * .7, y - nx * .7) - ground(x - ny * .7, y + nx * .7)) < 1.4 * STEEP || Math.abs(ground(x + nx * w, y + ny * w) - ground(x - nx * w, y - ny * w)) > ACROSS)) continue;
+      if (open) [L, R] = [L, R].map(v => v > w + .8 ? w - .04 : v);
+      x += nx * (L - R) / 2; y += ny * (L - R) / 2; w = (L + R) / 2 + .04;
+    }
     const d = depth / 2, z = ground(x, y), side = u => ground(x + nx * u, y + ny * u);
     // The pilgrims' way has level treads, sunk a little on the side of the hill.
     if (r.cover === 'kalderimi') { out.push({x, y, nx, ny, w, d, z: z + Math.min(.3, Math.max(0, Math.max(side(w), side(-w)) - z - .06)) + LIFT.kalderimi + .04, tilt: 0}); continue; }
@@ -183,7 +195,9 @@ export function treads(r) {
     const high = u => Math.max(...[-d, 0, d].map(v => ground(x + nx * u + ny * v, y + ny * u - nx * v))), L = high(w), R = high(-w);
     out.push({x, y, nx, ny, w, d, z: Math.max((L + R) / 2, high(0)) + LIFT.stone + .03, tilt: (L - R) / (2 * w)});
   }
-  return out;
+  // One or two steps left alone on a slope are none.
+  const next = (a, b) => a && b && Math.hypot(a.x - b.x, a.y - b.y) < 1.5 * (a.d + b.d) + .3, runs = []; for (const t of out) { if (next(runs.at(-1)?.at(-1), t)) runs.at(-1).push(t); else runs.push([t]); }
+  return townStair ? runs.filter(q => q.length > 2).flat() : out;
 }
 let stairs;
 function stairCells() {
@@ -255,8 +269,8 @@ export function raiseWalls() {
   for (const r of world.roads) for (const w of r.walls) addSolid(w.solid, Math.max(w.z0, w.z1) + TALL);
 }
 
-const MATTER = {verge: ['gravel', {tint: 0xe8e0d4}], earth: ['gravel', {}], tar: ['asphalt', {tint: 0xb5b0ab}], stone: ['paving', {}], flags: ['flags', {}], slabs: ['ashlar', {tint: 0xf2e9dc, scale: 1.4}], kalderimi: ['kalderimi', {tint: 0xdfe3dc}], wall: ['fieldstone', {}]};
-const cover = (k, upright) => matter(MATTER[k][0], {...MATTER[k][1], world: true, worn: true, relief: upright ? .99 : 1});
+const MATTER = {verge: ['gravel', {tint: 0xe8e0d4, scale: 1.5, relief: .5}], earth: ['gravel', {scale: 1.5, relief: .5}], tar: ['asphalt', {tint: 0xb5b0ab}], stone: ['paving', {}], flags: ['flags', {}], slabs: ['ashlar', {tint: 0xf2e9dc, scale: 1.4}], kalderimi: ['kalderimi', {tint: 0xdfe3dc}], wall: ['fieldstone', {}]};
+const cover = (k, upright) => matter(MATTER[k][0], {...MATTER[k][1], world: true, worn: true, relief: MATTER[k][1].relief ?? (upright ? .99 : 1)});
 // Seen from afar: over the coarser ground there, stains of the tar too wide to show as a pattern.
 const farCover = k => matter(MATTER[k][0], {...MATTER[k][1], world: true, worn: true, pull: .012, ...(k === 'tar' ? {scale: 17} : {})});
 // Roads touching a square, by their extent.

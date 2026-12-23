@@ -280,6 +280,22 @@ function petra(s) {
   const line = [[-88, -3064], [-104, -3082], [-122, -3098]]; for (const d of [7, 11]) walk(line, 5, d).forEach(([x, y], k) => { const z = ground(x, y), a = seaward(x, y) + Math.PI / 2; if (z < .4 || blocked(x, y, z, 1)) return; s.put(parasol(k + 9), x, y, z, a); addSolid(rect(x, y, .14, .14, a), z + 2.1); for (const q of [-1, 1]) { const [[X, Y]] = spread(x, y, a, q * .85, q * .85, .3, .3); s.put(lounger(0xb98a5a, 0xf0ead8), X, Y, ground(X, Y), a); } });
 }
 
+// Lumps of ochre rock on the shingle south of Petra: [x, y, radius], thinly strewn above the water's edge.
+export function lumps() {
+  return walk([[-262, -3368], [-242, -3335], [-225, -3300], [-212, -3265], [-196, -3230], [-176, -3195]], 5.5).map(([x, y], k) => [...snap(x, y, 2.5 + 5.5 * hash(k, 91)), .1 + .2 * hash(k, 92) ** 1.5]).filter(([x, y], k) => hash(k, 93) < .8 && ground(x, y) > .15);
+}
+// Rounded lump of unit size, pitted by the salt, flattened, one of three.
+const pitted = [0, 1, 2].map(k => () => {
+  const g = new THREE.IcosahedronGeometry(1, 4), P = g.attributes.position, N = g.attributes.normal, v = new THREE.Vector3(), swell = (x, y, z) => 1 + .2 * Math.sin(2.1 * x + 1.7 * z + 2 * k) + .13 * Math.sin(3.7 * y - 2.9 * x + k) - .16 * ramp(.35, .8, Math.sin(6.3 * x + k) * Math.sin(7.1 * y + 2 * k) * Math.sin(5.9 * z + 1));
+  const at = d => d.clone().multiplyScalar(swell(d.x, d.y, d.z)).multiply(new THREE.Vector3(1.15, .68, .85));
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i).normalize(); const a = new THREE.Vector3(-v.z, .01, v.x).normalize(), b = v.clone().cross(a), o = at(v), n = at(v.clone().addScaledVector(a, .04).normalize()).sub(o).cross(at(v.clone().addScaledVector(b, .04).normalize()).sub(o)).normalize(); if (n.dot(v) < 0) n.negate();
+    P.setXYZ(i, o.x, o.y, o.z); N.setXYZ(i, n.x, n.y, n.z);
+  }
+  return g;
+});
+function strew(s) { const forms = pitted.map(f => f()); lumps().forEach(([x, y, r], k) => s.put([['rock', forms[k % 3], new THREE.Color(1.05, .7, .45).multiplyScalar(.85 + .3 * hash(k, 94))]], x, y, ground(x, y) + .3 * r, 6.28 * hash(k, 95), r)); }
+
 // The blue fishing boat before the tavernas, others along the quays.
 function fleet() {
   moor('blue', -66.5, -2202.5, .15);
@@ -287,7 +303,7 @@ function fleet() {
 }
 
 export function build(scene) {
-  world.planted ||= []; const k = new Kit(), front = new Shore('grikos'), sand = new Shore('petra');
-  quays(k); quayside(k, front); for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind]); hotel(k); tavern(k, front); corner(k, front); aktis(k, front); neighbours(k); village(k); for (const [x, y, r, kind] of grove()) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); strand(front); k.build(scene, 'grikos'); petra(sand); for (const [x, y, q, kind] of plain()) world.planted.push([x, y, q, 90, 80, 50, kind]); fleet();
-  scene.add(within(front.group(), -110, -2210, 420), within(sand.group(), -60, -2990, 380), within(crusts(), POOL[0], POOL[1], 160));
+  world.planted ||= []; const k = new Kit(), front = new Shore('grikos'), sand = new Shore('petra'), south = new Shore('petra-south'); strew(south);
+  quays(k); quayside(k, front); for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); hotel(k); tavern(k, front); corner(k, front); aktis(k, front); neighbours(k); village(k); for (const [x, y, r, kind] of grove()) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); strand(front); k.build(scene, 'grikos'); petra(sand); for (const [x, y, q, kind] of plain()) world.planted.push([x, y, q, 90, 80, 50, kind]); fleet();
+  scene.add(within(front.group(), -110, -2210, 420), within(sand.group(), -60, -2990, 380), within(south.group(), -220, -3285, 200), within(crusts(), POOL[0], POOL[1], 160));
 }

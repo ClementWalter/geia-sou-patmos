@@ -6,8 +6,12 @@ import {V, ground, shore, beach, town, onRoad, hash, ramp, eye, NOISE} from './w
 export const CELL = 3, REACH = 24, FULL = matchMedia('(pointer: coarse)').matches ? 900 : 2900; const BUDGET = 6;
 // Beaches with stones of their own: centre, radius, half length of the stones (m) from the least to the largest, colours, the common ones repeated; `wide` and `lift` where the shingle lies on a built bed.
 const PETRA = {name: 'petra', size: [.016, .038], tones: [0xcdb596, 0xcdb596, 0xd6c0a4, 0xd6c0a4, 0xe0cdb4, 0xe0cdb4, 0xb89f84, 0x9c968e, 0x8d8984, 0xc29a62, 0xa67a62]};
-const VAGIA = {name: 'vagia', size: [.014, .036], tones: [0xf9eed8, 0xf9eed8, 0xe2d2b8, 0xe2d2b8, 0xecdbc0, 0xbbb0a5, 0xfffcee, 0xcfb093, 0xa49c93]};
-const COVES = [[790, 3010, 200, VAGIA], [-115, -3045, 190, PETRA], [-40, -2935, 60, PETRA], [-215, -3290, 100, PETRA], [-1831, 238, 95, {name: 'skala', size: [.016, .042], tones: family(0x7f786f), wide: 10.5, lift: .06}]];
+const VAGIA = {name: 'vagia', size: [.014, .036], tones: [0xf9eed8, 0xf9eed8, 0xe2d2b8, 0xe2d2b8, 0xecdbc0, 0xcbbda9, 0xfffcee, 0xd6b999, 0xb5a897], bare: true};
+// South of Petra: cream stones, and ochre to red-brown ones along the water.
+const CREAM = {name: 'cream', size: [.016, .038], tones: [0xe6d5b8, 0xe6d5b8, 0xf0e2c8, 0xf0e2c8, 0xdcc7a4, 0xdcc7a4, 0xf8eedb, 0xcbb594, 0xb9a78d, 0xd0a878], edge: [0xbb9068, 0xa97a58, 0xcaa57c, 0x9a6a4e, 0xbd9a74, 0x957359]};
+// Width of the bare sand between the pebbles of Vagia and the water, metres: less towards the far end.
+export const sandStrip = x => 6 - 3.5 * ramp(720, 860, x);
+const COVES = [[790, 3010, 200, VAGIA], [-115, -3045, 190, PETRA], [-40, -2935, 60, PETRA], [-215, -3290, 100, CREAM], [-1831, 238, 95, {name: 'skala', size: [.016, .042], tones: family(0x7f786f), wide: 10.5, lift: .06}]];
 // Stones of one colour: lighter, darker, greyer, warmer, a few of rust. [light, warmth]
 function family(hex) { return [[1, 0], [1, .04], [1.25, 0], [1.25, -.05], [.75, 0], [.75, .06], [1.7, .02], [.55, 0], [1, .2], [1.1, -.1], [.85, .35]].map(([l, w]) => { const c = new THREE.Color(hex); return c.setRGB(...[c.r * (1 + w), c.g, c.b * (1 - w)].map(v => Math.min(.8, v * l))).getHex(); }); }
 const plain = new Map();
@@ -34,7 +38,9 @@ export function stones(i, j, full = FULL) {
     const x = x0 + CELL * hash(i, j, 7 * k), y = y0 + CELL * hash(i, j, 7 * k + 1), d = shore(x, y), t = k / full, u = (x - x0) / CELL, v = (y - y0) / CELL;
     if (d < -4 || hash(i, j, 7 * k + 2) < ramp(wide * .7, wide * 1.05, d) || road && onRoad(x, y, .2)) continue;
     if (hash(i, j, 7 * k + 6) >= (a * (1 - u) + b * u) * (1 - v) + (e * (1 - u) + f * u) * v) continue;
-    const z = ground(x, y) + lift; out.push([x, y, z, c.size[0] + (c.size[1] - c.size[0]) * (1 - t) ** 3, 2 * Math.PI * hash(i, j, 7 * k + 3), c.tones[Math.floor(hash(i, j, 7 * k + 4) * c.tones.length)], .78 + .44 * hash(i, j, 7 * k + 5), wetness(z, d)]);
+    if (c.bare && hash(k, j, i) >= ramp(-1.5, 4, d - sandStrip(x))) continue;
+    const z = ground(x, y) + lift, low = c.edge && d < 1.3 * hash(k, i, j), hues = low ? c.edge : c.tones;
+    out.push([x, y, z, c.size[0] + (c.size[1] - c.size[0]) * (1 - t) ** 3, 2 * Math.PI * hash(i, j, 7 * k + 3), hues[Math.floor(hash(i, j, 7 * k + 4) * hues.length)], .78 + .44 * hash(i, j, 7 * k + 5), wetness(z, d) * (low ? .45 : 1)]);
   }
   return out;
 }

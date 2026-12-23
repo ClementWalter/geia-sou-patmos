@@ -1,8 +1,9 @@
 // Stone lying on the land: boulders and outcrops of the hills, blocks fallen along the shore, dry-stone walls of the terraces.
 import * as THREE from 'three';
-import {world, V, ground, shore, hash, ramp, onRoad, blocked, town, beach, steep, craggy, shoreRock, ledged, terraced, level, addSolid} from './world.js';
+import {world, V, ground, shore, hash, eye, ramp, onRoad, blocked, town, beach, steep, craggy, shoreRock, ledged, terraced, level, addSolid} from './world.js';
 import {cleared} from './places/index.js';
 import {matter} from './materials.js';
+import {fading, band, arrive} from './fade.js';
 
 // A block cut by random planes, its edges worn round and its faces pitted; radius about 1, `detail` as in IcosahedronGeometry.
 export function block(seed, detail, worn = .06) {
@@ -62,16 +63,34 @@ function place(m, i, t) {
   O.updateMatrix(); m.setMatrixAt(i, O.matrix);
   m.setColorAt(i, (t.coast ? C.set(shoreRock(t.x, t.y)).lerp(WHITE, t.slab ? .12 : .5).multiplyScalar(t.slab ? 1.7 : 2.3) : C.set(HILL[Math.floor(t.h * 3.99)]).multiplyScalar(lightness(t.x, t.y)).lerp(RUST, .95 * (t.tor || 0))).multiplyScalar((t.coast ? .85 : .66) + .3 * hash(i, 7)));
 }
-export const stone = () => matter('boulder', {world: true, relief: 1.4});
+// Lets the copies of a mesh grow out of the ground over the last quarter of the distance `seen` (m) at which each one shows; those without `seen` stay whole.
+function growing(m) {
+  if (m.userData.grows) return m; m.userData.grows = true; const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, r) => {
+    compile(s, r); s.uniforms.uRockEye = eye;
+    s.vertexShader = 'attribute float seen; uniform vec3 uRockEye;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  #ifdef USE_INSTANCING
+    if (seen > 0.0) transformed *= clamp((seen - distance(uRockEye, (modelMatrix * instanceMatrix[3]).xyz)) / (0.25 * seen), 0.0, 1.0);
+  #endif`);
+  };
+  m.customProgramCacheKey = () => key + ' grows'; return m;
+}
+export const stone = () => fading(growing(matter('boulder', {world: true, relief: 1.4})));
+// Shadows come, go and grow with the stone that casts them.
+let shade; const shadow = () => shade ||= fading(growing(new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking})));
+// Distance (m) at which a rock begins to show: by its size, within the chunks that are laid.
+const SEEN = .004, reach = t => Math.min(1300, t.r * (t.tor > .3 ? 2 : 1) / SEEN);
 // The rocks of a chunk with their matrices and colours; the large ones stop the walker.
 export function rocksReady(c) {
   const list = rocksOf(c), m = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, list.length); list.forEach((t, i) => place(m, i, t));
   if (!c.stony) for (const t of list) if (t.r > 1.7) addSolid(Array.from({length: 7}, (_, k) => [t.x + .8 * t.r * Math.cos(k * .8976), t.y + .8 * t.r * Math.sin(k * .8976)]), t.z + 1.1 * t.r); c.stony = true;
-  c.rocks = {list, at: m.instanceMatrix.array, tint: m.instanceColor?.array}; m.dispose();
+  c.rocks = {list, at: m.instanceMatrix.array, tint: m.instanceColor?.array, seen: Float32Array.from(list, reach)}; m.dispose();
 }
 
 // Walls at the whole levels of the terraces: a ribbon with an uneven top, along the contours, for a whole chunk; `far` gives one sloping face for each stretch.
 const TALL = 1.15, THICK = .55;
+// Bands (m from the eye) over which near walls give way to far ones, and far ones to nothing.
+const LOW = [212, 238], GONE = [1200, 1500];
 export const walled = (x, y) => { if (terraced(x, y) < .12 || shore(x, y) < 18) return false; const g = steep(x, y); return g > .13 && g < .5; };
 export function wallsMesh(c, far = false) {
   const S = world.step, n = world.chunk / S, X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, W = n + 1, L = new Float32Array(W * W), pos = [], nor = [], idx = [];
@@ -95,22 +114,34 @@ export function wallsMesh(c, far = false) {
   }
   if (!idx.length) return null;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-  const w = new THREE.Mesh(g, matter('fieldstone', {world: true, tint: 0xe6dccb, relief: 1.6})); w.castShadow = w.receiveShadow = true; w.name = 'walls'; return w;
+  const w = new THREE.Mesh(g, fading(matter('fieldstone', {world: true, tint: 0xe6dccb, relief: 1.6}))); w.customDepthMaterial = shadow(); w.castShadow = w.receiveShadow = true; w.name = 'walls'; return far ? band(w, LOW, GONE) : band(w, [0, 0], LOW);
 }
 
-// Rocks around the eye, for all chunks together: near ones in one of four fine shapes with their shadow, the others coarse, as long as they are large enough to be seen.
-let near, far, ledges, last = null; const FINE = 60, MOST = 400, FAR = 6000, SEEN = .004;
-const crowd = (g, n) => { const m = new THREE.InstancedMesh(g, stone(), n); m.setColorAt(0, C.set(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'rocks'; return m; };
+// Rocks around the eye, for all chunks together, in four shapes: fine ones with their shadow give way to coarse ones of the same outline over the band FINE.
+let near, far, ledges, last = null; const FINE = [40, 52], MOST = 700, FAR = 2500, SPARE = 7, STRIDE = 6;
+const crowd = (g, n) => { const m = new THREE.InstancedMesh(g, stone(), n); m.setColorAt(0, C.set(1, 1, 1)); g.setAttribute('seen', new THREE.InstancedBufferAttribute(new Float32Array(n), 1)); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.customDepthMaterial = shadow(); m.name = 'rocks'; return m; };
+// Whether a rock at distance d, showing from `seen` on, is laid fine and coarse: both within the band and, for a walker who goes on before the next laying, SPARE beyond it.
+export const stages = (d, seen) => d > seen + SPARE ? [false, false] : [d < FINE[1] + SPARE, d > FINE[0] - SPARE];
+// Whether the near and the far walls of a chunk can show: least and greatest distance (m) to its points.
+export const wallStages = (least, most) => [least < LOW[1] + SPARE, most > LOW[0] - SPARE && least < GONE[1] + SPARE];
 export function dressRocks(scene, chunks, x, y) {
-  if (!near) { near = [3, 8, 14, 21].map(seed => crowd(block(seed, 6), MOST)); far = crowd(block(3, 1, 0), FAR); far.geometry.computeVertexNormals(); ledges = [5, 12].map(seed => crowd(ledge(seed), 700)); for (const m of [...near, ...ledges]) m.castShadow = true; scene.add(far, ...near, ...ledges); }
-  const ready = [...chunks.values()].filter(c => c.near && c.rocks);
-  for (const c of chunks.values()) if (c.walls) { const away = Math.hypot(Math.max(0, Math.abs(x - c.x) - world.chunk / 2), Math.max(0, Math.abs(y - c.y) - world.chunk / 2)); c.walls.visible = away < 250; c.walls.castShadow = away < 60; if (c.wallsFar) c.wallsFar.visible = away >= 250 && away < 1500; }
-  if (last && last[2] === ready.length && Math.hypot(x - last[0], y - last[1]) < 10) return; last = [x, y, ready.length]; for (const m of [far, ...near, ...ledges]) m.count = 0;
-  for (const {rocks: {list, at, tint}} of ready) for (let i = 0; i < list.length; i++) {
-    const t = list[i], d = Math.hypot(t.x - x, t.y - y); if (t.r < (t.tor > .3 ? .5 : 1) * SEEN * d) continue; const m = t.slab ? ledges[Math.floor(t.h * 97) % 2] : d < FINE ? near[Math.floor(t.h * 97) % 4] : far; if (m.count >= m.instanceMatrix.count) continue;
-    m.instanceMatrix.array.set(at.subarray(16 * i, 16 * i + 16), 16 * m.count); m.instanceColor.array.set(tint.subarray(3 * i, 3 * i + 3), 3 * m.count++);
+  if (!near) {
+    near = [3, 8, 14, 21].map(seed => band(crowd(block(seed, 6), MOST), [0, 0], FINE)); far = [3, 8, 14, 21].map(seed => { const m = band(crowd(block(seed, 1, 0), FAR), FINE); m.geometry.computeVertexNormals(); return m; });
+    ledges = [5, 12].map(seed => crowd(ledge(seed), 700)); for (const m of [...near, ...ledges]) m.castShadow = true; scene.add(...far, ...near, ...ledges);
   }
-  for (const m of [far, ...near, ...ledges]) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+  const ready = [...chunks.values()].filter(c => c.near && c.rocks), half = world.chunk / 2, all = [...far, ...near, ...ledges];
+  for (const c of chunks.values()) if (c.walls) { const a = Math.abs(x - c.x), b = Math.abs(y - c.y), [low, high] = wallStages(Math.hypot(Math.max(0, a - half), Math.max(0, b - half)), Math.hypot(a + half, b + half)); c.walls.visible = low; if (c.wallsFar) c.wallsFar.visible = high; }
+  if (last && last[2] === ready.length && Math.hypot(x - last[0], y - last[1]) < STRIDE) return; last = [x, y, ready.length]; const bare = all.every(m => !m.count); for (const m of all) m.count = 0;
+  for (const {rocks: {list, at, tint, seen}} of ready) for (let i = 0; i < list.length; i++) {
+    const t = list[i], [fine, coarse] = stages(Math.hypot(t.x - x, t.y - y), seen[i]), k = Math.floor(t.h * 97);
+    for (const m of t.slab ? [(fine || coarse) && ledges[k % 2]] : [fine && near[k % 4], coarse && far[k % 4]]) {
+      if (!m || m.count >= m.instanceMatrix.count) continue;
+      m.instanceMatrix.array.set(at.subarray(16 * i, 16 * i + 16), 16 * m.count); m.geometry.attributes.seen.array[m.count] = seen[i]; m.instanceColor.array.set(tint.subarray(3 * i, 3 * i + 3), 3 * m.count++);
+    }
+  }
+  for (const m of all) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.seen.needsUpdate = true;
+  // The first rocks after a leap come in over a moment, all versions together.
+  if (bare) for (const m of all) if (m.count) arrive(m);
 }
 // Stones of a chunk, laid in turns so that no frame waits for all of them; settles once the rocks lie, for plants to grow around them.
 export async function layStones(c, group) {

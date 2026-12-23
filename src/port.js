@@ -4,6 +4,7 @@ import {world, V, ground, shore, addSolid, blocked, onRoad, hash, inPoly, segDis
 import {B3, CY} from './parts.js';
 import {ball, net} from './solids.js';
 import {moor, berth, anchorFleet} from './boats.js';
+import {FLEET} from './hulls.js';
 import {park, PAINT} from './cars.js';
 
 // Height of the quays, and of the ground levelled beneath them.
@@ -59,6 +60,9 @@ export function levelQuays() {
   }
 }
 
+// What lies alongside the west quay: kind of boat and northing of its middle.
+export const EXCURSIONS = [['tender', 64], ['tender', 76], ['excursion', 100], ['navy', 123]];
+
 // Rows of parked cars on the quay, from and to, after the aerial view.
 export const ROWS = [[-1743, 56, -1718.5, 42], [-1749, 51, -1720, 31], [-1744, 43.5, -1720, 27], [-1737, 34, -1722, 23], [-1714, 24, -1705, 34], [-1763, 23.6, -1723, 13], [-1652, -33, -1628, -46]], PLACE = 2.6;
 
@@ -94,7 +98,9 @@ export function buildPort({scene, painted, bake, glow, lights, slab, flags, tar,
   const yachts = ['sloop', 'ketch', 'cutter', 'speed', 'launch', 'sloop', 'trawler', 'cutter', 'ketch'];
   moor('superyacht', by.marina.front[13][0] + 19, by.marina.front[13][1], 0); moor('gulet', by.marina.front[14][0] + 15, by.marina.front[14][1] + 3, .02); moor('gulet', by.marina.front[7][0] + 15, by.marina.front[7][1], -.02);
   berth(by.marina.front, yachts, {seed: 3, from: 6, to: 236, gap: 2, skip: .16});
-  berth(by.west.front, ['white', 'blue', 'speed', 'aqua', 'trawler', 'yellow', 'rib', 'navy'], {seed: 5, from: 34, to: 158, gap: 1, skip: .2}); moor('launch', -1803, 78, .85); moor('launch', -1797, 71, .85);
+  // The excursion boats lie alongside north of the square: two small cabin boats at the corner, the white ship, a blue caique.
+  for (const [kind, y] of EXCURSIONS) { const f = by.west.front, x = along(f, y), dx = along(f, y + 3) - along(f, y - 3), a = Math.atan2(6, dx), w = FLEET[kind][2]; moor(kind, x + (w + .7) * Math.sin(a), y - (w + .7) * Math.cos(a), a); }
+  berth(by.west.front, ['white', 'blue', 'speed', 'aqua', 'trawler', 'yellow', 'rib', 'navy'], {seed: 5, from: 80, to: 158, gap: 1, skip: .2}); moor('launch', -1803, 78, .85); moor('launch', -1797, 71, .85);
   berth(by.basin.front, ['trawler', 'blue', 'navy', 'speed', 'red', 'white', 'sloop'], {seed: 7, from: 6, gap: 1.4, skip: .2}); berth(by.yard.front, ['trawler', 'red', 'navy', 'speed'], {seed: 9, from: 4, gap: 2.2, skip: .25});
   berth([[-1599, 651], [-1583, 706]], ['blue', 'speed', 'white', 'rib'], {seed: 11, gap: 2}); berth(flip([[-1599, 651], [-1583, 706]]), ['sloop', 'speed', 'trawler'], {seed: 12, gap: 1.6});
   for (const {jetty} of quays.filter(q => q.jetty)) { const [a, b] = jetty; for (const [s, t, n] of [[1, .62, 1], [-1, .95, 2]]) { const x = lerp(a[0], b[0], t) + s * 2.1, y = lerp(a[1], b[1], t); if (hash(Math.round(x), n) < .8) moor(['blue', 'white', 'aqua', 'yellow', 'white', 'rib'][Math.floor(hash(Math.round(x), n, 5) * 6)], x, y, -1.35); } }

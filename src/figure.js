@@ -66,7 +66,7 @@ function chain(J, names, wanted) { let above = quat(); names.forEach((n, i) => {
 // Pose of the figure: strides from the distance covered (`phase`), `run` 0-1, `swim` 0-1, `air` while jumping.
 // `show` 0-1 lifts the open right hand, as one who explains.
 export const poseAvatar = state => pose(avatar, state);
-export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0, show = 0}) {
+export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0, show = 0, hands = null}) {
   if (!body.limbs) return;
   const {tilt} = body, J = body.joints, walk = Math.min(1, pace / 1.3), crawl = swim * Math.min(1, pace / .5), t = phase / TAU, breath = Math.sin(time * 1.7), still = 1 - walk, rest = still * (1 - swim) * (air || ride ? 0 : 1) * THREE.MathUtils.clamp(2.2 * Math.sin(time * .19 + 1), -1, 1), roll = .075 * rest;
   let low = 0;
@@ -85,6 +85,11 @@ export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0,
 
     const back = own + .5, swing = mix(.36, .7, run) * walk * Math.cos(TAU * back) - .06 * run * walk, over = (((stroke + (s > 0 ? 0 : Math.PI)) % TAU) + TAU) % TAU, scull = Math.sin(time * 2.2 + (s > 0 ? 0 : .6));
     let arm = mix(mix(swing + .02 * breath * still, .5, .6 * air), mix(.75, -over, crawl), swim), side2 = mix(s * (.03 + .05 * run), s * mix(.75 + .25 * scull, .12, crawl), swim), elbow = mix(.2 + .16 * Math.max(0, s * rest) + walk * mix(.16, 1.3, run) + walk * .22 * Math.max(0, Math.cos(TAU * back)), mix(.35, over < Math.PI ? 1.1 * Math.sin(over) : .25, crawl), swim), inward = s * .22 * run * walk;
+    // A thing carried keeps its forearm up, a little out from the body so that it is seen from behind.
+    const holds = hands && !ride && swim < .5 ? (s > 0 ? hands.r : hands.l) : 0;
+    if (holds) { arm = mix(arm, .2, holds); elbow = mix(elbow, 1.3, holds); side2 = mix(side2, s * .24, holds); inward = mix(inward, 0, holds); }
+    if (holds && s > 0 && hands.sip) { arm = mix(arm, .7, hands.sip); elbow = mix(elbow, 2.35, hands.sip); side2 = mix(side2, .02, hands.sip); inward = mix(inward, .25, hands.sip); }
+    if (holds && s < 0 && hands.shown) { arm = mix(arm, 1.15, hands.shown); elbow = mix(elbow, .5, hands.shown); }
     if (show && s > 0) { arm = mix(arm, .42 + .05 * Math.sin(time * 2.3), show); elbow = mix(elbow, 1.25 + .16 * Math.sin(time * 3.1), show); side2 = mix(side2, .16, show); }
     if (ride) { arm = .88; elbow = .42; side2 = s * .2; inward = -s * .1; }
     chain(J, [`clavicle.${side}`, `upperarm.${side}`, `forearm.${side}`], [turn(0, -s * swing * .12, 0), turn(arm, 0, side2).multiply(L.arm), turn(arm, 0, side2).multiply(turn(elbow, inward)).multiply(L.fore)]);

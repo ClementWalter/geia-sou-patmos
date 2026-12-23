@@ -29,6 +29,7 @@ import {minimap, speed, commands, startCommands} from './hud.js';
 import {offer, look as lookAround, next, act, pointOut, talk, talking, talkKey, endTalk, deeds, pocket, guide, guided, arrived, nearby} from './actions.js';
 import {ways, wayOf, steering, take} from './ways.js';
 import {buildPeople, livePeople} from './people.js';
+import {buildHeld, bite, carry, drawHeld} from './held.js';
 import {buildRent, engine, hired, giveBack, restore} from './rent.js';
 import {buildDrive, sendBack} from './drive.js';
 import {talkView} from './talkview.js';
@@ -130,7 +131,7 @@ function discover() {
   const g = goal(); $('#goal').textContent = g ? t('away', {n: own(g.n), d: distance(Math.hypot(g.x - me.x, g.y - me.y))}) : ''; score();
 }
 function ring() { if (chapel === null) return; sound.bell(.4 + (chapel * 7 % 10) / 10); if (!me.rung.has(chapel)) { me.rung.add(chapel); say(chapelName(chapel), t(me.rung.size > 1 ? 'rung' : 'rungOne', {a: me.rung.size, b: world.chapels.length})); store(); discover(); } }
-for (const [id, verb] of [['gyros', 'do_eat'], ['coffee', 'do_drink']]) pocket.uses[id] = {verb, act: () => pocket.take(id)};
+for (const [id, verb] of [['gyros', 'do_eat'], ['coffee', 'do_drink']]) pocket.uses[id] = {verb, act: () => { bite(id); pocket.take(id); }};
 offer({at: () => chapel === null ? null : [world.chapels[chapel].x, world.chapels[chapel].y, me.z], reach: 16, mark: false, verb: 'do_ringBell', name: () => chapelName(chapel), in: [null, 'scooter'], act: ring});
 function compass() {
   const box = $('#ticks'), w = box.parentNode.clientWidth, put = (el, bearing) => { const a = Math.atan2(Math.sin(bearing + me.yaw), Math.cos(bearing + me.yaw)); el.style.left = `${w / 2 + a / 1.15 * w / 2}px`; el.hidden = Math.abs(a) > 1.15; };
@@ -195,9 +196,9 @@ function stream() { later.finish(0, 0, Infinity); admitAll(); streamNear(); for 
 export function frame(dt) {
   clock.value += dt; let pace = 0; const open = $('#map').hidden;
   if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }
-  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: wayOf(me)?.pose === 'ride' ? 1 : 0});
+  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: wayOf(me)?.pose === 'ride' ? 1 : 0, hands: carry(me, dt)});
   const way = wayOf(me); if (way && !me.scooter) { if (way.seat) { A.translateX(way.seat[0]); A.translateY(way.seat[1]); A.translateZ(way.seat[2]); } way.draw?.(me, dt); }
-  livePeople(clock.value, dt, me);
+  livePeople(clock.value, dt, me); drawHeld(me);
   const stood = !me.scooter && me.parked; scooter.visible = me.scooter || !!stood && Math.hypot(stood.x - me.x, stood.y - me.y) < 250;
   if (stood && scooter.visible) { scooter.position.copy(V(stood.x, stood.y, stood.z)); scooter.rotation.order = 'YXZ'; scooter.rotation.set(0, stood.face, .12); scooter.lamp.intensity = 0; }
   if (me.scooter) { scooter.position.copy(A.position); const f = [-Math.sin(me.face), Math.cos(me.face)], tilt = Math.atan2(floor(me.x + f[0] * .7, me.y + f[1] * .7) - floor(me.x - f[0] * .7, me.y - f[1] * .7), 1.4); for (const o of [scooter, A]) { o.rotation.order = 'YXZ'; o.rotation.set(tilt, me.face, -(me.lean || 0)); } A.translateZ(.33); A.translateY(.27); scooter.wheels.forEach(w => { w.rotation.x -= me.speed * dt / .25; }); scooter.lamp.intensity = 60 * light.night; }
@@ -216,7 +217,7 @@ onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('o
 async function boot() {
   const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
-  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); embark(me, floor, say); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
+  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
   land(...here); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); }
   if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);

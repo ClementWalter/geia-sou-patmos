@@ -112,8 +112,21 @@ const scanMore = {olive1: {reach: 3, sway: 1}, olive2: {reach: 3, sway: 1}};
 
 // Both levels of a model; `far` has fewer, larger clumps.
 function build(clumps, tiles, more, wood) { return [0, 1].map(far => { const s = sheaf(); wood(s, far); dress(s, clumps, tiles, {...more, ...(far ? {every: 4, grow: 1.8, faces: 1, ...more.far} : {})}); return s.done(); }); }
+// A bough of a domed crown ends where it would leave the leaves or come down to the sand: bare, it stands across the way like a
+// stake. What grew from the part cut off goes with it. Limbs come parents first.
+const seg = new THREE.Line3(), near = new THREE.Vector3();
+function within({y, wide, tall}, limbs) {
+  const out = [], outside = p => p.y < .6 || Math.hypot(p.x / wide, (p.y - y) / tall, p.z / wide) > .8;
+  const held = (at, level) => out.some(([l, pts]) => l === level - 1 && pts.some(([p], k) => k && seg.set(pts[k - 1][0], p).closestPointToPoint(at, true, near).distanceTo(at) < .01));
+  for (const [level, pts] of limbs) {
+    if (!level) { out.push([level, pts]); continue; }
+    const n = pts.findIndex(([p], k) => k && outside(p)), kept = n < 0 ? pts : pts.slice(0, n).map(([p, r], k) => [p, k === n - 1 ? .4 * r : r]);
+    if (kept.length > 1 && held(pts[0][0], level)) out.push([level, kept]);
+  }
+  return out;
+}
 function grown({o, tiles, bark, more, seeds}) {
-  return seeds.map(q => { const {limbs, clumps} = grow(o, q); return build(clumps, tiles.map(k => TILE[k]), more, (s, far) => { for (const [level, pts] of limbs) if (level < (far ? o.levels.length - 1 : 3)) s.limb(far ? pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1) : level > 1 ? [pts[0], pts[2] || pts[1], pts[pts.length - 1]] : pts, far ? 4 : [8, 5, 3][level], bark); }); });
+  return seeds.map(q => { const {limbs, clumps} = grow(o, q), kept = o.dome?.hang ? within(o.dome, limbs) : limbs; return build(clumps, tiles.map(k => TILE[k]), more, (s, far) => { for (const [level, pts] of kept) if (level < (far ? o.levels.length - 1 : 3)) s.limb(far ? pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1) : level > 1 ? [pts[0], pts[2] || pts[1], pts[pts.length - 1]] : pts, far ? 4 : [8, 5, 3][level], bark); }); });
 }
 function scanned(name, doc, bin) {
   const e = doc[name], get = (T, [start, size]) => new T(bin, start, size), rows = get(Float32Array, e.cards), clumps = [];

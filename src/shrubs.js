@@ -1,11 +1,12 @@
 // Low plants near the eye: open twiggy domes of thorn, burnet and thyme in ragged clumps along the slope, dry grass at their hem, thistles in the gaps.
 import * as THREE from 'three';
-import {world, ground, hash, ramp, steep, inPoly, eye} from './world.js';
+import {world, ground, hash, ramp, steep, inPoly, eye, town} from './world.js';
 import {TILE, sheaf, crowd, LOWLAND} from './foliage.js';
 import {band} from './fade.js';
 
-// Side of a cell that may hold one clump, metres. Full models give way to light ones over FULL, these to flat views over LOWLAND. The models are set again after STRIDE metres, with some to spare for the way walked or ridden meanwhile.
-export const CELL = 2.9, FULL = [5, 9]; const STRIDE = 3;
+// Side of a cell that may hold one clump, metres. Full models give way to light ones over FULL for the cushions, over SMALL for
+// grass and thistles, whose change of shape covers few pixels, these to flat views over LOWLAND. The models are set again after STRIDE metres, with some to spare for the way walked or ridden meanwhile.
+export const CELL = 2.9, FULL = [9, 20], SMALL = [5, 9]; const STRIDE = 3;
 /* Metres to spare beyond a band after a step of `step` metres; a jump on the map is no step. */
 export const spare = step => 1 + (step > 25 ? STRIDE : Math.max(STRIDE, step));
 const UP = new THREE.Vector3(0, 1, 0), vec = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -102,7 +103,7 @@ export function patch(i, j) {
 
 // --- Drawing -------------------------------------------------------------------
 // Colour multiplied into the leaves of a species; away from the golden slopes the thorn is a dusty ochre-olive, DULL.
-const TONE = {thorn: [4.1, 2.8, .75], burnet: [2, 1.9, 1.6], thyme: [2.15, 2.1, 1.2], grass: [2.9, 2.6, 2], thistle: [2.1, 1.8, 1.3]}, DULL = [2.05, 1.85, 1.05], STRAW = {thorn: [2.9, 2.6, 1.7], thyme: [2.6, 2.35, 1.5]}, MOST = {near: 220, far: 1200};
+const TONE = {thorn: [4.1, 2.8, .75], burnet: [2, 1.9, 1.6], thyme: [2.15, 2.1, 1.2], grass: [2.9, 2.6, 2], thistle: [2.1, 1.8, 1.3]}, DULL = [2.05, 1.85, 1.05], STRAW = {thorn: [2.9, 2.6, 1.7], thyme: [2.6, 2.35, 1.5]}, MOST = {near: 600, far: 1200};
 let crowds, at = null; const cells = new Map();
 /* How a cushion of a golden slope has dried, by patches of neighbours: with grey burnet as straw and green thyme as olive, about a third of all cushions has each tone. */
 export const dried = (kind, x, y) => {
@@ -117,6 +118,12 @@ export function stood([kind, x, y, r]) {
 const sown = new Map();
 /* Models of a species, each variant [near, far], made once. */
 export const variants = k => sown.get(k) || sown.set(k, shapes[k]()).get(k);
+// Where a frame has no triangles to spare besides the streets: [x, y, radius].
+const HEAVY = [[-750, 3200, 450]];
+/* How short of triangles a place is, 0 to 1. */
+export const cramped = (x, y) => HEAVY.reduce((m, [X, Y, r]) => Math.max(m, ramp(r, .7 * r, Math.hypot(x - X, y - Y))), town(x, y));
+/* The band over which a species changes from its full model to its light one; a cushion's narrows to SMALL where cramped. */
+export const fades = (k, tight = 0) => DOMES[k] ? FULL.map((v, n) => v + (SMALL[n] - v) * tight) : SMALL;
 /* Models that need a flat view: every dome, one tuft and one thistle for all. */
 export const flatShapes = Object.fromEntries(Object.keys(shapes).map(k => [k, () => DOMES[k] ? variants(k) : variants(k).slice(0, 1)]));
 /* The plants that stand in the cell (i, j), near and far alike; `free(x, y, z)` tells where one may grow. */
@@ -124,7 +131,7 @@ export const growing = (i, j, free) => patch(i, j).filter(([, X, Y]) => !world.s
 /* Sets the models of the low plants around the eye. */
 export function dressShrubs(scene, free) {
   const ex = eye.value.x, ey = -eye.value.z; const step = at ? Math.hypot(ex - at[0], ey - at[1]) : STRIDE; if (step < STRIDE) return; at = [ex, ey]; const more = spare(step), reach = LOWLAND[1] + more;
-  if (!crowds) { crowds = {}; for (const k in shapes) crowds[k] = variants(k).map(([near, far]) => ({near: band(crowd(near, MOST.near, k !== 'grass'), [0, 0], FULL), far: band(crowd(far === near ? far.clone() : far, MOST.far, k !== 'grass'), FULL, LOWLAND)})); for (const k in crowds) for (const c of crowds[k]) { c.near.name = c.far.name = 'shrubs'; scene.add(c.near, c.far); } }
+  if (!crowds) { crowds = {}; for (const k in shapes) crowds[k] = variants(k).map(([near, far]) => ({near: band(crowd(near, MOST.near, k !== 'grass'), [0, 0], fades(k)), far: band(crowd(far === near ? far.clone() : far, MOST.far, k !== 'grass'), fades(k), LOWLAND)})); for (const k in crowds) for (const c of crowds[k]) { c.near.name = c.far.name = 'shrubs'; scene.add(c.near, c.far); } }
   const n = Math.ceil(reach / CELL), I = Math.floor(ex / CELL), J = Math.floor(ey / CELL), list = [];
   for (let i = I - n; i <= I + n; i++) for (let j = J - n; j <= J + n; j++) {
     const key = i + '_' + j; if (!cells.has(key)) cells.set(key, growing(i, j, free));
@@ -132,5 +139,6 @@ export function dressShrubs(scene, free) {
   }
   // Both models of a plant stand where the shader may need either before the next filling.
   if (cells.size > 6000) cells.clear(); list.sort((a, b) => a.d - b.d);
-  for (const k in crowds) crowds[k].forEach((c, v) => { const mine = list.filter(t => t.kind === k && t.v === v); c.near.fill(mine.filter(t => t.d < FULL[1] + more)); c.far.fill(mine.filter(t => t.d > FULL[0] - more)); });
+  const tight = cramped(ex, ey);
+  for (const k in crowds) crowds[k].forEach((c, v) => { const mine = list.filter(t => t.kind === k && t.v === v); const [from, to] = fades(k, tight); band(c.near, [0, 0], [from, to]); band(c.far, [from, to], LOWLAND); c.near.fill(mine.filter(t => t.d < to + more)); c.far.fill(mine.filter(t => t.d > from - more)); });
 }

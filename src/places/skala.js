@@ -219,8 +219,10 @@ export function build(scene) {
   parcels('row', -.15, [9, 8, 9.5, 9, 7, 10], (P, i) => parcelsOf(P, [18, 20], (Q, j) => house(k, Q, {...look, levels: j ? 1 + (i % 2) : row[i][0], paint: row[i][1], shutters: row[i][2], balconies: row[i][3], shops: !j, seed: 50 + i * 3 + j, storey: 3.05 + .1 * (i % 3)})));
   parcels('gap', -1.45, [1], P => house(k, P, {...look, levels: 1, seed: 71}));
   for (const [x, y, L, D, a, style] of CHAPEL_BLOCK) house(k, rect(x, y, L, D, a), {front: a - Math.PI / 2, ...style});
-  square(k); fishing(k); apron(k); shoreRoad(k); piers(k); waterfront(k); arion(k, Math.max(LEVEL, ground(ARION[0], ARION[1]))); k.build(scene, 'skala'); scene.getObjectByName('skala-paving').material = flags(); buildSigns(scene);
+  square(k); fishing(k); apron(k); shoreRoad(k); piers(k); waterfront(k); arion(k, Math.max(LEVEL, ground(ARION[0], ARION[1]))); k.build(scene, 'skala'); scene.getObjectByName('skala-paving').material = flags();
   buildPort({scene, painted: surface('paint'), bake, glow, lights, slab: matter('concrete', {world: true, relief: .18, tint: 0xbccbe6}), flags: flags(), tar: matter('asphalt', {world: true}), house: HOUSE});
+  // After every house of Skala: the port's fronts have signs too.
+  buildSigns(scene);
 }
 // Two halves of a parcel, front and back.
 function parcelsOf(P, [a, b], draw) { const y = P.map(p => p[1]), hi = Math.max(...y), c = hi - (hi - Math.min(...y)) * a / (a + b); draw(cut(P, [0, -1], -c), 0); draw(cut(P, [0, 1], c), 1); }

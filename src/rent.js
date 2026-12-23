@@ -3,7 +3,7 @@ import {cast} from './solids.js';
 import {scooterParts} from './scooter.js';
 import {scooter} from './figure.js';
 import {stands} from './cars.js';
-import {deeds, pocket} from './actions.js';
+import {deeds, pocket, guide, guided} from './actions.js';
 
 // Speeds in m/s: `ride`, and `rush` with the throttle wide open. cc of the engine; paint; place before the rental: [x, y, angle of the front, 0 east].
 export const FOR_HIRE = {
@@ -13,6 +13,8 @@ export const FOR_HIRE = {
 };
 // The scooter of whoever never asked for one.
 const OWN = {paint: 0x7fa9a4, ride: 25, rush: 36}, AWAY = 1e7, rows = {};
+// The mark on the hired scooter, until it is mounted: nearness does not end it.
+const MARK = {n: {fr: 'Votre scooter', en: 'Your scooter', el: 'Το σκούτερ σας'}, r: -1, done: walker => walker.scooter};
 let me = null, floorAt = () => 0, mine = null, worn = OWN.paint;
 
 const home = id => { const [x, y, a] = FOR_HIRE[id].at; Object.assign(rows[id], [x, y, floorAt(x, y) + .02, a]); };
@@ -27,9 +29,9 @@ function wear(id) { if (mine) home(mine); mine = id; if (id) rows[id][0] = AWAY;
 // Hires a scooter by its name, or the first other one of an engine ('50', '125'): it waits in its place, the former one goes back to the row.
 export function rent(what) {
   const id = FOR_HIRE[what] ? what : Object.keys(FOR_HIRE).find(k => k !== mine && FOR_HIRE[k].cc === +what) ?? mine; if (!id) return;
-  wear(id); const [x, y, a] = FOR_HIRE[id].at; me.parked = {x, y, z: floorAt(x, y), face: a - Math.PI / 2}; if (!pocket.has('keys')) pocket.add('keys');
+  wear(id); const [x, y, a] = FOR_HIRE[id].at; me.parked = {x, y, z: floorAt(x, y), face: a - Math.PI / 2}; if (!pocket.has('keys')) pocket.add('keys'); guide(Object.assign(MARK, {x, y}));
 }
-export function giveBack() { if (!mine) return; wear(null); me.parked = null; if (me.scooter) me.scooter = false; pocket.take('keys'); }
+export function giveBack() { if (!mine) return; if (guided() === MARK) guide(null); wear(null); me.parked = null; if (me.scooter) me.scooter = false; pocket.take('keys'); }
 // Brings back the scooter of a saved game, wherever it was left.
 export function restore(id) { if (FOR_HIRE[id]) wear(id); }
 Object.assign(deeds, {rent, giveBack});

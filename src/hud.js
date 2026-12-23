@@ -1,5 +1,5 @@
 // What stays on screen while playing: the small map round the walker, the scooter's speed, the list of commands.
-import {world} from './world.js';
+import {world, arrived} from './world.js';
 import {picture} from './get.js';
 import {steering} from './ways.js';
 
@@ -7,7 +7,7 @@ const $ = q => document.querySelector(q), TAU = 2 * Math.PI, KEPT = 'patmos-comm
 const SEA = '#2c6f8c', ROAD = '#f3e6c4', HOUSE = '#fffdf6', MARK = '#ffd27d';
 // Metres from the walker to the rim, on foot and riding; the drawn patch reaches 1.6 times further, so that it serves for a while.
 const NEAR = 190, FAR = 420, WIDE = 1.6;
-let sheet = null; picture('world/island.jpg').then(im => { sheet = im; }, e => console.warn(e.message));
+let sheet = null; arrived.then(() => picture('world/island.jpg')).then(im => { sheet = im; }, e => console.warn(e.message));
 const patch = document.createElement('canvas'), at = {x: 0, y: 0, reach: 0, px: 0};
 let boxes;
 

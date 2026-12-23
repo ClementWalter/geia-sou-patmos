@@ -20,7 +20,8 @@ export function meets(s, p, l, a) {
   const x = s.at[0] - p[0], y = s.at[1] - p[1], u = x * Math.cos(a) + y * Math.sin(a), off = Math.abs(y * Math.cos(a) - x * Math.sin(a)), turn = Math.cos((180 - s.bearing) * Math.PI / 180 - a);
   return turn > .94 && off < 1.5 && u > 0 && u < l ? u : null;
 }
-/* Doorway of a shop, once its house stands: its middle on the outer face at the pavement, heading of the wall, clear width and height, and the house {pts, base} it opens into. */
+/* Doorway of a shop, once its house stands: its middle on the outer face at the pavement, heading of the wall, clear width and height, the house {pts, base} it opens into
+   and, for a serving counter, {x, y, z, h, w}: its middle on the wall at the pavement, its sill and width. */
 export const opening = id => doors.get(id) ?? null;
 const doorway = s => s.openings.find(o => o.kind === 'door') ?? s.openings.find(o => o.h < .3) ?? s.openings[0];
 /* Capitals as signs have them: Greek ones without accents. */
@@ -30,7 +31,7 @@ export const capitals = s => s.toLocaleUpperCase('el').normalize('NFD').replace(
 fronts.push((p, l, a, base) => list.flatMap(s => {
   const mid = meets(s, p, l, a); if (mid === null) return []; const u0 = Math.max(0, Math.min(l - s.width, mid - s.width / 2));
   // The front stands on the pavement at its door, whatever the level of the house.
-  const way = u0 + doorway(s).u, foot = ground(p[0] + way * Math.cos(a) + .4 * Math.sin(a), p[1] + way * Math.sin(a) - .4 * Math.cos(a)) + PAVED - base;
+  const way = u0 + doorway(s).u, foot = ground(p[0] + way * Math.cos(a) + .4 * Math.sin(a), p[1] + way * Math.sin(a) - .4 * Math.cos(a)) + (s.flags ?? PAVED) - base;
   return [{u0, u1: u0 + s.width, top: s.levels > 1 ? 99 : 3, holes: s.openings.map(o => ({...o, u: u0 + o.u, h: o.h + foot})), room: s.room, draw: (k, pts, level) => k.sub(u0, foot, 0, 0, () => front(k, s, a, {pts, base: level}))}];
 }));
 
@@ -50,7 +51,8 @@ export function buildSigns(scene) {
 
 // The front of a shop in the frame of its wall: u along it, h up, d out into the street.
 function front(k, s, a, house) {
-  const paint = hex(s.joinery, BROWN), stone = sand(s.stone ?? OCHRE), way = doorway(s), [x, y, z] = k.spot(way.u, 0, 0); doors.set(s.id, {x, y, z, a, w: way.w, h: way.H, house});
+  const paint = hex(s.joinery, BROWN), stone = sand(s.stone ?? OCHRE), way = doorway(s), [x, y, z] = k.spot(way.u, 0, 0), over = s.openings.find(o => o.kind === 'goods' && o.h > .5);
+  doors.set(s.id, {x, y, z, a, w: way.w, h: way.H, house, counter: over && {...Object.fromEntries(['x', 'y', 'z'].map((key, i) => [key, k.spot(over.u, 0, 0)[i]])), h: over.h, w: over.w}});
   // Rubble to the cornice, clear of the frames about the openings.
   if (s.stones) rubble(k, {width: s.width, tall: 7.5, tints: s.stones, holes: s.openings.map(o => { const foot = o.kind === 'hatch' ? 0 : o.h; return [o.u - o.w / 2 - .24, o.u + o.w / 2 + .24, foot, o.h + o.H + .24]; })});
   s.openings.forEach((o, i) => {
@@ -78,6 +80,13 @@ function front(k, s, a, house) {
   for (const [u, h] of s.lanterns ?? []) lantern(k, u, h);
   for (const [u, h] of s.boards ?? []) { k.add('wood_paint', box(.5, .95, .04), 0x553826, u, h, .04); k.add('paint', box(.42, .85, .02), 0x121516, u, h, .06); k.add('wood_paint', tube(.2, .2, .03, 16).rotateX(Math.PI / 2).scale(1, .6, 1), 0x553826, u, h + .5, .05, near); }
   if (s.terrace) terrace(k, s.terrace, s.name.split(' ').at(-1));
+  if (s.spit) spit(k, ...s.spit);
+}
+// Upright roasting spit behind a counter: meat stacked on a rod, narrow at the foot, before its glowing elements.
+function spit(k, u, h, d) {
+  k.add('paint', box(.62, .8, .05), 0x2a2420, u, h + .4, d - .18); for (let i = 0; i < 4; i++) k.add('room', box(.48, .05, .02), 0xc2451f, u, h + .14 + .18 * i, d - .14);
+  k.add('chrome', tube(.012, .012, .82, 8), 0xd5d8da, u, h + .4, d); k.add('chrome', tube(.24, .24, .03, 20), 0xb9bdc0, u, h, d);
+  for (let i = 0; i < 9; i++) { const r = .09 + .009 * i; k.add('gloss', tube(r + .012, r - .008, .062, 14), [0x8a4522, 0xa35a2a, 0x6f3418][i % 3], u + .008 * (hash(i, 1, 81) - .5), h + .07 + .062 * i, d); }
 }
 // Smooth stone about an opening.
 function surround(k, u, h, w, H, stone, b = .24) { for (const t of [-1, 1]) k.add('plaster', box(b, H, .13), stone, u + t * (w + b) / 2, h + H / 2, .005); k.add('plaster', box(w + 2 * b, b, .13), stone, u, h + H + b / 2, .005); }

@@ -85,9 +85,9 @@
    },
    "taken": {
     "line": {
-     "fr": "Voici les clés. Il vous attend devant la porte. Bonne route !",
-     "en": "Here are the keys. It's waiting outside the door. Have a good ride!",
-     "el": "Ορίστε τα κλειδιά. Σας περιμένει έξω από την πόρτα. Καλό δρόμο!"
+     "fr": "Voici les clés. Il vous attend à gauche en sortant, je l'ai marqué sur votre petite carte. Bonne route !",
+     "en": "Here are the keys. It's waiting to your left as you go out, I've marked it on your small map. Have a good ride!",
+     "el": "Ορίστε τα κλειδιά. Σας περιμένει αριστερά όπως βγαίνετε, το σημείωσα στον μικρό σας χάρτη. Καλό δρόμο!"
     },
     "answers": [
      {
@@ -552,7 +552,7 @@
    }
   }
  },
- "seller": {"x": -1747.15, "y": -32, "face": 1.57,
+ "seller": {"x": -1746.54, "y": -32.82, "face": 1.57,
   "who": {
    "fr": "Au comptoir du gyros",
    "en": "At the gyros counter",

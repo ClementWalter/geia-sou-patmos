@@ -1,6 +1,6 @@
 // Patmos on foot: game loop, walker, scooter, camera, discoveries.
 import * as THREE from 'three';
-import {world, loadWorld, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, mouldOn, pour, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
+import {world, loadWorld, arrived as relief, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, mouldOn, pour, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
 import {createView} from './render.js';
 import {setHour, light} from './sky.js';
 import {hideBehindHills} from './skyline.js';
@@ -142,7 +142,7 @@ function compass() {
 const marks = () => { const g = goal(); return [...places.places.filter(p => p !== g && me.seen.has(p.id)), ...(g ? [g] : [])].map(p => ({x: p.x, y: p.y, next: p === g})); };
 
 // --- Map ---------------------------------------------------------------------
-let sheet = new Image(); imageOf('world/island.jpg').then(im => { sheet = im; }, e => console.warn(e.message)); // Part of the island on the sheet (west, north, metres per unit), on 1000 x 1600 units.
+let sheet = new Image(); relief.then(() => imageOf('world/island.jpg')).then(im => { sheet = im; }, e => console.warn(e.message)); // Part of the island on the sheet (west, north, metres per unit), on 1000 x 1600 units.
 const WEST = -3500, NORTH = 6300, SPOT = 8;
 const toMap = (x, y) => [(x - WEST) / SPOT, (NORTH - y) / SPOT];
 function drawMap() {
@@ -214,14 +214,14 @@ function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - la
 const label = key => { $('#play').dataset.t = key; $('#play').textContent = t(key); };
 onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) drawMap(); });
 async function boot() {
-  const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; await roll(); levelQuays();
+  const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
   picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); embark(me, floor, say); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
   land(...here); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); }
   if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
 }
-// The flight over the island behind the title, given back when the walk starts. Once running it moves by itself, so the long work of the start waits for it, a second at most.
+// The flight over the island behind the title, given back when the walk starts. Once running it moves by itself, so the long work of the start waits for it, a second at most; on a thin line, where it cannot be running in time, not at all.
 const film = $('#film'), still = matchMedia('(prefers-reduced-motion: reduce)').matches; let rolling;
 const roll = () => rolling ??= new Promise(r => { if (still) return r(); film.addEventListener('playing', () => setTimeout(r, 50), {once: true}); setTimeout(r, 1000); film.play().catch(r); });
 // On a thin line, told by the time three.js took, the still picture holds until the island has arrived.
@@ -230,7 +230,7 @@ function endFilm() { film.classList.add('off'); setTimeout(() => { film.pause();
 function play() { sound.startSound(); me.playing = true; endFilm(); $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); startCommands(touch); if (!me.seen.size) say(t('title'), t('arrive')); }
 $('#play').addEventListener('click', play);
 $('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; take(me, null); giveBack(); sendBack(); me.parked = null; pocket.fill([]); guide(null); land(...places.start); parkNear(); store(); play(); });
-export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, later, ground, discover, goal, openMap, offer, talk, talking, endTalk, deeds, pocket, guide, nearby, ways, take: id => take(me, id), paused: false,
+export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, later, ground, discover, goal, openMap, offer, talk, talking, endTalk, deeds, pocket, guide, guided, nearby, ways, take: id => take(me, id), paused: false,
   // A fixed camera {at, to, fov} in place of the walker's, to frame a view.
   view: null}; window.game = game;
 boot().catch(e => { console.error(e); label('failed'); });

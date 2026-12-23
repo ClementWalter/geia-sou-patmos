@@ -80,6 +80,7 @@ let wanted = null;
 // The place someone showed the way to: {x, y, n: {fr, en, el}, r}; it goes before the next stage of the tour until reached.
 export function guide(place) { wanted = place; }
 export const guided = () => wanted;
-export function arrived(me) { if (!wanted || Math.hypot(wanted.x - me.x, wanted.y - me.y) > (wanted.r ?? 8)) return null; const w = wanted; wanted = null; return w; }
+// A mark with `done(me)` goes once that holds, without a word.
+export function arrived(me) { if (wanted?.done?.(me)) wanted = null; if (!wanted || Math.hypot(wanted.x - me.x, wanted.y - me.y) > (wanted.r ?? 8)) return null; const w = wanted; wanted = null; return w; }
 
 onLanguage(() => { show(); if (talk1) say(talk1.key); });

@@ -1,6 +1,6 @@
 // Grikos and the shore of Petra: the white hotel with blue windows, the two tavernas on the sand, quays, stone garden wall, tamarisks.
 import * as THREE from 'three';
-import {world, ground, addSolid, blocked, onRoad, inPoly, hash, shore, ramp, segDist} from '../world.js';
+import {world, ground, addSolid, blocked, onRoad, inPoly, hash, shore, ramp, segDist, WATER} from '../world.js';
 import {Kit, cut, area, wall, sash, door, railing, balcony, house, roofTop, rect, box, tube, slabOf, LIME, IRON} from '../build.js';
 import {Kit as Shore, walk, snap, seaward, within, table, parasol, lounger, rocks, rect as spread} from '../beach.js';
 import {lights} from '../parts.js';
@@ -37,7 +37,7 @@ export const MOLE = [strip([-83.3, -2194.2], [-74.5, -2211.2], 2.2), strip([-79.
 const STRAND = [[-92, -2192], [-110, -2199], [-130, -2210], [-150, -2222], [-170, -2240], [-190, -2262], [-205, -2288], [-216, -2315]];
 const terrace = spread(-83, -2181, .265, 0, 11.4, 0, 4.2), pergolaAt = spread(-35.3, -2175.2, -.1, 0, 10.6, 0, 3.4);
 export const clear = [...Object.values(PLANS), ...QUAYS, terrace, pergolaAt, [[-92, -2197], [-40, -2186], [-40, -2170], [-90, -2178]]];
-const floors = [];
+const floors = [], WET = 0x8a826c;
 // Height of a quay or terrace over a point, or null.
 export const top = (x, y) => floors.reduce((m, f) => inPoly(x, y, f.pts) ? Math.max(m ?? -99, f.z) : m, null);
 
@@ -63,7 +63,17 @@ function block(k, P, base, H, fronts, {paint = BLUE, seed = 1, cap = LIME} = {})
   const L = length(P[0], P[1]); k.at(...P[0], base, heading(P[0], P[1]), () => roofTop(k, L, 8, H + .05, seed));
 }
 // Level floor with its skirt, standing on the sand.
-function stage(k, P, z, name, tint) { k.at(0, 0, z, 0, () => k.add(name, slabOf(P, 2.4).rotateX(-Math.PI / 2), tint, 0, -2.4)); floors.push({pts: P, z}); }
+/* A deck over `P` at height z, its walls sunk below the lowest ground along the outline, dark and wet where they meet the sea. */
+function stage(k, P, z, name, tint) {
+  const C = area(P) < 0 ? [...P].reverse() : P; let low = z;
+  C.forEach((p, i) => { const q = C[(i + 1) % C.length], n = Math.ceil(length(p, q) / .5); for (let j = 0; j < n; j++) low = Math.min(low, ground(p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n)); });
+  const base = low - .5;
+  k.at(0, 0, z, 0, () => k.add(name, slabOf(P, z - base).rotateX(-Math.PI / 2), tint, 0, base - z));
+  if (low < WATER) C.forEach((p, i) => { const q = C[(i + 1) % C.length], L = length(p, q); k.at(...p, WATER, heading(p, q), () => k.add(name, new THREE.PlaneGeometry(L, .34), WET, L / 2, .02, .012)); });
+  floors.push({pts: P, z, base});
+}
+// Foot of the walls under the deck whose outline holds the point `p`.
+export const footing = p => floors.find(f => f.pts.includes(p))?.base;
 
 function hotel(k) {
   const z = ground(-60, -2174) + .6;

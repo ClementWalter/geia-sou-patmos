@@ -23,10 +23,10 @@ export function smooth(P) {
   const S = P.map((_, i) => { const w = Math.min(16, i, P.length - 1 - i); let x = 0, y = 0; for (let k = i - w; k <= i + w; k++) { x += P[k][0]; y += P[k][1]; } return [x / (2 * w + 1), y / (2 * w + 1)]; });
   return S.map((p, i) => { const b = S[Math.min(i + 1, S.length - 1)], a = S[Math.max(i - 1, 0)]; return [p[0], p[1], Math.atan2(b[1] - a[1], b[0] - a[0])]; });
 }
-// Times at the points of a leg that starts and ends at rest, `top` at most.
-export function timed(P, top, t0, way, gain = GAIN) {
+// Times at the points of a leg, `top` at most; `rest` tells whether it starts, and ends, at rest.
+export function timed(P, top, t0, way, gain = GAIN, rest = [true, true]) {
   const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-  const all = L.at(-1), pace = s => Math.min(top, Math.sqrt(2 * gain * Math.max(.05, Math.min(s, all - s)))); let t = t0; return P.map((p, i) => { if (i) t += (L[i] - L[i - 1]) / pace((L[i] + L[i - 1]) / 2); return {t, x: p[0], y: p[1], a: p[2], v: i && i < P.length - 1 ? way * pace(L[i]) : 0}; });
+  const all = L.at(-1), pace = s => Math.min(top, Math.sqrt(2 * gain * Math.max(.05, Math.min(rest[0] ? s : 1e9, rest[1] ? all - s : 1e9)))); let t = t0; return P.map((p, i) => { if (i) t += (L[i] - L[i - 1]) / pace((L[i] + L[i - 1]) / 2); return {t, x: p[0], y: p[1], a: p[2], v: rest[0] && !i || rest[1] && i === P.length - 1 ? 0 : way * pace(L[i])}; });
 }
 export const course = (() => {
   const slide = (t0, p, q) => Array.from({length: 27}, (_, k) => { const s = k / 26, e = s * s * (3 - 2 * s); return {t: t0 + SIDE * s, x: p.x + (q.x - p.x) * e, y: p.y + (q.y - p.y) * e, a: BERTH.a, v: 0}; });

@@ -68,7 +68,7 @@ function chain(J, names, wanted) { let above = quat(); names.forEach((n, i) => {
 // Pose of the figure: strides from the distance covered (`phase`), `run` 0-1, `swim` 0-1, `air` while jumping.
 // `show` 0-1 lifts the open right hand, as one who explains.
 export const poseAvatar = state => pose(avatar, state);
-export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0, show = 0, hands = null}) {
+export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0, seated = 0, show = 0, hands = null}) {
   if (!body.limbs) return;
   const {tilt} = body, J = body.joints, walk = Math.min(1, pace / 1.3), crawl = swim * Math.min(1, pace / .5), t = phase / TAU, breath = Math.sin(time * 1.7), still = 1 - walk, rest = still * (1 - swim) * (air || ride ? 0 : 1) * THREE.MathUtils.clamp(2.2 * Math.sin(time * .19 + 1), -1, 1), roll = .075 * rest;
   let low = 0;
@@ -94,8 +94,10 @@ export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0,
     if (holds && s < 0 && hands.shown) { arm = mix(arm, 1.15, hands.shown); elbow = mix(elbow, .5, hands.shown); }
     if (show && s > 0) { arm = mix(arm, .42 + .05 * Math.sin(time * 2.3), show); elbow = mix(elbow, 1.25 + .16 * Math.sin(time * 3.1), show); side2 = mix(side2, .16, show); }
     if (ride) { arm = .88; elbow = .42; side2 = s * .2; inward = -s * .1; }
+    // On a seat without a handlebar the hands rest on the thighs.
+    if (ride && seated) { arm = .32; elbow = .85; side2 = s * .08; inward = s * .12; }
     chain(J, [`clavicle.${side}`, `upperarm.${side}`, `forearm.${side}`], [turn(0, -s * swing * .12, 0), turn(arm, 0, side2).multiply(L.arm), turn(arm, 0, side2).multiply(turn(elbow, inward)).multiply(L.fore)]);
-    const close = ride ? 1.15 : mix(mix(.35, .75, run * walk), .05, swim); J[`fingers.${side}`].quaternion.setFromAxisAngle(L.curl, close); J[`tips.${side}`].quaternion.setFromAxisAngle(L.curl, close * 1.1); J[`hand.${side}`].quaternion.setFromAxisAngle(L.curl, ride ? -.35 : .08);
+    const close = ride && !seated ? 1.15 : mix(mix(.35, .75, run * walk), .05, swim); J[`fingers.${side}`].quaternion.setFromAxisAngle(L.curl, close); J[`tips.${side}`].quaternion.setFromAxisAngle(L.curl, close * 1.1); J[`hand.${side}`].quaternion.setFromAxisAngle(L.curl, ride && !seated ? -.35 : .08);
   }
   if (ride) low = .5;
   // Pelvis and shoulders turn against each other; the pelvis drops on the side of the swinging leg; a runner leans forward.

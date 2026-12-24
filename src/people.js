@@ -56,12 +56,12 @@ function stride(p, dt) {
   if (left <= step) { Object.assign(p, {x, y, a: face, way: null}); if (Math.hypot(x - p.home[0], y - p.home[1]) < .05) hold(p); done(); return 0; }
   p.x += dx / left * step; p.y += dy / left * step; p.face = turnTo(p.face, Math.atan2(-dx, dy), Math.min(1, 10 * dt)); p.phase += step * 4.1; return STRIDE;
 }
-// Moves the people within sight of `near`, the walker.
+// Moves the people within sight of `near`, the walker; one who is `busy` keeps to their work.
 export function livePeople(t, dt, near) {
   const who = talking() ? speaker : null;
   for (const p of people.values()) {
     const pace = p.way ? stride(p, dt) : 0, away = Math.hypot(p.x - near.x, p.y - near.y), {root, parts} = p.body; root.visible = away < FADE[1]; if (!root.visible) continue;
-    const dx = near.x - p.x, dy = near.y - p.y, heed = who === p.id || Math.hypot(dx, dy) < HEED;
+    const dx = near.x - p.x, dy = near.y - p.y, heed = !p.busy && (who === p.id || Math.hypot(dx, dy) < HEED);
     root.position.copy(V(p.x, p.y, p.z)); if (!pace) p.face = turnTo(p.face, heed ? Math.atan2(-dx, dy) : p.a, Math.min(1, 3 * dt)); p.show += ((who === p.id ? 1 : 0) - p.show) * Math.min(1, 4 * dt); root.rotation.y = p.face;
     pose(p.body, {phase: p.phase, pace, run: 0, swim: 0, stroke: 0, air: 0, time: t * p.slow + 7 * p.slow, show: p.show}); for (const m of Object.values(parts)) m.castShadow = away < SHADOW;
   }

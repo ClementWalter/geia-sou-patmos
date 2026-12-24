@@ -7,29 +7,36 @@ const $ = q => document.querySelector(q), el = (tag, props = {}, ...inside) => {
 const HIGH = 2.2, SHOWN = 3;
 
 // --- Offers --------------------------------------------------------------------
-// An offer is {at: () => [x, y, z] | null, reach, verb, name: () => {n} of the verb's words, when: () => bool, act, in, mark, high}. Near ones are listed, the first is under key E.
+// An offer is {at: () => [x, y, z] | null, reach, verb, name: () => {n} of the verb's words, when: () => bool, act, in, mark, high, last}. Near ones are listed, the first is under key E; one that is `last` comes after the others.
 // `in` lists the ways of moving it is made to (on foot alone by default, null for all); `high` is the height of its dot, `mark: false` leaves the dot out.
-const offers = new Set(); let near = [], chosen = null, drawn = '';
+const offers = new Set(); let near = [], chosen = null, drawn = '', walker = null;
 export function offer(o) { offers.add(o); return () => { offers.delete(o); if (chosen === o) chosen = null; near = near.filter(n => n !== o); }; }
 export const nearby = () => near;
 // Lists what is within reach, what the walker faces first; the choice holds while it stays within reach.
 export function look(me) {
-  near = [];
+  walker = me; near = [];
   if (!talking()) for (const o of offers) {
     if (o.in !== null && !(o.in ?? [null]).includes(me.way) || o.when && !o.when()) continue; const p = o.at(); if (!p) continue; const dx = p[0] - me.x, dy = p[1] - me.y, d = Math.hypot(dx, dy); if (d > (o.reach ?? 2.5) || Math.abs(p[2] - me.z) > HIGH) continue;
-    o.spot = p; o.far = d * (1.4 - .6 * (d < .01 ? 1 : (-Math.sin(me.face) * dx + Math.cos(me.face) * dy) / d)); near.push(o);
+    o.spot = p; o.far = d * (1.4 - .6 * (d < .01 ? 1 : (-Math.sin(me.face) * dx + Math.cos(me.face) * dy) / d)) + (o.last?.() ? 1e3 : 0); near.push(o);
   }
   near.sort((a, b) => a.far - b.far); if (!near.includes(chosen)) chosen = null; list();
 }
 const first = () => chosen ?? near[0];
 export function next() { if (near.length > 1) { chosen = near[(near.indexOf(first()) + 1) % near.length]; list(); } }
-export function act() { const o = first(); if (o) { o.act(); drawn = ''; } return !!o; }
+// What is within reach is looked for again at once: an act may take one off a boat, or change what is offered.
+export function act() { const o = first(); if (o) { o.act(); drawn = ''; look(walker); } return !!o; }
 
 const line = (key, verb, n) => [el('kbd', {textContent: key, className: 'keyed'}), t(verb, {n})];
 function list() {
   const one = first(), rows = one ? [one, ...near.filter(o => o !== one)].slice(0, SHOWN) : [], used = pocket.ready(), words = rows.map(o => [typeof o.verb === 'function' ? o.verb() : o.verb, o.name?.() ?? '']), now = JSON.stringify([words, used, document.documentElement.lang]); if (now === drawn) return; drawn = now;
   $('#actions').replaceChildren(...rows.map((o, i) => { const b = el('button', {className: i ? 'other' : 'first'}, ...line(i ? 'Tab' : 'E', ...words[i])); b.addEventListener('click', () => { b.blur(); chosen = o; act(); }); return b; }),
     ...(used ? [(() => { const b = el('button', {className: 'other'}, ...line('G', pocket.uses[used].verb)); b.addEventListener('click', () => { b.blur(); pocket.use(); }); return b; })()] : []));
+  crowd();
+}
+/* Lifts the card of the words above the prompt while the prompt, which grows from the middle, would reach it; to be called when either changes. */
+export function crowd() {
+  const c = $('#card'), p = $('#actions'); c.classList.remove('high'); if (!p.children.length) return; const {left, height} = p.getBoundingClientRect();
+  if (left < c.offsetLeft + c.offsetWidth + 10) { c.style.setProperty('--over', height + 'px'); c.classList.add('high'); }
 }
 // A dot stands over the thing the first line speaks of.
 const dot = new THREE.Vector3();

@@ -1,18 +1,10 @@
-// The Laertis at Grikos: a wooden ketch of 12 m, stern to the quay, Sarantis beside its gangway; he takes the walker aboard and
-// round the coast, at the wheel, with a word at each place.
+// The Laertis at Grikos: a wooden ketch of 12 m, stern to the quay. Its trips are in trip.js.
 import * as THREE from 'three';
-import {V, addSolid, clock, WATER} from '../world.js';
+import {V, addSolid, WATER} from '../world.js';
 import {lines, sheet, house, body, deck, line, rail, draw} from '../hulls.js';
 import {B3, CY} from '../parts.js';
 import {coat} from '../solids.js';
-import {Wake} from '../wake.js';
-import {offer, deeds} from '../actions.js';
-import {own} from '../language.js';
-import {ways, take} from '../ways.js';
-import {stand, people} from '../people.js';
-import {get} from '../get.js';
-import * as later from '../later.js';
-import {BERTH, DECK, LONG, sailing, pace, world, half} from './tour.js';
+import {BERTH, world, half} from './tour.js';
 
 // Height of the quay, which may be built after its captain stands on it.
 const QUAY = 1.12;
@@ -25,15 +17,38 @@ const LOOK = {verb: 'do_talkSarantis', shirt: [.55, .72, .92], shorts: [.16, .2,
 const box = (w, h, d, color, finish, x, y, z, rz = 0) => [B3(w, h, d), color, finish, x, y, z, 0, 0, rz];
 const post = (x, z, y0, y1, r, color, finish = 'wood') => [CY(r * .7, r, y1 - y0, 10), color, finish, x, (y0 + y1) / 2, z];
 
+// White wheelhouse aft under a pale blue roof: open windows all round, the door folded back inside, the wheel on its console.
+function wheelhouse() {
+  const y = floor(-3), wall = (w, d, x, z, h0 = -.1, h1 = .95) => box(w, h1 - h0, d, WHITE, 'enamel', x, y + (h0 + h1) / 2, z);
+  return [
+    wall(.05, 1.9, -2.27, 0), ...[-1, 1].map(s => wall(1.65, .05, -3.075, s * .93)),
+    // The aft face leaves the doorway free.
+    wall(.05, .29, -3.88, -.8), wall(.05, .99, -3.88, .45),
+    // Posts and mullions of the windows, the band above them.
+    ...[[-3.88, -.92], [-3.88, -.66], [-3.88, -.04], [-3.88, .45], [-3.88, .92], [-2.27, -.92], [-2.27, -.31], [-2.27, .31], [-2.27, .92], [-3.075, -.93], [-3.075, .93]].map(([x, z]) => wall(.06, .06, x, z, .95, 1.8)),
+    wall(.05, 1.9, -2.27, 0, 1.8, 2.02), wall(.05, 1.9, -3.88, 0, 1.8, 2.02), ...[-1, 1].map(s => wall(1.65, .05, -3.075, s * .93, 1.8, 2.02)),
+    box(1.9, .1, 2.14, ROOF, 'enamel', -3.075, y + 2.07, 0),
+    box(.6, 1.8, .04, VARNISH, 'wood', -3.55, y + .9, -.68),
+    box(.3, .9, 1.25, VARNISH, 'wood', -2.46, y + .45, .1), box(.22, .14, .7, 0x23282c, 'matte', -2.48, y + .97, .2),
+    [new THREE.TorusGeometry(.27, .025, 6, 24), VARNISH, 'wood', -2.66, y + .98, 0, 0, Math.PI / 2], ...[0, 1, 2].map(k => [B3(.025, .66, .03), VARNISH, 'wood', -2.66, y + .98, 0, k * Math.PI / 3])];
+}
+// The ensign, hoisted along a white staff stepped on the stern rail: nine stripes, the cross in the upper corner next to the staff.
+const STAFF = [[-5.8, floor(-5.5)], [-6.3, 2.95]];
+function flag() {
+  const [[x0, y0], [x1, y1]] = STAFF, lean = (x1 - x0) / (y1 - y0), blue = 0x1c5fae, top = y1 - .08, high = .06, wide = .85;
+  // A point of the cloth, `u` metres out from the staff and `v` down from its head: it sags and ripples towards the fly.
+  const at = (u, v) => { const y = top - v; return [x0 + lean * (y - y0) - u, y - .18 * u * u, .1 * Math.sin(u * 8.5 - v * 2) * u]; };
+  const cloth = (u0, u1, k, color) => [sheet(Math.ceil((u1 - u0) / .07), 1, (i, j) => at(u0 + (u1 - u0) * i, high * (k + j))), color, 'cloth'];
+  return [line([[x0, y0, 0], [x1, y1, 0]], .032, WHITE, 'enamel', 8), [new THREE.SphereGeometry(.05, 8, 6), 0xd9b13a, 'gelcoat', x1, y1 + .03, 0],
+    ...Array.from({length: 9}, (_, k) => { const even = k % 2 ? WHITE : blue; return k > 4 ? [cloth(0, wide, k, even)] : [cloth(.33, wide, k, even), ...(k === 2 ? [cloth(0, .33, k, WHITE)] : [cloth(0, .135, k, blue), cloth(.135, .195, k, WHITE), cloth(.195, .33, k, blue)])]; }).flat()];
+}
 // Hull, deckhouses, rig and gear; bow towards +x, waterline at y = 0, port towards -z.
 function ketch() {
   const d = u => floor(u), D = s => H.sheer(s) - .34, mid = floor(0);
   return [
     ...body(H, {paint: NAVY, band: VARNISH, strake: WHITE, foul: 0x6e2a22, inside: WHITE, floor: D, cap: VARNISH, high: .42, boot: .08, finish: 'hull'}),
     ...rail(H, .46, .07, .06, VARNISH, 'wood'), deck(H, D, TEAK, 'deck', .02, .98, .05, .04),
-    // White wheelhouse aft, pale blue roof, varnished door on its aft face.
-    ...house({x0: -3.9, x1: -2.25, w: 1.9, y: floor(-3), h: 1.75, nose: .12, r: .05, rake: -.03, lean: .01, color: WHITE, finish: 'enamel', panes: [.5, .86, .55, .1], roof: ROOF, eave: .12}),
-    box(.04, 1.5, .55, VARNISH, 'wood', -3.93, floor(-3) + .76, -.35), box(.02, .4, .36, PANE, 'glass', -3.96, floor(-3) + 1.15, -.35),
+    ...wheelhouse(),
     // Long coachroof with its small ports, the striped cushion and the skylights.
     ...house({x0: -1.6, x1: 2.45, w: 1.9, y: mid - .03, h: .56, nose: .7, r: .12, rake: .12, lean: .06, color: WHITE, finish: 'enamel', panes: [.3, .72, .26, .55], roof: ROOF, eave: .06}),
     ...Array.from({length: 10}, (_, k) => box(.17, .09, 1.5, k % 2 ? WHITE : BLUE, 'cloth', -1.42 + .17 * k, mid + .61, 0)),
@@ -54,20 +69,19 @@ function ketch() {
     // Cream awning over the after deck, on two thin posts.
     [sheet(6, 8, (i, j) => [-4.45 + 2.2 * i, 3.2 + .1 * Math.cos((j - .5) * Math.PI) + .02 * Math.sin(i * Math.PI), (j - .5) * 2.1]), CREAM, 'cloth'],
     ...[-1, 1].map(s => line([[-4.4, floor(-4.4), s * .86], [-4.4, 3.2, s * 1.02]], .02, 0xc9ced2, 'steel', 5)),
-    // White fenders, the orange lifebuoy, the flag at the stern.
-    ...[-3.4, -1, 1.6, 3.6].flatMap(u => [-1, 1].flatMap(s => [[CY(.14, .14, .6, 10), WHITE, 'gelcoat', u, .55, s * (half(u) + .12)], line([[u, .85, s * (half(u) + .1)], [u, H.sheer(at(u)), s * half(u)]], .008, ROPE, 'cloth', 3)])),
+    // The orange lifebuoy, the flag at the stern.
     [new THREE.TorusGeometry(.27, .07, 8, 20), 0xe0601c, 'gelcoat', -3.1, floor(-3) + .9, -1.03],
-    line([[-5.8, floor(-5.5), 0], [-6.45, 2.75, 0]], .022, VARNISH, 'wood'),
-    ...Array.from({length: 9}, (_, k) => box(.82, .055, .012, k % 2 ? WHITE : 0x1c5fae, 'cloth', -6.78, 2.68 - .055 * k, 0, .12)),
-    box(.32, .275, .016, 0x1c5fae, 'cloth', -6.55, 2.6, 0, .12), box(.32, .05, .02, WHITE, 'cloth', -6.55, 2.6, 0, .12), box(.055, .275, .02, WHITE, 'cloth', -6.55, 2.6, 0, .12)];
+    ...flag()];
 }
-// Gangway from the port quarter, clear of the name board, and a stern line to each bollard of the spur.
+// What a berth needs and a crew takes in to sail: the gangway from the port quarter, clear of the name board, a stern line to each bollard
+// of the spur, the white fenders.
 const FOOT = [-7.9, -1.55], HEAD = [-4.85, -.62];
 function ashore() {
   const y = floor(HEAD[0]) + .06, dx = HEAD[0] - FOOT[0], dz = HEAD[1] - FOOT[1], run = Math.hypot(dx, dz), ry = -Math.atan2(dz, dx), rz = Math.atan2(y - 1.04, run);
   return [[B3(Math.hypot(run, y - 1.04), .08, .6), TEAK, 'wood', (FOOT[0] + HEAD[0]) / 2, (y + 1.04) / 2, (FOOT[1] + HEAD[1]) / 2, 0, ry, rz],
     // The port one leaves the hull forward of the plank, and passes outboard of it.
-    ...[[-5.35, .46], [-4, -(half(-4) - .02)]].map(([u, z]) => { const to = z < 0 ? -2.5 : 2.5; return line([[u, H.sheer(at(u)) + .03, z], [(u - 7.75) / 2, 1.1, (z + to) / 2], [-7.75, 1.34, to]], .024, ROPE, 'cloth', 5); })];
+    ...[[-5.35, .46], [-4, -(half(-4) - .02)]].map(([u, z]) => { const to = z < 0 ? -2.5 : 2.5; return line([[u, H.sheer(at(u)) + .03, z], [(u - 7.75) / 2, 1.1, (z + to) / 2], [-7.75, 1.34, to]], .024, ROPE, 'cloth', 5); }),
+    ...[-3.4, -1, 1.6, 3.6].flatMap(u => [-1, 1].flatMap(s => [[CY(.14, .14, .6, 10), WHITE, 'gelcoat', u, .55, s * (half(u) + .12)], line([[u, .85, s * (half(u) + .1)], [u, H.sheer(at(u)), s * half(u)]], .008, ROPE, 'cloth', 3)]))];
 }
 
 // The name, in our own lettering: on a varnished board at the stern, in dark blue on the white of each bow.
@@ -85,50 +99,11 @@ function names(group) {
   }
 }
 
-let boat = null, quay = null, left = null, sitting = false, told = 0;
-let walker = null, tell = () => {};
-const since = () => left === null ? 0 : clock.value - left, trail = new Wake(1.9, 1.4, 90);
-// The cushion one sits on, ahead and to port of the middle of the boat, and its height.
-const SEAT = [-1, 0];
+// What the trip moves: the boat, its gangway and ropes, the solid it makes at its berth, the height of its deck, and where the captain steers from, metres ahead of its middle and to port.
+export const ship = {boat: null, quay: null, solid: [[-6, -1.2], [-3, -2], [2, -2], [7.5, -.2], [7.5, .2], [2, 2], [-3, 2], [-6, 1.2]].map(p => world(BERTH, p)), high: 2.4, floor, wheel: [-2.95, 0], foot: FOOT, look: LOOK, shore: QUAY};
 
 export function buildLaertis(scene) {
-  const near = new THREE.Mesh(draw(ketch), coat), far = new THREE.Mesh(draw(ketch, 1), coat), lod = new THREE.LOD(); near.castShadow = near.receiveShadow = true; far.castShadow = true; lod.addLevel(near, 0); lod.addLevel(far, 160);
-  quay = new THREE.Mesh(draw(ashore), coat); quay.castShadow = quay.receiveShadow = true; boat = new THREE.Group(); boat.name = 'laertis'; boat.add(lod, quay); names(boat);
-  boat.position.copy(V(BERTH.x, BERTH.y, WATER)); boat.rotation.y = BERTH.a; scene.add(boat);
-  addSolid([[-6, -1.2], [-3, -2], [2, -2], [7.5, -.2], [7.5, .2], [2, 2], [-3, 2], [-6, 1.2]].map(p => world(BERTH, p)), 2.4);
-}
-
-// Places the boat, its wake and its captain for the time it is, and tells his word at each place.
-export function sailLaertis() {
-  if (!boat) return; if (left !== null && walker?.way !== 'laertis') left = null;
-  const captain = people.get('sarantis'); if (left === null) { trail.fade(clock.value); if (boat.userData.out) { boat.userData.out = false; quay.visible = true; boat.position.copy(V(BERTH.x, BERTH.y, WATER)); boat.rotation.y = BERTH.a; if (captain) Object.assign(captain, captain.ashore); } return; }
-  const t = since(), p = sailing(t); boat.userData.out = true; boat.position.copy(V(p.x, p.y, WATER + .04 * Math.sin(t * 1.3))); boat.rotation.y = p.a; quay.visible = t >= LONG;
-  trail.follow(...world(p, [-6, 0]), p.a, p.v, clock.value);
-  if (captain) { const [x, y] = world(p, [-4.3, .42]); Object.assign(captain, {x, y, z: WATER + floor(-4.3), a: p.a - Math.PI / 2}); }
-  const words = captain?.person.tour ?? []; if (told < words.length && t >= words[told].at) tell('Sarantis', own(words[told++].line));
-}
-
-/* Stands Sarantis on the quay and lets `me` go round the coast; `floor(x, y)` is the height a walker stands at. */
-export async function laertisTrips(me, ground, say) {
-  walker = me; tell = say;
-  const person = (await (await get('data/people.json')).json()).sarantis, p = stand(boat.parent, 'sarantis', person, LOOK, person);
-  if (p) Object.assign(p, {person, z: QUAY, ashore: {x: p.x, y: p.y, z: QUAY, a: p.a}});
-  const foot = () => { const [x, y] = world(BERTH, [FOOT[0] - .3, -FOOT[1]]); return [x, y, ground(x, y)]; };
-  let spot = DECK.start, bow = BERTH.a;
-  const place = () => { const s = sailing(since()); [me.x, me.y] = world(s, sitting ? SEAT : spot); me.z = WATER + (sitting ? floor(SEAT[0]) + .62 : floor(spot[0])); const d = Math.atan2(Math.sin(s.a - bow), Math.cos(s.a - bow)); me.yaw += d; me.face += d; bow = s.a; };
-  ways.laertis = {
-    eye: 1.6, out: 'do_laertisOff', get pose() { return sitting ? 'ride' : 'stand'; }, seat: [0, 0, 0],
-    step(_, dt, {fw, sd, quick}) {
-      if (sitting && (fw || sd)) sitting = false;
-      sailLaertis(); const ahead = sailing(since() + 40); later.some(1, ahead.x, ahead.y); place(); if (sitting) return 0;
-      const k = 1 - Math.exp(-9 * dt), top = quick ? 2.4 : 1.3, wx = (-Math.sin(me.yaw) * fw + Math.cos(me.yaw) * sd) * top, wy = (Math.cos(me.yaw) * fw + Math.sin(me.yaw) * sd) * top; me.vx += (wx - me.vx) * k; me.vy += (wy - me.vy) * k;
-      const c = Math.cos(bow), s = Math.sin(bow), was = spot; spot = pace(was, (me.vx * c + me.vy * s) * dt, (me.vy * c - me.vx * s) * dt); const v = Math.hypot(spot[0] - was[0], spot[1] - was[1]) / Math.max(dt, 1e-6);
-      if (v > .15) { const want = Math.atan2(-me.vx, me.vy); me.face += Math.atan2(Math.sin(want - me.face), Math.cos(want - me.face)) * Math.min(1, 10 * dt); } me.phase += v * dt * 4.1; place(); return v;
-    },
-    // At any time: the trip is cut short and the walker stands on the quay again.
-    leave() { const [x, y, z] = foot(); left = null; sitting = false; take(me, null); Object.assign(me, {x, y, z, face: 0, yaw: 0}); sailLaertis(); return true; },
-    home: () => { const [x, y] = foot(); return {x, y, yaw: 0}; },
-  };
-  deeds.laertisAboard = () => { left = clock.value; told = 0; sitting = false; spot = DECK.start; bow = BERTH.a; take(me, 'laertis'); me.face = me.yaw = BERTH.a - Math.PI / 2; place(); };
-  offer({at: () => me.way === 'laertis' && !sitting ? [...world(sailing(since()), SEAT), me.z] : null, reach: 2.6, in: ['laertis'], verb: 'do_laertisSit', act() { sitting = true; me.face = bow - Math.PI / 2; place(); }});
+  const near = new THREE.Mesh(draw(ketch), coat), far = new THREE.Mesh(draw(ketch, 1), coat), lod = new THREE.LOD(), boat = ship.boat = new THREE.Group(), quay = ship.quay = new THREE.Mesh(draw(ashore), coat);
+  near.castShadow = near.receiveShadow = true; far.castShadow = true; lod.addLevel(near, 0); lod.addLevel(far, 160); quay.castShadow = quay.receiveShadow = true; boat.name = 'laertis'; boat.add(lod, quay); names(boat);
+  boat.position.copy(V(BERTH.x, BERTH.y, WATER)); boat.rotation.y = BERTH.a; scene.add(boat); addSolid(ship.solid, ship.high);
 }

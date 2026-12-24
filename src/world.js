@@ -451,6 +451,8 @@ export function streamChunks(x, y, fill, drop) {
     }
   }
 }
+// Whether the ground within `reach` of a spot has its full shape and its photo.
+export const ready = (x, y, reach = 500) => [...chunks.values()].every(c => chunkDist(c, x, y) > reach || c.near && c.photo && !works.has(c));
 // Neighbouring islands on the horizon, hazy.
 export function buildHorizon(scene) {
   const A = world.around, pos = [], idx = [];

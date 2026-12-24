@@ -28,7 +28,7 @@ import {get, picture as imageOf} from './get.js';
 import * as later from './later.js';
 import {admit, admitAll} from './stage.js';
 import {minimap, speed, commands, startCommands} from './hud.js';
-import {offer, look as lookAround, next, act, pointOut, talk, talking, talkKey, endTalk, deeds, pocket, guide, guided, arrived, nearby} from './actions.js';
+import {offer, look as lookAround, next, act, pointOut, talk, talking, talkKey, endTalk, deeds, pocket, guide, guided, arrived, nearby, crowd} from './actions.js';
 import {ways, wayOf, steering, take} from './ways.js';
 import {roomAt, before} from './roomplan.js';
 import {buildPeople, livePeople} from './people.js';
@@ -103,8 +103,8 @@ function leaveScooter() { me.parked = {x: me.x, y: me.y, z: me.z, face: me.face}
 // Called from a room, it is mounted where it stands nearby, or else in the street before the door.
 function rideScooter() { const room = roomAt(me.x, me.y), near = me.parked && Math.hypot(me.parked.x - me.x, me.parked.y - me.y) < (room ? 20 : 4), p = near ? me.parked : room && before(room, floor); if (p) { me.x = p.x; me.y = p.y; me.z = p.z; me.face = p.face; } take(me, 'scooter'); me.parked = null; me.yaw = me.face; }
 ways.scooter = {eye: 1.35, back: () => 1.6 + me.speed * .07, pose: 'ride', seat: [0, .27, .33], steer: true, leave() { leaveScooter(); return true; }};
-// Getting off is offered once slow enough.
-offer({at: () => [me.x, me.y, me.z], mark: false, in: null, verb: () => wayOf(me).out ?? 'do_scooterOff', when: () => wayOf(me)?.leave && Math.abs(me.speed) < (wayOf(me).slow ?? 3), act: () => wayOf(me).leave(me)});
+// Getting off is offered once slow enough; after what there is to do on board, where one does not drive.
+offer({at: () => [me.x, me.y, me.z], mark: false, in: null, last: () => !steering(me), verb: () => wayOf(me).out ?? 'do_scooterOff', when: () => wayOf(me)?.leave && Math.abs(me.speed) < (wayOf(me).slow ?? 3), act: () => wayOf(me).leave(me)});
 offer({at: () => me.parked && [me.parked.x, me.parked.y, me.parked.z], reach: 2.6, high: 1.35, verb: 'do_scooterOn', when: () => me.swim < .3 && !me.air, act: rideScooter});
 
 const cam = {x: 0, y: 0, z: 0, d: 4};
@@ -117,7 +117,7 @@ function aim(dt) {
 
 // --- Discoveries -------------------------------------------------------------
 let cardTimer;
-function say(title, text) { const c = $('#card'); c.replaceChildren(Object.assign(document.createElement('b'), {textContent: title}), text || ''); c.classList.add('on'); clearTimeout(cardTimer); cardTimer = setTimeout(() => c.classList.remove('on'), 3500 + 45 * (text || '').length); }
+function say(title, text) { const c = $('#card'); c.replaceChildren(Object.assign(document.createElement('b'), {textContent: title}), text || ''); c.classList.add('on'); crowd(); clearTimeout(cardTimer); cardTimer = setTimeout(() => c.classList.remove('on'), 3500 + 45 * (text || '').length); }
 const goal = () => guided() ?? stage(), stage = () => places.story.map(id => places.places.find(p => p.id === id)).find(p => !me.seen.has(p.id));
 const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, ...wayOf(me)?.home?.(me), seen: [...me.seen], rung: [...me.rung], scooter: me.scooter, way: me.way, at: [me.x, me.y, me.face], parked: me.parked, rent: hired(), pocket: pocket.all()})); } catch { /* the walk goes on without a memory */ } };
 // A phone short of memory takes the graphics context away: the walk starts again where it was, on the lightest tier, once. Other machines still hold all that was on the card, and three.js sends it anew.
@@ -170,10 +170,12 @@ function drawMap() {
   }
   const [x, y] = toMap(me.x, me.y); g.save(); g.translate(x, y); g.rotate(-me.face); g.fillStyle = '#e4572e'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -22); g.lineTo(15, 16); g.lineTo(0, 8); g.lineTo(-15, 16); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
+// A boat stays behind when its passenger goes elsewhere by the map; what has wheels comes along.
+function disembark() { if (!me.way || ['scooter', 'car'].includes(me.way)) return; wayOf(me).moor?.(); take(me, null); }
 function openMap(on = $('#map').hidden) { $('#map').hidden = !on; keys.clear(); if (on) { document.exitPointerLock?.(); drawMap(); } }
 $('#map').addEventListener('click', ev => {
   const c = $('#map canvas'); if (ev.target !== c) return openMap(false); const r = c.getBoundingClientRect(), x = WEST + (ev.clientX - r.left) / r.width * 1000 * SPOT, y = NORTH - (ev.clientY - r.top) / r.height * 1600 * SPOT;
-  const p = places.places.filter(q => me.seen.has(q.id)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (p && Math.hypot(p.x - x, p.y - y) < 260) { land(p.x, p.y); openMap(false); say(own(p.n), ''); store(); }
+  const p = places.places.filter(q => me.seen.has(q.id)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (p && Math.hypot(p.x - x, p.y - y) < 260) { disembark(); land(p.x, p.y); openMap(false); say(own(p.n), ''); store(); }
 });
 
 // --- Controls ----------------------------------------------------------------
@@ -207,7 +209,7 @@ function stream() { later.finish(0, 0, Infinity); admitAll(); streamNear(); for 
 export function frame(dt) {
   clock.value += dt; let pace = 0; const open = $('#map').hidden;
   if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }
-  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: wayOf(me)?.pose === 'ride' ? 1 : 0, hands: carry(me, dt)});
+  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: ['ride', 'sit'].includes(wayOf(me)?.pose) ? 1 : 0, seated: wayOf(me)?.pose === 'sit' ? 1 : 0, hands: carry(me, dt)});
   const way = wayOf(me); if (way && !me.scooter) { if (way.seat) { A.translateX(way.seat[0]); A.translateY(way.seat[1]); A.translateZ(way.seat[2]); } way.draw?.(me, dt); }
   livePeople(clock.value, dt, me); drawHeld(me);
   const stood = !me.scooter && me.parked; scooter.visible = me.scooter || !!stood && Math.hypot(stood.x - me.x, stood.y - me.y) < 250;

@@ -1,6 +1,7 @@
 // The cars one can drive: where each waits, how it goes, getting in and out. Each is one of the vehicles of src/cars.js, whose row moves with the driver.
 import * as THREE from 'three';
 import {addSolid, blocked, shore, world, WATER} from './world.js';
+import {onRoad} from './roads.js';
 import {roll} from './roll.js';
 import {avatar} from './figure.js';
 import {stands} from './cars.js';
@@ -50,7 +51,29 @@ const beside = me => [[Math.PI / 2, 1.5], [-Math.PI / 2, 1.5], [Math.PI, 2.5]].m
 function leave(me) { const to = beside(me); if (!to) return false; settle(car); take(me, null); [me.x, me.y] = to; me.z = floorAt(...to); return true; }
 function enter(me, c) { car = c; lift(c); const [x, y, , a] = c.row; take(me, 'car'); Object.assign(me, {x, y, z: floorAt(x, y), face: a - Math.PI / 2, yaw: a - Math.PI / 2}); wheel = 0; lean = [0, 0]; }
 
-ways.car = {step, eye: 1.55, back: me => 2.6 + Math.max(0, me.speed) * .1, pose: 'ride', seat: SEAT, steer: true, leave, out: 'do_carOut', slow: 2, draw, rev: me => 42 + 3.2 * Math.abs(me.speed), home: me => { const [x, y] = beside(me) ?? [me.x, me.y]; return {x, y, yaw: me.yaw}; },
+// Metres a car must be able to get away from a spot for it to be set down there, and how far off such a spot is looked for.
+const AWAY = 60, SEEK = 260;
+// Whether the car gets AWAY from a spot, by ground wide enough for it; `shut` keeps the metres already known to lead nowhere.
+function leads(x, y, shut) {
+  const X = Math.round(x), Y = Math.round(y), key = (u, v) => u * 1e5 + v, seen = new Set([key(X, Y)]), next = [[X, Y, floorAt(X, Y)]];
+  while (next.length) {
+    const [u, v, z] = next.pop(); if (shut.has(key(u, v))) break; if (Math.hypot(u - X, v - Y) > AWAY) return true;
+    for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = u + i, b = v + j, k = key(a, b); if (seen.has(k)) continue; const h = floorAt(a, b); if (Math.abs(h - z) < CLIMB && h > WATER + .15 && !blocked(a, b, h, car.round + .15)) { seen.add(k); next.push([a, b, h]); } }
+  }
+  for (const k of seen) shut.add(k); return false;
+}
+// Metres the car goes straight on from a spot, up to 25.
+const run = (x, y, a) => { let d = 0, z = floorAt(x, y); while (d < 25) { const [u, v] = spot(x, y, a, d); if (!room(u, v, z, a)) break; z = floorAt(u, v); d += .5; } return d; };
+// Nearest place of a road where the car stands free and can be driven off, facing the longer way; undefined when there is none.
+function berth(x, y) {
+  const shut = new Set();
+  for (let r = 0; r < SEEK; r += 3) for (let k = 0, n = Math.max(1, Math.round(r * 2)); k < n; k++) {
+    const X = x + r * Math.cos(k * 2 * Math.PI / n), Y = y + r * Math.sin(k * 2 * Math.PI / n); if (shore(X, Y) < 2 || !onRoad(X, Y, -.3) || blocked(X, Y, floorAt(X, Y), 1)) continue;
+    const [far, face] = Array.from({length: 16}, (_, q) => q * Math.PI / 8).map(a => [run(X, Y, a), a]).reduce((p, q) => q[0] > p[0] ? q : p); if (far >= 10 && leads(X, Y, shut)) return {x: X, y: Y, z: floorAt(X, Y), face};
+  }
+}
+
+ways.car = {step, berth, eye: 1.55, back: me => 2.6 + Math.max(0, me.speed) * .1, pose: 'ride', seat: SEAT, steer: true, leave, out: 'do_carOut', slow: 2, draw, rev: me => 42 + 3.2 * Math.abs(me.speed), home: me => { const [x, y] = beside(me) ?? [me.x, me.y]; return {x, y, yaw: me.yaw}; },
   // At the wheel again of the car of that kind, at a place where it was driven.
   again(me, x, y, face, kind) { const c = CARS.find(c => c.kind === kind) ?? HIRE; Object.assign(c.row, [x, y, floorAt(x, y), face + Math.PI / 2]); enter(me, c); }};
 // Kind of the car at the wheel, or of the last one driven.

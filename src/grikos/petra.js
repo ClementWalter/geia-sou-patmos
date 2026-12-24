@@ -21,7 +21,7 @@ export function beds() {
 const WOOD = [0x57422f, 0x4a3a2c, 0x634d37], REED = [0x77736c, 0x66625c, 0x86827a];
 // A low bed of dark weathered boards, its length along the slope, its head up the beach.
 const bed = seed => [
-  ...[-.31, -.155, 0, .155, .31].map((x, i) => ['wood', box(.095, .032, 1.92, x, .34 + .004 * hash(seed, i), 0), WOOD[(seed + i) % 3]]),
+  ...[-.3, -.1, .1, .3].map((x, i) => ['wood', box(.105, .032, 1.92, x, .34 + .004 * hash(seed, i), 0), WOOD[(seed + i) % 3]]),
   ...[-.84, -.2, .45, .84].map(z => ['wood', box(.78, .06, .09, 0, .296, z), WOOD[1]]),
   ...[-1, 1].flatMap(s => [-.84, .84].map(z => ['wood', box(.08, .3, .09, s * .33, .14, z), WOOD[(seed + 1) % 3]])),
 ];

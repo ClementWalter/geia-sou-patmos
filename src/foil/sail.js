@@ -12,6 +12,8 @@ export const HIGH = .6, SPLASH = 2, PASS = .8;
 const PUMP = {gain: 1.3, rest: .7}, HOP = 3.4, FALLING = 7;
 // Seconds of a full turn at speed before the board slips away, longer than a gybe; seconds of it in the air that spoil a landing.
 const EDGE = 3.2, TWIST = .6;
+// Seconds too close to the wind, the wing open and slower than SLACK (m/s), before the board bears away by itself; how fast it turns (rad/s), and the pull it turns to.
+const LUFF = .5, AWAY = .7, DRAWS = .9, SLACK = 2.6;
 const TICK = 1 / 60, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), bend = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Angle of a heading to the eye of the wind: 0 straight into it, positive with the wind coming over the right side.
@@ -21,12 +23,13 @@ export function pull(off) {
   const d = Math.abs(off); if (d <= CLOSE) return 0; const s = clamp((d - CLOSE) / (Math.PI / 2 - CLOSE), 0, 1);
   return d < Math.PI / 2 ? s * (2 - s) : 1 - .4 * ((d - Math.PI / 2) / (Math.PI / 2)) ** 2;
 }
-export const launch = (x, y, a) => { const side = toWind(a) > 0 ? -1 : 1; return {x, y, a: bend(a), v: 0, sheet: 0, lean: 0, high: 0, hop: 0, rise: 0, flying: false, side, from: side, pass: 1, down: 0, tired: 0, carve: 0, twist: 0, back: null, rest: 0}; };
+export const launch = (x, y, a) => { const side = toWind(a) > 0 ? -1 : 1; return {x, y, a: bend(a), v: 0, sheet: 0, lean: 0, high: 0, hop: 0, rise: 0, flying: false, side, from: side, pass: 1, down: 0, tired: 0, carve: 0, twist: 0, back: null, rest: 0, luff: 0, bear: false, why: null}; };
 // What the rider is doing: 'fall', 'fly', 'stand' or 'kneel'.
 export const stance = b => b.down > 0 ? 'fall' : b.flying || b.hop > 0 ? 'fly' : b.v > STAND ? 'stand' : 'kneel';
 // Side of the wing, -1 left to 1 right of the way, moving over while it passes from hand to hand.
 export const wingAt = b => b.from + (b.side - b.from) * b.pass * b.pass * (3 - 2 * b.pass);
-const fall = b => { Object.assign(b, {down: SPLASH, v: 0, hop: 0, rise: 0, flying: false, carve: 0, twist: 0, back: null}); };
+// `why`: what threw the rider: 'turn', 'landing' or 'struck'.
+const fall = (b, why) => { Object.assign(b, {why, luff: 0, bear: false, down: SPLASH, v: 0, hop: 0, rise: 0, flying: false, carve: 0, twist: 0, back: null}); };
 // Metres of water the board and its wing need on every side, and how fast one is thrown back (m/s).
 const ROOM = 2.5, THROWN = 7, ROUND = Array.from({length: 24}, (_, k) => k * Math.PI / 12);
 const roomy = (sea, x, y) => sea.open(x, y) && ROUND.every(a => sea.open(x + ROOM * Math.cos(a), y + ROOM * Math.sin(a)));
@@ -39,7 +42,7 @@ function clear(b, sea, wind) {
   }
   return null;
 }
-const strike = (b, sea, wind) => { const to = clear(b, sea, wind); fall(b); b.back = to; };
+const strike = (b, sea, wind) => { const to = clear(b, sea, wind); fall(b, 'struck'); b.back = to; };
 
 /* The key of the hands: a pump in the water, a jump on the foil. Returns 'pump', 'jump' or null. */
 export function heave(b) {
@@ -51,6 +54,11 @@ export function heave(b) {
 function drift(b, dt) {
   const {x, y, a} = b.back, dx = x - b.x, dy = y - b.y, left = Math.hypot(dx, dy), k = left > THROWN * dt ? THROWN * dt / left : 1; b.x += dx * k; b.y += dy * k; b.a = bend(b.a + bend(a - b.a) * Math.min(1, 3.5 * dt));
   if (b.down === 0) Object.assign(b, {x, y, a, back: null});
+}
+// With the wing open, no hand on the turn and hardly any way on, the board turns from the wind until the wing draws.
+function luff(b, open, helm, off, dt) {
+  const weak = open > .3 && Math.abs(helm) < .1 && !b.flying && !b.hop; if (!weak || Math.abs(off) > Math.PI / 2 || pull(off) >= DRAWS) { b.luff = 0; b.bear = false; return; }
+  b.luff = b.v < SLACK ? b.luff + dt : 0; if (b.luff > LUFF) b.bear = true; if (b.bear) b.a = bend(b.a + (off < 0 ? -1 : 1) * AWAY * dt);
 }
 function tick(b, open, helm, sea, wind) {
   const dt = TICK; b.tired = Math.max(0, b.tired - dt);
@@ -65,11 +73,11 @@ function tick(b, open, helm, sea, wind) {
     if (!b.flying && b.v > RISE) b.flying = true; else if (b.flying && b.v < SINK) b.flying = false;
   }
   // Even at rest the wing turns the board, so that one always gets out of the wind.
-  const rate = up ? .5 : b.flying ? 1.15 : .9; b.a = bend(b.a - helm * rate * dt); b.lean += (helm * (b.flying ? .42 : .16) * clamp(b.v / 6, .2, 1) - b.lean) * Math.min(1, 4 * dt);
+  const rate = up ? .5 : b.flying ? 1.15 : .9; b.a = bend(b.a - helm * rate * dt); luff(b, open, helm, off, dt); b.lean += (helm * (b.flying ? .42 : .16) * clamp(b.v / 6, .2, 1) - b.lean) * Math.min(1, 4 * dt);
   // Leant over at full speed for too long, or turning hard through most of a jump, one goes in.
-  b.carve = b.flying && !up && b.v > 8 && Math.abs(helm) > .9 ? b.carve + dt : 0; if (b.carve > EDGE) return fall(b);
+  b.carve = b.flying && !up && b.v > 8 && Math.abs(helm) > .9 ? b.carve + dt : 0; if (b.carve > EDGE) return fall(b, 'turn');
   b.twist = up && Math.abs(helm) > .9 ? b.twist + dt : up ? b.twist : 0;
-  if (up) { b.hop += b.rise * dt; b.rise -= FALLING * dt; if (b.hop <= 0) { b.hop = 0; if (b.twist > TWIST) return fall(b); } }
+  if (up) { b.hop += b.rise * dt; b.rise -= FALLING * dt; if (b.hop <= 0) { b.hop = 0; if (b.twist > TWIST) return fall(b, 'landing'); } }
   b.high += ((b.flying ? HIGH : 0) - b.high) * Math.min(1, (b.flying ? 1.8 : 1.3) * dt);
   const c = Math.cos(b.a) * b.v * dt, s = Math.sin(b.a) * b.v * dt;
   if (sea.open(b.x + c, b.y + s)) { b.x += c; b.y += s; return; }

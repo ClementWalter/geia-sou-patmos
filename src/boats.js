@@ -154,7 +154,7 @@ export function embark(me, floor, say, settle) {
     step(_, dt, {fw, sd, quick}) {
       const h = b.helm, a = h.a; sail(h, {gas: fw * (fw > 0 && !quick ? .6 : 1), helm: sd}, dt, sea);
       me.yaw += Math.atan2(Math.sin(h.a - a), Math.cos(h.a - a)); me.face = h.a - HALF; me.x = b.x = h.x; me.y = b.y = h.y; b.a = h.a; me.z = WATER; me.speed = way(h);
-      if ((wait -= dt) <= 0) { wait = .2; spot = landing(h, sea); } return 0;
+      if ((wait -= dt) <= 0) { wait = .2; spot = landing(h, sea, b); } return 0;
     },
     // The helmsman stands at the tiller and leans with the hull.
     draw() { const A = avatar.root; lay(b, clock.value); A.position.set(STERN[0], STERN[1], 0).applyMatrix4(O.matrix); A.quaternion.copy(O.quaternion).multiply(TURN); },

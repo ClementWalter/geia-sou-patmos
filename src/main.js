@@ -66,6 +66,7 @@ const reach = (x, y, a) => { let d = 1; while (d < 40 && !blocked(x - Math.sin(a
 let jumped = false;
 // Nearest open spot to a wished one, on a road when there is one, facing the open side unless told where to look.
 function land(x, y, yaw, near) {
+  const berth = wayOf(me)?.berth?.(x, y); if (berth) { later.finish(berth.x, berth.y, near); jumped = true; Object.assign(me, berth, {yaw: berth.face, vx: 0, vy: 0, vz: 0, speed: 0, air: false, swim: 0}); return; }
   later.finish(x, y, near); jumped = true;
   for (const road of [true, false]) for (let r = 0; r < 60; r += 1.5) for (let k = 0; k < 12; k++) {
     const X = x + r * Math.cos(k * TAU / 12), Y = y + r * Math.sin(k * TAU / 12), z = floor(X, Y); if (shore(X, Y) < 2 || blocked(X, Y, z, .8) || road && (!onRoad(X, Y, -.3) || r > 40)) continue;
@@ -83,7 +84,7 @@ function move(dt) {
   fw += stick.y; sd += stick.x; if (talking() || me.held) fw = sd = 0; const m = Math.hypot(fw, sd); if (m > 1) { fw /= m; sd /= m; }
   const here = floor(me.x, me.y), depth = WATER - here, afloat = depth > SWIM - .25 && me.z < WATER; me.swim += ((afloat ? 1 : 0) - me.swim) * Math.min(1, 5 * dt);
   const way = wayOf(me); if (way && !me.scooter) { me.swim = me.run = 0; return way.step?.(me, dt, {fw, sd, quick: keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(stick.x, stick.y) > .97}) ?? 0; }
-  if (me.scooter && depth > .35) { leaveScooter(); say(t('dry'), ''); }
+  if (me.scooter && depth > .35) { const p = dryNear(me.x, me.y); if (p) Object.assign(me, p); leaveScooter(); say(t('dry'), ''); }
   let pace;
   if (me.scooter) {
     const ahead = floor(me.x - Math.sin(me.face) * 3, me.y + Math.cos(me.face) * 3), slope = (ahead - here) / 3, quick = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(stick.x, stick.y) > .97, top = (quick ? engine().rush : engine().ride) * (1 - .45 * ramp(.1, .5, slope));
@@ -104,10 +105,12 @@ function move(dt) {
   return pace;
 }
 
+// Nearest dry spot with room for the scooter, a few metres off at most; undefined when there is none.
+function dryNear(x, y) { for (let r = .5; r < 14; r += .5) for (let k = 0; k < 16; k++) { const X = x + r * Math.cos(k * TAU / 16), Y = y + r * Math.sin(k * TAU / 16), z = floor(X, Y); if (shore(X, Y) > 1.2 && z > WATER && !blocked(X, Y, z, .6)) return {x: X, y: Y, z}; } }
 // The scooter waits where it was left; the walker gets off on its free side.
 function leaveScooter() { me.parked = {x: me.x, y: me.y, z: me.z, face: me.face}; take(me, null); for (const s of [-.8, .8]) { const x = me.x + s * Math.cos(me.face), y = me.y + s * Math.sin(me.face); if (free(x, y, me.z)) { me.x = x; me.y = y; break; } } }
 // Called from a room, it is mounted where it stands nearby, or else in the street before the door.
-function rideScooter() { const room = roomAt(me.x, me.y), near = me.parked && Math.hypot(me.parked.x - me.x, me.parked.y - me.y) < (room ? 20 : 4), p = near ? me.parked : room && before(room, floor); if (p) { me.x = p.x; me.y = p.y; me.z = p.z; me.face = p.face; } take(me, 'scooter'); me.parked = null; me.yaw = me.face; }
+function rideScooter() { const room = roomAt(me.x, me.y), near = me.parked && Math.hypot(me.parked.x - me.x, me.parked.y - me.y) < (room ? 20 : 4), p = near ? me.parked : room && before(room, floor); if (!p && WATER - floor(me.x, me.y) > .3) return say(t('dry'), ''); if (p) { me.x = p.x; me.y = p.y; me.z = p.z; me.face = p.face; } take(me, 'scooter'); me.parked = null; me.yaw = me.face; }
 ways.scooter = {eye: 1.35, back: () => 1.6 + me.speed * .07, pose: 'ride', seat: [0, .27, .33], steer: true, leave() { leaveScooter(); return true; }};
 // Getting off is offered once slow enough; after what there is to do on board, where one does not drive.
 offer({at: () => [me.x, me.y, me.z], mark: false, in: null, last: () => !steering(me), verb: () => wayOf(me).out ?? 'do_scooterOff', when: () => wayOf(me)?.leave && Math.abs(me.speed) < (wayOf(me).slow ?? 3), act: () => wayOf(me).leave(me)});

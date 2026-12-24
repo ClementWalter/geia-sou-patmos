@@ -81,7 +81,7 @@ function front(k, s, a, house) {
   for (const [u, w, text] of s.awning?.spans ?? []) { awning(k, u, w, s.awning); if (text) write(k, text, s.ink, u, s.awning.h - s.awning.drop - .11, s.awning.deep + .03, .2); }
   if (s.plate) { const {u, h, w, high, tint, ink, lines} = s.plate; for (const [q, d, c] of [[1, .1, ink], [.93, .13, tint]]) k.add('paint', tube(.5, .5, d, 40).rotateX(Math.PI / 2).scale(w * q, high * q, 1), hex(c), u, h, d / 2); lines.forEach((t, i) => write(k, t, ink, u, h + high * ((lines.length - 1) / 2 - i) * .3, .14, .34)); }
   if (s.blade) blade(k, s.blade);
-  (s.wares ?? []).forEach(([kind, u, h, tint], i) => ware(k, kind, u, h, hex(tint), i));
+  (s.wares ?? []).forEach(([kind, u, h, tint, out], i) => ware(k, kind, u, h, hex(tint), i, out));
   for (const [u, h] of s.lanterns ?? []) lantern(k, u, h);
   for (const [u, h] of s.boards ?? []) { k.add('wood_paint', box(.5, .95, .04), 0x553826, u, h, .04); k.add('paint', box(.42, .85, .02), 0x121516, u, h, .06); k.add('wood_paint', tube(.2, .2, .03, 16).rotateX(Math.PI / 2).scale(1, .6, 1), 0x553826, u, h + .5, .05, near); }
   if (s.terrace) terrace(k, s.terrace, s.name.split(' ').at(-1));
@@ -93,13 +93,28 @@ function blade(k, {u, h, w, high, tint, ink, lines}) {
   k.add('paint', box(.04, high, w), hex(tint), u, h, d); k.bar('paint', [u, h + high / 2 + .03, 0], [u, h + high / 2 + .03, d + w / 2], .015, IRON);
   for (const t of [-1, 1]) k.sub(u + t * .02, h, d, t * Math.PI / 2, () => lines.reduce((top, [text, size, own]) => { write(k, text, own ?? ink, 0, top - size / 2, .01, size); return top - size; }, tall / 2));
 }
+// A dress on its hanger: eight pleats from the sloped shoulders to an uneven hem, the folds that turn in darker, a printed band low down.
+function dress(k, u, h, d, tint, i) {
+  const N = 8, rows = [[-.075, .19], [-.27, .14], [-.5, .12], [-.8, .18], [-.86, .19], [-1.06, .24], [-1.13, .255]];
+  const at = (c, r) => { const t = 2 * c / N - 1, [y, half] = rows[r], fold = (c % 2 ? 1 : -1) * (.006 + .04 * Math.max(0, -y - .1));
+    return [t * half, r ? y + (r === rows.length - 1 ? .07 * (hash(i, c, 61) - .5) : 0) : -.005 - .085 * Math.abs(t) - (c === N / 2 ? .045 : 0), fold]; };
+  const sheet = (points, idx, c, shade) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3)); g.setIndex(idx); g.computeVertexNormals(); k.add('cloth', g, new THREE.Color(c).multiplyScalar(shade).getHex(), u, h - .08, d); };
+  // Rows [first, last] of one pleat in one colour: the printed band between two of the dress.
+  for (let c = 0; c < N; c++) for (const [first, last, colour] of [[0, 3, tint], [3, 4, 0xf1ebdd], [4, 5, tint], [5, 6, 0xf1ebdd]]) {
+    const points = [], idx = [];
+    for (let r = first; r <= last; r++) points.push(at(c, r), at(c + 1, r));
+    for (let r = 0; r < last - first; r++) { const q = 2 * r; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+    sheet(points, idx, colour, c % 2 ? .72 : 1);
+  }
+  // Sleeves hang from the shoulders, a little behind; the shade inside shows at the neck.
+  for (const s of [-1, 1]) sheet([[s * .19, -.09, -.008], [s * .12, -.2, -.012], [s * .25, -.3, -.02], [s * .175, -.33, -.012], [s * .27, -.52, -.006], [s * .2, -.54, .012]], s < 0 ? [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5] : [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4], tint, .86);
+  sheet([[-.05, -.03, -.015], [.05, -.03, -.015], [0, -.13, -.012]], [0, 2, 1], tint, .4);
+  for (const s of [-1, 1]) k.add('paint', box(.2, .018, .018), IRON, u + s * .09, h - .115, d - .012, {rz: -s * .42, fine: true}); k.add('paint', box(.015, .1, .015), IRON, u, h - .03, d - .012, near);
+}
 // Goods hung out on the wall about a door, `h` the peg they hang from: a dress on its hanger, a straw hat, a woven bag.
-function ware(k, kind, u, h, tint, i) {
-  const d = .16 + .012 * (i % 3);
-  if (kind === 'dress') {
-    const half = [[.07, 0], [.19, -.06], [.21, -.26], [.14, -.24], [.12, -.5], [.25, -1.12]], s = new THREE.Shape([...half, ...half.map(([x, y]) => [-x, y]).reverse()].map(p => new THREE.Vector2(...p)));
-    k.add('cloth', new THREE.ExtrudeGeometry(s, {depth: .05, bevelEnabled: false}), tint, u, h - .08, d); k.add('paint', box(.36, .02, .02), IRON, u, h - .07, d + .03, near); k.add('paint', box(.015, .1, .015), IRON, u, h - .02, d, near);
-    for (let q = 0; q < 6; q++) k.add('cloth', box(.2 + .035 * q, .03, .006), 0xf1ebdd, u, h - .62 - .09 * q, d + .056, near);
+function ware(k, kind, u, h, tint, i, out = 0) {
+  const d = .16 + .012 * (i % 3) + out;
+  if (kind === 'dress') { dress(k, u, h, d, tint, i);
   } else if (kind === 'hat') { for (const [r, deep, out, c] of [[.19, .018, 0, tint], [.1, .09, .05, tint], [.104, .025, .02, 0x5a3b26]]) k.add('cloth', tube(r, r, deep, 16).rotateX(Math.PI / 2), c, u, h - .2, d + out, out ? near : {}); }
   else { k.add('cloth', box(.34, .3, .1), tint, u, h - .28, d); k.add('cloth', new THREE.TorusGeometry(.1, .012, 5, 12, Math.PI), 0x6b4a2e, u, h - .13, d); for (let q = 0; q < 4; q++) k.add('cloth', box(.345, .012, .005), 0x8a6a42, u, h - .4 + .07 * q, d + .053, near); }
 }

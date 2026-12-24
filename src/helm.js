@@ -54,11 +54,16 @@ export function float(b, t, swell) {
 
 // Directions round the hull, those abeam first, the ends last.
 const ROUND = Array.from({length: 24}, (_, k) => k * Math.PI / 12).sort((p, q) => Math.abs(Math.cos(p)) - Math.abs(Math.cos(q)));
-/* Where one steps ashore: the nearest firm spot within `reach` metres of the side, or null while the boat has way on, or lies in the open. */
-export function ashore(b, sea, reach = 1.8) {
+// Least metres between the hull and where one steps ashore: more than half the width of a walker.
+const CLEAR = .45;
+/* Where one steps ashore: the nearest firm spot within `reach` metres of the side, clear of `box`, the half length and half beam that stop a walker, or null while the boat has way on, or lies in the open. */
+export function ashore(b, sea, box = b.make, reach = 1.8) {
   if (Math.hypot(b.vx, b.vy) > .9) return null;
   for (let r = .5; r <= reach; r += .3) for (const q of ROUND) {
-    const u = (b.make.l + r) * Math.cos(q), v = (b.make.w + r) * Math.sin(q), x = b.x + u * Math.cos(b.a) - v * Math.sin(b.a), y = b.y + u * Math.sin(b.a) + v * Math.cos(b.a), z = sea.stand(x, y); if (z !== null) return [x, y, z];
+    const u = (b.make.l + r) * Math.cos(q), v = (b.make.w + r) * Math.sin(q);
+    // The hull stops a walker as a box, whose corners stand out of this round.
+    if (Math.hypot(Math.max(0, Math.abs(u) - box.l), Math.max(0, Math.abs(v) - box.w)) < CLEAR) continue;
+    const x = b.x + u * Math.cos(b.a) - v * Math.sin(b.a), y = b.y + u * Math.sin(b.a) + v * Math.cos(b.a), z = sea.stand(x, y); if (z !== null) return [x, y, z];
   }
   return null;
 }

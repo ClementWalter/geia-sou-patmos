@@ -116,6 +116,15 @@ export function door(k, o, {paint = BROWN, stone = OCHRE, deep = .22, glazed = f
   for (const s of [-1, 1]) for (const [y, v] of [[.32, .4], [.78, .32]]) k.add('wood_paint', box(w * .32, leaf * v, .04), paint, u + s * w * .23, h + leaf * (y - (y > .5 ? .03 : 0)), -deep + .07, near);
   k.add('wood_paint', box(w, .09, .12), paint, u, h + leaf, -deep + .03, near); if (stone !== null) k.add('plaster', rim(w, H, arch, .2, .14), stone, u, h, -.06);
 }
+// Hanging cloth about x: rows [height, half width] from the top down, cut in `n` pleats, the folds that turn in darker, the hem uneven.
+function pleats(k, x, tint, d, rows, n, seed, shade = 1) {
+  for (let c = 0; c < n; c++) {
+    const points = [], idx = [];
+    for (const [r, [y, half]] of rows.entries()) for (const e of [c, c + 1]) points.push((2 * e / n - 1) * half, y + (r === rows.length - 1 ? .05 * (hash(seed, e, 61) - .5) : 0), r ? (e % 2 ? .018 : -.018) : 0);
+    for (let r = 0; r < rows.length - 1; r++) { const q = 2 * r; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3)); g.setIndex(idx); g.computeVertexNormals(); k.add('cloth', g, new THREE.Color(tint).multiplyScalar(shade * (c % 2 ? .72 : 1)).getHex(), x, 0, d);
+  }
+}
 // Lit display case: folded clothes on shelves close behind the glass, or clothes on a rail, before a warm backing.
 function display(k, {w, H}, {paint, stock, seed, pick}) {
   k.add('lit', box(w + .4, H + .1, .04), 0xd9a860, w / 2, H / 2, -.66); k.add('lit', box(w, .03, .03), 0xffe2ae, w / 2, H - .06, -.2);
@@ -125,8 +134,8 @@ function display(k, {w, H}, {paint, stock, seed, pick}) {
   } else {
     k.add('chrome', box(w, .025, .025), 0xc9a45a, w / 2, H - .3, -.36);
     for (let q = 0, x = .24; x < w - .18; q++, x += .36) { const tint = pick(q, 32), low = pick(q, 34);
-      k.add('cloth', box(.26, .56, .08), tint, x, H - .7, -.38); k.add('cloth', box(.34, .09, .07), tint, x, H - .45, -.38); for (const e of [-1, 1]) k.add('cloth', box(.05, .42, .06), tint, x + e * .165, H - .68, -.37);
-      for (const e of [-1, 1]) k.add('cloth', box(.085, .62, .06), low, x + e * .05, H - 1.33, -.4); }
+      pleats(k, x, tint, -.37, [[H - .4, .11], [H - .55, .125], [H - .72, .09], [H - .99, .11]], 6, seed + q);
+      for (const e of [-1, 1]) { pleats(k, x + e * .135, tint, -.385, [[H - .45, .02], [H - .9, .03]], 1, seed + q, .84); pleats(k, x + e * .052, low, -.4, [[H - 1.0, .048], [H - 1.2, .044], [H - 1.45, .04], [H - 1.66, .044]], 2, seed + q + e); } }
     k.add('wood_paint', box(w, .05, .34), paint, w / 2, .2, -.44); for (let x = .2; x < w - .14; x += .34) k.add('cloth', box(.28, .14, .24), pick(x * 9, 1), x, .3, -.4);
   }
   if (w > 1.5) for (const x of [w / 3, 2 * w / 3]) k.add('wood_paint', box(.04, H, .04), paint, x, H / 2, -.13);

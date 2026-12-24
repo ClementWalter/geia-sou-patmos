@@ -7,6 +7,7 @@
 //   bars(x, y): whether something it carries along, a mast or a cabin, stands in the way of the eye there,
 //   steer: true when it has a speed to show and is driven,
 //   leave(me): gets off, true when done; out: key of the words of the prompt, slow: speed under which one may get off,
+//   berth(x, y): the nearest place it can be set down at by the map, when not every place will do,
 //   stuck(): says why one cannot get off here, when `leave` is not there,
 //   high: height of the seat above the floor at me.z, for the pose 'sit',
 //   draw(me, dt): places its own model, home(me) -> {x, y, yaw}: where a saved game starts again on foot

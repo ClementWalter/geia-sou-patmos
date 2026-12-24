@@ -265,7 +265,8 @@ export function plain() {
   for (let i = 0; i < 143; i++) for (let j = 0; j < 177; j++) {
     const h = c => hash(i, j, 40 + c), x = -232 + 1.4 * (i + h(0)), y = -3108 + 1.4 * (j + h(1)), s = shore(x, y); if (s < 13 || ground(x, y) < .5 || away(x, y, TRACK) < 2) continue;
     const l = Math.hypot((x - POOL[0]) / POOL[2], (y - POOL[1]) / POOL[3]); if (l < 1) continue;
-    const hedge = ramp(4.2, 1.6, Math.min(...HEDGES.map(q => away(x, y, q)))), rim = ramp(1.22, 1.04, l) * .45, clump = .5 + .3 * Math.sin(x * .17 + 1.9 * Math.sin(y * .11)) + .2 * Math.sin(y * .29 + x * .13), t = h(2);
+    // Scrub gathers loosely about three wandering lines, in clumps of some metres with bare ground between.
+    const wx = x + 7 * Math.sin(.13 * y + 2 * Math.sin(.07 * x)), wy = y + 7 * Math.sin(.11 * x + 1.7 * Math.sin(.09 * y)), hedge = ramp(13, 2, Math.min(...HEDGES.map(q => away(wx, wy, q)))) * ramp(.3, .85, hash(Math.floor(wx / 5), Math.floor(wy / 5), 77)), rim = ramp(1.22, 1.04, l) * .45, clump = .5 + .3 * Math.sin(x * .17 + 1.9 * Math.sin(y * .11)) + .2 * Math.sin(y * .29 + x * .13), t = h(2);
     if (t < hedge * .8) out.push([x, y, .5 + .6 * h(3), h(4) < .2 ? 'mastic' : h(4) < .55 ? 'twigs' : h(4) < .75 ? 'spurge' : 'oats']);
     else if (t < Math.max(hedge, rim, .42 * ramp(.45, .95, clump))) out.push([x, y, .25 + .35 * h(3), h(4) < .55 ? 'grass' : h(4) < .8 ? 'oats' : 'twigs']);
   }
@@ -284,16 +285,16 @@ export function clods() {
 const CLODS = [0xb3a288, 0x9c8b73, 0xc4b49a, 0x8a7760, 0xa89c8a, 0x9a7f62];
 // A rounded stone of unit half length, its rim under the ground.
 function pebble() {
-  const pos = [0, 1, 0], idx = [], rings = [.7, -.35];
-  rings.forEach((a, r) => { for (let k = 0; k < 6; k++) { const t = 2 * Math.PI * (k + .5 * r) / 6, w = Math.cos(a) * (1 + .12 * Math.sin(3 * t + r)); pos.push(w * Math.cos(t), Math.sin(a), w * Math.sin(t)); } });
-  for (let k = 0; k < 6; k++) { const q = (k + 1) % 6; idx.push(0, 1 + q, 1 + k, 1 + k, 1 + q, 7 + k, 1 + q, 7 + q, 7 + k); }
+  const pos = [0, 1, 0], idx = [], rings = [.7, -.35], N = 5;
+  rings.forEach((a, r) => { for (let k = 0; k < N; k++) { const t = 2 * Math.PI * (k + .5 * r) / N, w = Math.cos(a) * (1 + .12 * Math.sin(3 * t + r)); pos.push(w * Math.cos(t), Math.sin(a), w * Math.sin(t)); } });
+  for (let k = 0; k < N; k++) { const q = (k + 1) % N, a = 1 + k, b = 1 + q; idx.push(0, b, a, a, b, a + N, b, b + N, a + N); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 export function crusts() {
-  const list = clods(), group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), lump = pebble();
-  const m = new THREE.InstancedMesh(lump, new THREE.MeshStandardMaterial({roughness: 1}), list.length);
+  const list = clods(), stones = list.filter((_, n) => hash(n, 89) < .4), group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), lump = pebble();
+  const m = new THREE.InstancedMesh(lump, new THREE.MeshStandardMaterial({roughness: 1}), stones.length);
   // Stones of every size bedded in the flat: most small, a few large, the lower part out of sight.
-  list.forEach(([x, y, q, turn, shade], n) => { const r = q * (.55 + 1.3 * hash(n, 85) ** 3), flat = .3 + .3 * hash(n, 86); o.position.set(x, ground(x, y) - .1 * r * flat, -y); o.rotation.set(.3 * (hash(n, 81) - .5), turn, .3 * (hash(n, 82) - .5)); o.scale.set(r, r * flat, r * (.6 + .35 * hash(n, 87))); o.updateMatrix(); m.setMatrixAt(n, o.matrix); m.setColorAt(n, c.set(CLODS[Math.floor(hash(n, 88) * CLODS.length)]).multiplyScalar(shade)); });
+  stones.forEach(([x, y, q, turn, shade], n) => { const r = q * (.7 + 1.55 * hash(n, 85) ** 3), flat = .3 + .3 * hash(n, 86); o.position.set(x, ground(x, y) - .1 * r * flat, -y); o.rotation.set(.3 * (hash(n, 81) - .5), turn, .3 * (hash(n, 82) - .5)); o.scale.set(r, r * flat, r * (.6 + .35 * hash(n, 87))); o.updateMatrix(); m.setMatrixAt(n, o.matrix); m.setColorAt(n, c.set(CLODS[Math.floor(hash(n, 88) * CLODS.length)]).multiplyScalar(shade)); });
   // Damp stain under them: soft discs that join along the line.
   const N = 32, px = new Uint8Array(4 * N * N); for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) { const d = Math.hypot(u - 15.5, v - 15.5) / 15.5; px.set([255, 255, 255, 255 * Math.min(1, ramp(1, .2, d) * (.6 + .8 * hash(u, v, 9)))], 4 * (v * N + u)); }
   const soft = new THREE.DataTexture(px, N, N); soft.magFilter = soft.minFilter = THREE.LinearFilter; soft.needsUpdate = true;

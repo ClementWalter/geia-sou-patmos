@@ -19,6 +19,8 @@ const HALF = Math.PI / 2, LOOK = {verb: 'do_talkInstructor', shirt: [.12, .45, .
 const FAR = 800, END = 1400, CALL = 20, COVER = 1;
 // Metres off the shore a board needs; off a hull, its wing's reach.
 const SHALLOW = 4;
+// The word for each way of falling; seconds between two words on the wind.
+const FELL = {turn: 'foilTurn', landing: 'foilLanding', struck: 'foilStruck'}, AGAIN = 3;
 const away = (x, y) => Math.hypot(x - SPOT.x, y - SPOT.y);
 const sea = {open: (x, y) => shore(x, y) < -SHALLOW && away(x, y) < END && !blocked(x, y, WATER, 1.6, 1.2)};
 
@@ -47,7 +49,7 @@ export async function buildRide(me, {scene, floor, say, settle}) {
   const {instructor} = await (await get('data/people.json')).json(); dressFoil(scene); stand(scene, 'instructor', INSTRUCTOR, LOOK, instructor);
   const foil = buildFoil(), body = newBody(cloth => cloth), spray = splash(scene), streaks = buildStreaks(scene), buoys = buildBuoys(scene), wakes = [new Wake(.38, .5, 80), new Wake(.1, .5, 80)], sign = document.querySelector('#wind');
   if (body) foil.mount(body); foil.root.visible = false; scene.add(foil.root);
-  let b = null, round = fresh(), called = -1e9, left = -1e9, fell = null;
+  let b = null, round = fresh(), called = -1e9, left = -1e9, fell = null, bore = false, told = -1e9;
   const mark = {n: null, r: -1}, voice = line => say(own(instructor.who), own(line));
   const aim = () => { const [x, y] = BUOYS[round.next % BUOYS.length]; guide(Object.assign(mark, {x, y, n: Object.fromEntries(['fr', 'en', 'el'].map(l => [l, instructor.buoy[l]]))})); };
   // On the shingle before the instructor.
@@ -60,7 +62,9 @@ export async function buildRide(me, {scene, floor, say, settle}) {
     wash: () => b && stance(b) !== 'fly' ? .06 * Math.min(6, b.v) : 0,
     step(_, dt, {fw, sd}) {
       // Two keys at once each count whole, as a stick pushed into its corner.
-      const a = b.a, whole = Math.hypot(fw, sd) / Math.max(Math.abs(fw), Math.abs(sd), 1e-6); if (sail(b, {open: fw * whole, helm: sd * whole}, dt, sea)) fell = {x: b.x, y: b.y, t: clock.value};
+      const a = b.a, whole = Math.hypot(fw, sd) / Math.max(Math.abs(fw), Math.abs(sd), 1e-6); if (sail(b, {open: fw * whole, helm: sd * whole}, dt, sea)) { fell = {x: b.x, y: b.y, t: clock.value}; say(t('foilFell'), t(FELL[b.why])); }
+      // Said as the board begins to turn away from the wind by itself.
+      if (b.bear && !bore && clock.value - told > AGAIN) { told = clock.value; say(t('foilWind'), t('foilBear')); } bore = b.bear;
       const d = Math.atan2(Math.sin(b.a - a), Math.cos(b.a - a)); me.yaw += d; me.face = b.a - HALF; Object.assign(me, {x: b.x, y: b.y, z: WATER + .7 * b.high + .5 * b.hop, speed: b.v});
       const done = follow(round, b.x, b.y, clock.value);
       if (done === 'start') say(t('foilStart'), t('foilRound')); if (done === 'end') say(t('foilEnd', {s: round.time.toFixed(1).replace('.', t('decimal'))}), ''); if (done === 'end') guide(null); else if (done) aim();

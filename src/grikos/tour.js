@@ -60,6 +60,9 @@ export const DECK = {u: [-5.3, 4.8], stands: [[-4.8, -4.5, .3], [-3.95, -2.2, 1.
 // Metres kept from the rail, whose foot the deck does not reach: legs stay inboard. Beside the wheelhouse that leaves no way aft.
 const INBOARD = .36;
 const onDeck = (u, v) => u > DECK.u[0] && u < DECK.u[1] && Math.abs(v) < half(u) - INBOARD && !DECK.stands.some(([a, b, w]) => u > a && u < b && Math.abs(v) < w);
-// A step on the deck, along the gunwale or a wall when they are in the way.
-export function pace([u, v], du, dv) { return onDeck(u + du, v + dv) ? [u + du, v + dv] : onDeck(u + du, v) ? [u + du, v] : onDeck(u, v + dv) ? [u, v + dv] : [u, v]; }
+// A step on the deck, along the gunwale or a wall when they are in the way; where the gunwale closes in on the way, along its curve.
+export function pace([u, v], du, dv) {
+  const along = [u + du, v - Math.sign(v) * Math.abs(du)];
+  return [[u + du, v + dv], [u + du, v], along, [u, v + dv]].find(p => onDeck(...p)) ?? [u, v];
+}
 export const world = ({x, y, a}, [u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)];

@@ -123,6 +123,7 @@ void main() {
   float shelf = cove.y * smoothstep(0.7, 0.95, cove.z) * (1.0 - smoothstep(0.12, 0.25, cove.x)); float z = min(depth, 0.35) + max(d - 1.0, 0.0) * mix(1.0, mix(0.35, 0.1, shelf), cove.y * (1.0 - wide) * (1.0 - smoothstep(mix(mix(3.0, 7.0, cove.z), 11.0, shelf), mix(mix(12.0, 24.0, cove.z), 40.0, shelf), d))) * mix(mix(0.2, mix(0.125, 0.17, cove.z), cove.y), mix(0.036, 0.026, field), wide) + d * d * mix(mix(0.0011, 0.0004, cove.w), 0.0003, field) + 7.0 * quay * (1.0 - shelf) + fall * 0.2 * clamp(d - 2.0, 0.0, 30.0); // Off the beach of Petra: a band of turquoise, then round dark beds of sea grass.
   float petra = 1.0 - smoothstep(150.0, 260.0, distance(p, vec2(-110.0, -3060.0))), teal = max(wide, 0.85 * petra); vec3 body = mix(mix(vec3(0.001, 0.062, 0.155), vec3(0.001, 0.15, 0.19), teal), vec3(0.001, 0.026, 0.125), smoothstep(mix(2.0, 5.0, teal), 16.0, z)), col = body * light;
   vec3 into = refract(-E, N, 0.75); float bay = max(cove.w * (1.0 - smoothstep(70.0, 110.0, d)), field * (1.0 - smoothstep(35.0, 70.0, d)));
+  float beds = 0.0;
   if (z < 26.0) {
     vec2 b = p + vec2(into.x, -into.z) / max(-into.y, 0.4) * z; float n1 = nn(b * 0.07), n2 = nn(b * 0.31 + 5.0), stony = clamp(max(1.0 - cove.y, cove.z * cove.y) + 0.9 * (n1 * 0.6 + n2 * 0.4 - 0.62), 0.0, 1.0);
     vec3 sand = texture2D(tSand, b / 2.2).rgb * (0.85 + 0.3 * n2) * 1.05, stones = mix(texture2D(tPebbles, b / 1.7, 1.8 * smoothstep(0.03, 0.09, px)).rgb * 1.25, texture2D(tRock, b / 6.0).rgb * mix(vec3(0.75, 0.72, 0.6), vec3(0.28, 0.27, 0.18), smoothstep(0.35, 0.65, nn(b * 0.21 + 3.0))), (1.0 - cove.y) * smoothstep(0.3, 1.5, z));
@@ -131,9 +132,9 @@ void main() {
     bed *= mix(vec3(1.0), vec3(1.0, 0.82, 0.64), (1.0 - smoothstep(90.0, 100.0, distance(p, vec2(-215.0, -3290.0)))) * (1.0 - smoothstep(0.08, 0.2, z)));
     // The first 80 m off Psili are bare sand, lit through.
     float lush = 1.0 - smoothstep(0.8, 1.0, distance(p, vec2(${MEADOW[0]}, ${MEADOW[1]})) / float(${MEADOW[2]})), grass = smoothstep(0.47, 0.6, nn(b * 0.022 + 8.0) * 0.55 + n1 * 0.25 + n2 * 0.2 + 0.1 * smoothstep(5.0, 11.0, z) + 0.2 * lush - 0.2 * bay + field * (1.7 * (0.75 * nn(p * 0.014 + 3.0) + 0.25 * nn(p * 0.05)) - 0.72)) * smoothstep(mix(mix(2.2, 1.5, field), 0.55, lush), mix(mix(4.0, 2.4, field), 1.1, lush), z + mix(n2, 0.5 * n1, lush)); // The beds off Petra: large dark patches with sharp edges, close in.
-    float beds = petra * smoothstep(0.54, 0.6, 0.72 * nn(p * 0.045 + 11.0) + 0.28 * nn(p * 0.13)) * smoothstep(9.0, 15.0, d) * (1.0 - smoothstep(70.0, 110.0, d)); grass = max(grass, beds); vec2 lean = b + 0.12 * sin(0.7 * uTime + b.yx * 1.3); float fine = 1.0 - smoothstep(0.02, 0.12, px), blade = mix(0.35, smoothstep(0.3, 0.85, nn(lean * vec2(16.0, 2.6)) * 0.55 + nn(vec2(lean.x * 9.0 + lean.y * 4.0, lean.y * 2.2 - lean.x)) * 0.45), fine); bed = mix(bed, mix(vec3(0.022, 0.04, 0.022), vec3(0.075, 0.095, 0.03), blade) * (0.45 + 1.1 * blade), 0.94 * grass);
+    beds = petra * smoothstep(0.555, 0.575, 0.72 * nn(p * 0.045 + 11.0) + 0.28 * nn(p * 0.13)) * smoothstep(9.0, 15.0, d) * (1.0 - smoothstep(70.0, 110.0, d)); grass = max(grass, beds); vec2 lean = b + 0.12 * sin(0.7 * uTime + b.yx * 1.3); float fine = 1.0 - smoothstep(0.02, 0.12, px), blade = mix(0.35, smoothstep(0.3, 0.85, nn(lean * vec2(16.0, 2.6)) * 0.55 + nn(vec2(lean.x * 9.0 + lean.y * 4.0, lean.y * 2.2 - lean.x)) * 0.45), fine); bed = mix(bed, mix(vec3(0.022, 0.04, 0.022), vec3(0.075, 0.095, 0.03), blade) * (0.45 + 1.1 * blade), 0.94 * grass);
     // Over a large field the water itself looks dark.
-    col *= mix(vec3(1.0), vec3(0.6, 0.28, 0.5), field * grass) * mix(vec3(1.0), vec3(0.5, 0.3, 0.45), beds);
+    col *= mix(vec3(1.0), vec3(0.6, 0.28, 0.5), field * grass);
     // Sunlight gathered in moving nets, uneven, lost among the blades.
     vec2 m = b + 0.9 * vec2(nn(b * 0.6), nn(b * 0.6 + 7.0)); float net = min(texture2D(tWaves, m / 2.6 + uTime * vec2(0.021, 0.013)).a, texture2D(tWaves, m.yx / 1.9 - uTime * vec2(0.017, 0.022) + 0.37).a); bed *= 1.0 + (1.2 * net * net * net * net - 0.18) * (0.5 + n2) * (1.0 - 0.7 * grass) * smoothstep(0.05, 0.5, z) * exp(-z * 0.25) * smoothstep(0.0, 0.3, uSun.y);
     vec3 seen = bed * light * mix(0.72, mix(0.5, mix(0.75, 1.05, max(bay, field)), wide), smoothstep(0.1, 1.2, z));
@@ -144,6 +145,9 @@ void main() {
     vec3 sole = texture2D(tScene, ruv).rgb * mix(vec3(1.0), vec3(0.92, 0.97, 0.92), smoothstep(0.0, 0.12, depth) * (1.0 - thing)); seen = mix(seen, sole, max(bare, thing)); seen *= mix(vec3(1.0), vec3(0.85, 0.8, 1.7), fall * (1.0 - thing) * smoothstep(0.02, 0.12, depth) * (1.0 - smoothstep(1.5, 5.0, d))); float path = mix(z, min(z, sunk), thing) * (1.0 + 1.0 / max(-into.y, 0.6));
     vec3 through = exp(-path * mix(vec3(0.42, 0.115, 0.066), vec3(0.42, 0.08, 0.062), teal)); col = seen * through + col * (1.0 - through);
   }
+  // Off Petra alone: green shallows, a band of turquoise, and beds that stay near black on it.
+  if (petra > 0.0) { float green = petra * smoothstep(1.0, 6.0, d) * (1.0 - smoothstep(14.0, 28.0, d)), band = petra * smoothstep(12.0, 24.0, d) * (1.0 - smoothstep(42.0, 75.0, d));
+    col = mix(col, col * vec3(0.8, 1.12, 0.82), green); col = mix(col, vec3(0.002, 0.2, 0.19) * light, 0.45 * band); col = mix(col, vec3(0.003, 0.022, 0.045) * light, 0.8 * beds); }
   // Sky and coast in the mirror of the waves; the sky a little deeper in tint, as src/render.js shows it.
   vec3 R = reflect(-E, M); R.y = abs(R.y); vec3 mirror = skyAt(normalize(R + vec3(0.0, 0.01, 0.0))); mirror = max(mix(vec3(dot(mirror, vec3(0.2126, 0.7152, 0.0722))), mirror, 1.12), 0.0);
   if (fres > 0.03 && dist < 1200.0) { vec4 m = mirrored(here, normalize((viewMatrix * vec4(R, 0.0)).xyz)); mirror = mix(mirror, m.rgb, m.a); }

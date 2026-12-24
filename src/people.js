@@ -16,6 +16,7 @@ export const LOOKS = {
   seller: {verb: 'do_talkSeller', shirt: [.5, .09, .06], shorts: [.3, .3, .32], hair: [.7, .6, .5], skin: [.82, .74, .7], tall: .94},
   agent: {verb: 'do_talkAgent', shirt: [.55, .7, .9], shorts: [.18, .2, .3], hair: [1.9, 1.8, 1.75], skin: [.98, .93, .9], tall: .99},
   sailor: {verb: 'do_talkSailor', shirt: [.07, .09, .17], shorts: [.12, .13, .18], hair: [.9, .7, .5], skin: [.75, .66, .6], tall: 1.04},
+  instructor: {verb: 'do_talkInstructor', shirt: [.12, .45, .48], shorts: [.9, .4, .3], hair: [1.6, 1.4, 1], skin: [.8, .68, .6], tall: 1},
   server: {verb: 'do_talkWaiter', shirt: [.12, .13, .15], shorts: [.62, .6, .55], hair: [.6, .45, .35], skin: [.86, .78, .72], tall: .98},
 };
 // The cloth with each region of the picture in a colour of its own.

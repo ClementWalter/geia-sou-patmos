@@ -4,7 +4,7 @@ import index from '../assets/tex/index.js';
 import {get} from './get.js';
 import {ground, hash} from './world.js';
 import {lights} from './parts.js';
-import {fronts, merge, box, tube, sash, door, shop, rim, cut, area, OCHRE, BROWN, IRON} from './build.js';
+import {fronts, merge, pleats, box, tube, sash, door, shop, rim, cut, area, OCHRE, BROWN, IRON} from './build.js';
 
 // Thickness of the flagstones over the ground.
 const PAVED = .13;
@@ -82,6 +82,8 @@ function front(k, s, a, house) {
   if (s.plate) { const {u, h, w, high, tint, ink, lines} = s.plate; for (const [q, d, c] of [[1, .1, ink], [.93, .13, tint]]) k.add('paint', tube(.5, .5, d, 40).rotateX(Math.PI / 2).scale(w * q, high * q, 1), hex(c), u, h, d / 2); lines.forEach((t, i) => write(k, t, ink, u, h + high * ((lines.length - 1) / 2 - i) * .3, .14, .34)); }
   if (s.blade) blade(k, s.blade);
   (s.wares ?? []).forEach(([kind, u, h, tint, out], i) => ware(k, kind, u, h, hex(tint), i, out));
+  if (s.scarves) scarves(k, ...s.scarves);
+  if (s.poles) poles(k, ...s.poles);
   for (const [u, h] of s.lanterns ?? []) lantern(k, u, h);
   for (const [u, h] of s.boards ?? []) { k.add('wood_paint', box(.5, .95, .04), 0x553826, u, h, .04); k.add('paint', box(.42, .85, .02), 0x121516, u, h, .06); k.add('wood_paint', tube(.2, .2, .03, 16).rotateX(Math.PI / 2).scale(1, .6, 1), 0x553826, u, h + .5, .05, near); }
   if (s.terrace) terrace(k, s.terrace, s.name.split(' ').at(-1));
@@ -110,6 +112,27 @@ function dress(k, u, h, d, tint, i) {
   for (const s of [-1, 1]) sheet([[s * .19, -.09, -.008], [s * .12, -.2, -.012], [s * .25, -.3, -.02], [s * .175, -.33, -.012], [s * .27, -.52, -.006], [s * .2, -.54, .012]], s < 0 ? [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5] : [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4], tint, .86);
   sheet([[-.05, -.03, -.015], [.05, -.03, -.015], [0, -.13, -.012]], [0, 2, 1], tint, .4);
   for (const s of [-1, 1]) k.add('paint', box(.2, .018, .018), IRON, u + s * .09, h - .115, d - .012, {rz: -s * .42, fine: true}); k.add('paint', box(.015, .1, .015), IRON, u, h - .03, d - .012, near);
+}
+// White rail of two bars before the door: printed scarves hung close over the front one, falling in soft folds to a ragged hem, large soft knots along the back one.
+const WHITE = 0xf1efe8, STRIP = 1.36;
+function scarves(k, u, d, w = 1.2) {
+  for (const e of [-1, 1]) for (const [z, H] of [[.09, .96], [-.09, 1.14]]) k.bar('paint', [u + e * w / 2, 0, d + z * 1.6], [u + e * w / 2, H, d + z], .018, WHITE);
+  k.bar('paint', [u - w / 2 - .06, .95, d + .09], [u + w / 2 + .06, .95, d + .09], .018, WHITE); k.bar('paint', [u - w / 2 - .06, 1.13, d - .09], [u + w / 2 + .06, 1.13, d - .09], .018, WHITE);
+  // A soft knot: a squashed ball wound in the print of one strip.
+  const knot = (s, x, h, z, a, b, c, turn) => { const g = new THREE.SphereGeometry(1, turn, 4), t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setXY(i, (s + .04 + .92 * t.getX(i)) / 8, .14 * t.getY(i)); k.add('scarf', g.scale(a, b, c), 0xffffff, x, h, z, {rz: .5 * (hash(s, x * 9, 74) - .5), fine: true}); };
+  for (let q = 0; q < 7; q++) { const x = u - w / 2 + (q + .5) * w / 7, z = d + .128 + .014 * (q % 2), low = .14 + .14 * hash(q, 71), pos = [], uv = [], idx = [];
+    for (const [r, [y, half]] of [[.95, .07], [.8, .086], [.48, .082], [low, .09]].entries()) for (let c = 0; c <= 3; c++) { const h = y + (r === 3 ? .045 * (hash(q, c, 75) - .5) : 0); pos.push((2 * c / 3 - 1) * half, h, r ? .016 * Math.sin(2.4 * c + q + r) : 0); uv.push((q % 6 + .03 + .94 * c / 3) / 8, h / STRIP); }
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const i = 4 * r + c; idx.push(i, i + 4, i + 1, i + 1, i + 4, i + 5); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); k.add('scarf', g, 0xffffff, x, 0, z, {fine: true});
+    knot(q % 6, x, .945, d + .11, .078, .05, .062, 6); }
+  for (let q = 0; q < 5; q++) knot([6, 3, 7, 1, 5][q], u - w / 2 + (q + .5) * w / 5, 1.15, d - .09, .122, .075, .085, 8);
+  k.solid(u - w / 2 - .05, u + w / 2 + .05, d - .15, d + .2, undefined, 1.2);
+}
+// Sheaf of long pale poles leaning together, none quite straight, under a small white lace parasol.
+function poles(k, u, d, h0 = 0, H = 1.95) {
+  for (let q = 0; q < 14; q++) { const at = (i, spread) => (hash(q, i, 73) - .5) * spread, foot = [u + at(1, .42), h0, d + at(2, .24)], mid = [u + at(3, .26), h0 + H * (.42 + .2 * hash(q, 74)), d + at(4, .16)], head = [u + at(5, .34), h0 + H - .12 * hash(q, 75), d + at(6, .12)], tint = [0xd9c7a3, 0xc8b087, 0xe4d6b8][q % 3];
+    k.bar('wood_paint', foot, mid, .014, tint, {sides: 4, fine: true}); k.bar('wood_paint', mid, head, .012, tint, {sides: 4, fine: true}); }
+  k.add('cloth', new THREE.ConeGeometry(.34, .16, 10, 1, true), 0xf6f4ee, u, h0 + H + .02, d);
 }
 // Goods hung out on the wall about a door, `h` the peg they hang from: a dress on its hanger, a straw hat, a woven bag.
 function ware(k, kind, u, h, tint, i, out = 0) {

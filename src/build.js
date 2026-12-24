@@ -32,6 +32,14 @@ function blot(n = 64) {
 }
 const RELIEF = {concrete: .18, paving: .45}, SCALE = {paving: 1.6}, made = {};
 plain.stain.alphaMap = blot();
+// Printed cloth of the scarves, eight strips side by side: leaves, checks, dots and wave lines, each on its ground.
+plain.scarf = {roughness: .95, side: THREE.DoubleSide, map: (() => {
+  const S = 32, H = 256, px = new Uint8Array(8 * S * H * 4), leaf = (x, y) => { const row = Math.floor(y / 16), u = (x + 8 * (row & 1)) % 16 - 8, v = y % 16 - 8, t = row & 1 ? 1 : -1; return ((u + t * v) / 9) ** 2 + ((u - t * v) / 4) ** 2 < 1; };
+  const check = (x, y) => (x % 8 < 3) !== (y % 8 < 3), dot = (x, y) => { const row = Math.floor(y / 10); return Math.hypot((x + 5 * (row & 1)) % 10 - 5, y % 10 - 5) < 2.7; }, wave = (x, y) => (y + 3 * Math.sin(x * Math.PI / 8) + 120) % 12 < 4;
+  const strips = [[leaf, 0x22489a, 0xeef0ee], [check, 0x1f3566, 0x8ea6d0], [dot, 0x1b9fb0, 0xf2f1ea], [wave, 0xf4f4ef, 0x3d86c2], [dot, 0x243a70, 0xeceee9], [leaf, 0xe8f4f2, 0x2aa7b4], [leaf, 0xb8352c, 0xf0e8d8], [check, 0xa52f2a, 0xd9886c]];
+  strips.forEach(([mark, ink, ground], s) => { for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) { const c = mark(x, y) ? ink : ground; px.set([c >> 16, c >> 8 & 255, c & 255, 255], 4 * (y * 8 * S + s * S + x)); } });
+  const t = new THREE.DataTexture(px, 8 * S, H); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+})()};
 // Runs of dirty water: columns of uneven length, dense at the top, thinning out downwards.
 plain.drip.alphaMap = (() => { const W = 64, H = 64, a = new Uint8Array(W * H * 4); for (let x = 0; x < W; x++) { const u = x / (W - 1), fine = hash(x, 211), wide = hash(x >> 3, 212) * (1 - (x % 8) / 8) + hash((x >> 3) + 1, 212) * (x % 8) / 8, long = .25 + .75 * (.65 * wide + .35 * fine), edge = Math.sin(Math.PI * u) ** .8; for (let y = 0; y < H; y++) { const down = 1 - y / (H - 1), v = 255 * edge * (.45 + .55 * wide) * Math.max(0, 1 - down / long) ** 1.3 * Math.min(1, down * 12 + .2), i = 4 * (y * W + x); a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = 255; } } const t = new THREE.DataTexture(a, W, H); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; })();
 export const surface = name => made[name] ||= plain[name] ? new THREE.MeshStandardMaterial({color: 0xffffff, vertexColors: true, ...plain[name]}) : matter(name, {world: true, vertexColors: true, scale: SCALE[name] || 0, relief: RELIEF[name] ?? 1});
@@ -117,12 +125,12 @@ export function door(k, o, {paint = BROWN, stone = OCHRE, deep = .22, glazed = f
   k.add('wood_paint', box(w, .09, .12), paint, u, h + leaf, -deep + .03, near); if (stone !== null) k.add('plaster', rim(w, H, arch, .2, .14), stone, u, h, -.06);
 }
 // Hanging cloth about x: rows [height, half width] from the top down, cut in `n` pleats, the folds that turn in darker, the hem uneven.
-function pleats(k, x, tint, d, rows, n, seed, shade = 1) {
+export function pleats(k, x, tint, d, rows, n, seed, shade = 1, {other = tint, fine = false, slope = 0} = {}) {
   for (let c = 0; c < n; c++) {
     const points = [], idx = [];
-    for (const [r, [y, half]] of rows.entries()) for (const e of [c, c + 1]) points.push((2 * e / n - 1) * half, y + (r === rows.length - 1 ? .05 * (hash(seed, e, 61) - .5) : 0), r ? (e % 2 ? .018 : -.018) : 0);
+    for (const [r, [y, half]] of rows.entries()) for (const e of [c, c + 1]) points.push((2 * e / n - 1) * half, y + (r === rows.length - 1 ? .05 * (hash(seed, e, 61) - .5) : r ? 0 : -slope * Math.abs(2 * e / n - 1)), r ? (e % 2 ? .009 : -.009) : 0);
     for (let r = 0; r < rows.length - 1; r++) { const q = 2 * r; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3)); g.setIndex(idx); g.computeVertexNormals(); k.add('cloth', g, new THREE.Color(tint).multiplyScalar(shade * (c % 2 ? .72 : 1)).getHex(), x, 0, d);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3)); g.setIndex(idx); g.computeVertexNormals(); k.add('cloth', g, new THREE.Color(c % 2 ? other : tint).multiplyScalar(shade * (c % 2 ? .86 : 1)).getHex(), x, 0, d, {fine});
   }
 }
 // Lit display case: folded clothes on shelves close behind the glass, or clothes on a rail, before a warm backing.
@@ -134,7 +142,8 @@ function display(k, {w, H}, {paint, stock, seed, pick}) {
   } else {
     k.add('chrome', box(w, .025, .025), 0xc9a45a, w / 2, H - .3, -.36);
     for (let q = 0, x = .24; x < w - .18; q++, x += .36) { const tint = pick(q, 32), low = pick(q, 34);
-      pleats(k, x, tint, -.37, [[H - .4, .11], [H - .55, .125], [H - .72, .09], [H - .99, .11]], 6, seed + q);
+      pleats(k, x, tint, -.37, [[H - .39, .11], [H - .55, .125], [H - .72, .09], [H - .99, .11]], 6, seed + q, 1, {slope: .07});
+      for (const e of [-1, 1]) k.add('paint', box(.125, .014, .014), IRON, x + e * .056, H - .415, -.365, {rz: -e * .5, fine: true}); k.add('paint', box(.01, .09, .01), IRON, x, H - .345, -.365, {fine: true});
       for (const e of [-1, 1]) { pleats(k, x + e * .135, tint, -.385, [[H - .45, .02], [H - .9, .03]], 1, seed + q, .84); pleats(k, x + e * .052, low, -.4, [[H - 1.0, .048], [H - 1.2, .044], [H - 1.45, .04], [H - 1.66, .044]], 2, seed + q + e); } }
     k.add('wood_paint', box(w, .05, .34), paint, w / 2, .2, -.44); for (let x = .2; x < w - .14; x += .34) k.add('cloth', box(.28, .14, .24), pick(x * 9, 1), x, .3, -.4);
   }

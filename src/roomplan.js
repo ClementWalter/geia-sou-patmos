@@ -13,7 +13,7 @@ export const RENTAL = (() => {
   const A = axes([-1677, -38.3], [-1, 0]), out = heading(-A.w[0], -A.w[1]);
   const F = 2, p = {...A, floor: F, head: F + 2.5, ceiling: F + 2.95, roof: F + 6.25, crest: F + 6.65, lowRoof: F + 3.05, lowCrest: F + 3.45, wall: .35, half: .95, shell: [-3.6, 2.2, 0, 8], room: [-3.2, 1.8, .35, 7.65], ramp: [-1.1, .45, -1.5, 0], court: [-7.3, 7.9, -4, 0]};
   // What stops the walker inside and at the door: [u0, u1, v0, v1, height above the floor].
-  p.things = {counter: [-.9, 1.2, 6, 6.55, 1.02], scooters: [-3.2, -1.4, 1.2, 5.2, 1.1], shelf: [1.4, 1.8, .9, 5.3, 2.3], pot: [.55, .95, -.7, -.3, .3]};
+  p.things = {counter: [-.9, 1.2, 6, 6.55, 1.02], scooters: [-3.2, -1.4, 1.2, 5.2, 1.1], shelf: [1.4, 1.8, .9, 5.3, 2.3], pot: [1.2, 1.6, -.7, -.3, .3]};
   // The neighbours under one roof line: low houses on both sides, one behind.
   p.low = {east: [-7.3, -3.6, .4, 7], west: [2.2, 7.9, .5, 7.5], back: [-7.2, -2.5, 9.2, 18.7]};
   const [U0, U1, V0, V1] = p.shell, [u0, u1, v0, v1] = p.room, h = p.half;

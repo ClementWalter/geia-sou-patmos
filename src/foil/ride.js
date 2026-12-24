@@ -2,19 +2,18 @@
 import * as THREE from 'three';
 import {V, blocked, clock, shore, WATER} from '../world.js';
 import {newBody} from '../figure.js';
-import {offer, deeds, pocket, guide, guided} from '../actions.js';
-import {stand} from '../people.js';
+import {offer, pocket, guide, guided} from '../actions.js';
 import {Wake} from '../wake.js';
 import {ways, take} from '../ways.js';
 import {dim} from '../veil.js';
 import {get} from '../get.js';
 import {own, t} from '../language.js';
 import {buildFoil, splash} from './model.js';
-import {dressFoil, INSTRUCTOR, SPOT} from './stand.js';
+import {dressFoil, SPOT} from './stand.js';
 import {WIND, SPLASH, launch, sail, heave, stance} from './sail.js';
 import {BUOYS, follow, fresh} from './course.js';
 
-const HALF = Math.PI / 2, LOOK = {verb: 'do_talkInstructor', shirt: [.12, .45, .48], shorts: [.9, .4, .3], hair: [1.6, 1.4, 1], skin: [.8, .68, .6], tall: 1};
+const HALF = Math.PI / 2;
 // Metres off the beach where the instructor calls, and where the sea ends for a board; seconds between two calls, and of the dark on the way back.
 const FAR = 800, END = 1400, CALL = 20, COVER = 1;
 // Metres off the shore a board needs; off a hull, its wing's reach.
@@ -46,15 +45,14 @@ function buildBuoys(scene) {
 
 /* Builds the stand and its play for `me`; returns what each frame asks of it. */
 export async function buildRide(me, {scene, floor, say, settle}) {
-  const {instructor} = await (await get('data/people.json')).json(); dressFoil(scene); stand(scene, 'instructor', INSTRUCTOR, LOOK, instructor);
+  const {instructor} = await (await get('data/people.json')).json(); dressFoil(scene, instructor.face);
   const foil = buildFoil(), body = newBody(cloth => cloth), spray = splash(scene), streaks = buildStreaks(scene), buoys = buildBuoys(scene), wakes = [new Wake(.38, .5, 80), new Wake(.1, .5, 80)], sign = document.querySelector('#wind');
   if (body) foil.mount(body); foil.root.visible = false; scene.add(foil.root);
   let b = null, round = fresh(), called = -1e9, left = -1e9, fell = null, bore = false, told = -1e9;
   const mark = {n: null, r: -1}, voice = line => say(own(instructor.who), own(line));
   const aim = () => { const [x, y] = BUOYS[round.next % BUOYS.length]; guide(Object.assign(mark, {x, y, n: Object.fromEntries(['fr', 'en', 'el'].map(l => [l, instructor.buoy[l]]))})); };
   // On the shingle before the instructor.
-  const beach = () => ({x: INSTRUCTOR.x - 1.7 * Math.sin(INSTRUCTOR.face), y: INSTRUCTOR.y + 1.7 * Math.cos(INSTRUCTOR.face), yaw: INSTRUCTOR.face + Math.PI});
-  deeds.takeWing = () => { if (!pocket.has('wing')) pocket.add('wing'); }; deeds.returnWing = () => pocket.take('wing');
+  const beach = () => ({x: instructor.x - 1.7 * Math.sin(instructor.face), y: instructor.y + 1.7 * Math.cos(instructor.face), yaw: instructor.face + Math.PI});
   ways.foil = {
     // Nearly the same at any speed, so that a fall does not bring the eye against the wing.
     eye: 1.5, back: () => 3 + .05 * me.speed, pose: 'hidden', steer: true, out: 'do_foilBack', slow: 99, engine: 0,

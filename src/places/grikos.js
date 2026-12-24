@@ -267,7 +267,8 @@ export function plain() {
     const l = Math.hypot((x - POOL[0]) / POOL[2], (y - POOL[1]) / POOL[3]); if (l < 1) continue;
     // Scrub gathers loosely about three wandering lines, in clumps of some metres with bare ground between.
     const wx = x + 7 * Math.sin(.13 * y + 2 * Math.sin(.07 * x)), wy = y + 7 * Math.sin(.11 * x + 1.7 * Math.sin(.09 * y)), hedge = ramp(13, 2, Math.min(...HEDGES.map(q => away(wx, wy, q)))) * ramp(.3, .85, hash(Math.floor(wx / 5), Math.floor(wy / 5), 77)), rim = ramp(1.22, 1.04, l) * .45, clump = .5 + .3 * Math.sin(x * .17 + 1.9 * Math.sin(y * .11)) + .2 * Math.sin(y * .29 + x * .13), t = h(2);
-    if (t < hedge * .8) out.push([x, y, .5 + .6 * h(3), h(4) < .2 ? 'mastic' : h(4) < .55 ? 'twigs' : h(4) < .75 ? 'spurge' : 'oats']);
+    // A spurge stays a small cushion: swollen, it shows its flat sides.
+    if (t < hedge * .8) { const kind = h(4) < .2 ? 'mastic' : h(4) < .55 ? 'twigs' : h(4) < .75 ? 'spurge' : 'oats'; out.push([x, y, kind === 'spurge' ? .4 + .3 * h(3) : .5 + .6 * h(3), kind]); }
     else if (t < Math.max(hedge, rim, .42 * ramp(.45, .95, clump))) out.push([x, y, .25 + .35 * h(3), h(4) < .55 ? 'grass' : h(4) < .8 ? 'oats' : 'twigs']);
   }
   return [...out, [-180, -3078, 3.4, 'tamarisk'], [-203, -3100, 3.6, 'tamarisk'], [-184, -3030, 3, 'tamarisk'], [-172, -3062, 2.4, 'tamarisk'], [-66, -2992, 2.2, 'tamarisk'], [-94, -3018, 2.4, 'tamarisk']];

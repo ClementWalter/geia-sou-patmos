@@ -1,4 +1,4 @@
-// How a car that brushes a wall goes on along it: numbers alone, so that node can try them.
+// How a car or a scooter that brushes a wall goes on along it: numbers alone, so that node can try them.
 // `room(x, y, face)` tells whether the car fits there. Metres, seconds, radians.
 
 // SHALLOW: the widest turn that must open the way, which is that of a wall met at some 33 degrees; ASIDE: the widest angle at which the car slips to the side meanwhile; AHEAD: metres that must be free along it; DRAW: how fast the nose is drawn along (rad/s);

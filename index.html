@@ -21,6 +21,7 @@
 <link rel="modulepreload" href="src/spare.js">
 <link rel="modulepreload" href="src/lean.js">
 <link rel="modulepreload" href="src/ways.js">
+<link rel="modulepreload" href="src/fingers.js">
 <link rel="modulepreload" href="src/actions.js">
 <link rel="modulepreload" href="src/later.js">
 <link rel="modulepreload" href="src/stage.js">
@@ -121,6 +122,7 @@
 <link rel="preload" as="fetch" crossorigin href="data/text.json">
 <link rel="preload" as="fetch" crossorigin href="data/places.json">
 <link rel="preload" as="fetch" crossorigin href="data/shops.json">
+<link rel="preload" as="fetch" crossorigin href="data/people.json">
 <link rel="preload" as="fetch" crossorigin href="world/world.json">
 <link rel="preload" as="fetch" crossorigin href="world/around.bin">
 <link rel="preload" as="fetch" crossorigin href="world/island.bin">
@@ -138,7 +140,7 @@
   <div id="compass"><div id="ticks"></div><i></i></div>
   <p id="goal"></p>
   <div id="score"></div>
-  <div id="card" role="status"></div>
+  <div id="card" role="status" data-tap></div>
   <div id="actions" aria-live="polite"></div>
   <div id="wind" hidden><i>↑</i><span></span></div>
   <i id="spot" hidden></i>
@@ -170,7 +172,9 @@
     <li class="ride throttle touched"><kbd data-t="kStickFar"></kbd> <span data-t="faster"></span></li>
     <li class="foot touched"><kbd data-t="kLine"></kbd> <span data-t="deal"></span></li>
     <li class="touched"><kbd data-t="kDrag"></kbd> <span data-t="look"></span></li>
+    <li class="touched"><kbd data-t="kPinch"></kbd> <span data-t="nearer"></span></li>
     <li class="touched"><kbd data-t="kMini"></kbd> <span data-t="map"></span></li>
+    <li class="touched"><button data-act="hour"><kbd data-t="kHere"></kbd> <span data-t="hour"></span></button></li>
   </ul>
   <div id="dash"><p id="speed"><b>0</b> <span data-t="kmh">km/h</span></p><button id="mini" data-act="map"><canvas></canvas><i data-t="north">N</i></button></div>
   <div id="stick"><span></span></div>

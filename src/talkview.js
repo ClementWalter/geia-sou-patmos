@@ -16,6 +16,8 @@ export function talkView(camera, me, dt) {
   if (found) { other = who; spot = found; }
   share += ((found ? 1 : 0) - share) * Math.min(1, 4 * dt); if (!spot || share < 1e-3) return;
   const [x, y] = spot;
-  camera.position.lerp(AT.copy(V(x, y, me.z + UP)), share);
+  const own = TO.copy(camera.position); camera.position.lerp(AT.copy(V(x, y, me.z + UP)), share);
+  // What stands between the two places is skipped, not gone through.
+  if (blocked(camera.position.x, -camera.position.z, camera.position.y, .2, .2)) { share = found ? 1 : 0; camera.position.copy(found ? AT : own); if (!found) return; }
   M.lookAt(camera.position, TO.copy(V(other.x, other.y, other.z + CHEST)), camera.up); camera.quaternion.slerp(Q.setFromRotationMatrix(M), share);
 }

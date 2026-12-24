@@ -37,3 +37,5 @@ export function footing(x, y, ground, p = RENTAL) {
 export const PLANS = {rental: RENTAL};
 /* Name of the room a point is in, or null. */
 export const roomAt = (x, y) => Object.keys(PLANS).find(k => inside(PLANS[k], x, y)) ?? null;
+/* Where one stands in the street before the door of the room `name`, facing away from it. */
+export function before(name, floor) { const p = PLANS[name], [x, y] = p.at(0, -2.6); return {x, y, z: floor(x, y), face: p.clerk[3]}; }

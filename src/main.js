@@ -30,6 +30,7 @@ import {admit, admitAll} from './stage.js';
 import {minimap, speed, commands, startCommands} from './hud.js';
 import {offer, look as lookAround, next, act, pointOut, talk, talking, talkKey, endTalk, deeds, pocket, guide, guided, arrived, nearby} from './actions.js';
 import {ways, wayOf, steering, take} from './ways.js';
+import {roomAt, before} from './roomplan.js';
 import {buildPeople, livePeople} from './people.js';
 import {buildHeld, bite, carry, drawHeld} from './held.js';
 import {buildRent, engine, hired, giveBack, restore} from './rent.js';
@@ -52,7 +53,8 @@ export function floor(x, y) {
   return d > 0 ? WATER - Math.min(SWIM, .1 + d * .16) : Math.max(g, WATER - .05);
 }
 const inside = (x, y) => x > world.bounds[0] + 60 && x < world.bounds[1] - 60 && y > world.bounds[2] + 60 && y < world.bounds[3] - 60;
-const free = (x, y, z) => inside(x, y) && !blocked(x, y, z, me.scooter ? .5 : .3) && floor(x, y) - z < (me.scooter ? .6 : .75);
+// Rooms are walked into, never ridden into.
+const free = (x, y, z) => inside(x, y) && !(me.scooter && roomAt(x, y)) && !blocked(x, y, z, me.scooter ? .5 : .3) && floor(x, y) - z < (me.scooter ? .6 : .75);
 function step(dx, dy) { let ok = true; if (free(me.x + dx, me.y, me.z)) me.x += dx; else { ok = false; me.vx = 0; } if (free(me.x, me.y + dy, me.z)) me.y += dy; else { ok = false; me.vy = 0; } return ok; }
 // Open length ahead of a spot in a direction, up to 40 m.
 const reach = (x, y, a) => { let d = 1; while (d < 40 && !blocked(x - Math.sin(a) * d, y + Math.cos(a) * d, floor(x, y), .4)) d += 1; return d; };
@@ -98,7 +100,8 @@ function move(dt) {
 
 // The scooter waits where it was left; the walker gets off on its free side.
 function leaveScooter() { me.parked = {x: me.x, y: me.y, z: me.z, face: me.face}; take(me, null); for (const s of [-.8, .8]) { const x = me.x + s * Math.cos(me.face), y = me.y + s * Math.sin(me.face); if (free(x, y, me.z)) { me.x = x; me.y = y; break; } } }
-function rideScooter() { const p = me.parked; if (p && Math.hypot(p.x - me.x, p.y - me.y) < 4) { me.x = p.x; me.y = p.y; me.z = p.z; me.face = p.face; } take(me, 'scooter'); me.parked = null; me.yaw = me.face; }
+// Called from a room, it is mounted where it stands nearby, or else in the street before the door.
+function rideScooter() { const room = roomAt(me.x, me.y), near = me.parked && Math.hypot(me.parked.x - me.x, me.parked.y - me.y) < (room ? 20 : 4), p = near ? me.parked : room && before(room, floor); if (p) { me.x = p.x; me.y = p.y; me.z = p.z; me.face = p.face; } take(me, 'scooter'); me.parked = null; me.yaw = me.face; }
 ways.scooter = {eye: 1.35, back: () => 1.6 + me.speed * .07, pose: 'ride', seat: [0, .27, .33], steer: true, leave() { leaveScooter(); return true; }};
 // Getting off is offered once slow enough.
 offer({at: () => [me.x, me.y, me.z], mark: false, in: null, verb: () => wayOf(me).out ?? 'do_scooterOff', when: () => wayOf(me)?.leave && Math.abs(me.speed) < (wayOf(me).slow ?? 3), act: () => wayOf(me).leave(me)});
@@ -237,7 +240,7 @@ function endFilm() { film.classList.add('off'); setTimeout(() => { film.pause();
 function play() { watch(); sound.startSound(); me.playing = true; endFilm(); $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); startCommands(touch); if (!me.seen.size) say(t('title'), t('arrive')); }
 $('#play').addEventListener('click', play);
 $('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; take(me, null); giveBack(); sendBack(); me.parked = null; pocket.fill([]); guide(null); land(...places.start); parkNear(); store(); play(); });
-export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, later, ground, discover, goal, openMap, offer, talk, talking, endTalk, deeds, pocket, guide, guided, nearby, ways, take: id => take(me, id), paused: false,
+export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, later, ground, discover, goal, openMap, offer, talk, talking, endTalk, deeds, pocket, guide, guided, nearby, ways, remount, take: id => take(me, id), paused: false,
   // A fixed camera {at, to, fov} in place of the walker's, to frame a view.
   view: null}; window.game = game;
 boot().catch(e => { console.error(e); label('failed'); });

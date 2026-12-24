@@ -57,8 +57,8 @@ function step(dx, dy) { let ok = true; if (free(me.x + dx, me.y, me.z)) me.x += 
 // Open length ahead of a spot in a direction, up to 40 m.
 const reach = (x, y, a) => { let d = 1; while (d < 40 && !blocked(x - Math.sin(a) * d, y + Math.cos(a) * d, floor(x, y), .4)) d += 1; return d; };
 // Nearest open spot to a wished one, on a road when there is one, facing the open side unless told where to look.
-function land(x, y, yaw) {
-  later.finish(x, y);
+function land(x, y, yaw, near) {
+  later.finish(x, y, near);
   for (const road of [true, false]) for (let r = 0; r < 60; r += 1.5) for (let k = 0; k < 12; k++) {
     const X = x + r * Math.cos(k * TAU / 12), Y = y + r * Math.sin(k * TAU / 12), z = floor(X, Y); if (shore(X, Y) < 2 || blocked(X, Y, z, .8) || road && (!onRoad(X, Y, -.3) || r > 40)) continue;
     const dirs = Array.from({length: 16}, (_, q) => q * TAU / 16), a = yaw ?? dirs.sort((p, q) => reach(X, Y, q) + reach(X, Y, q + Math.PI) / 3 - reach(X, Y, p) - reach(X, Y, p + Math.PI) / 3)[0];
@@ -196,7 +196,7 @@ const lamps = Array.from({length: 4}, () => new THREE.PointLight(0xffb566, 0, 14
 function lightLamps() { const near = light.night > .05 ? lights.map(p => [Math.hypot(p[0] - me.x, p[1] - me.y), p]).filter(q => q[0] < 45).sort((a, b) => a[0] - b[0]) : []; lamps.forEach((l, i) => { l.intensity = near[i] ? 14 * light.night * ramp(45, 32, near[i][0]) : 0; if (near[i]) l.position.copy(V(...near[i][1])); }); }
 let last = 0, tick = 0; const facing = new THREE.Vector3();
 // Chunks around the walker, then what is dressed around the eye: each part in a frame of its own while walking, all at once by `stream`.
-function streamNear() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; /* Walls and plants join later, softly. */ p.addEventListener('childadded', e => arrive(e.child)); later.settled(c.x, c.y, 500).then(() => c.parts === p && layStones(c, p)).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { /* Each has a geometry of its own, the copies' buffers besides. */ c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); }
+function streamNear() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; /* Walls and plants join later, softly. */ p.addEventListener('childadded', e => arrive(e.child)); later.settled(c.x, c.y, 500).then(() => c.parts === p && layStones(c, p)).then(() => c.parts === p && plantChunk(c, p)).then(() => dressTrees(scene, chunks)).catch(e => console.warn(e)); }, c => { /* Each has a geometry of its own, the copies' buffers besides. */ c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.wood = c.trees = c.rocks = c.walls = c.wallsFar = null; }); }
 const DRESS = [() => dressRoads(town, chunks, me.x, me.y), () => dressTrees(scene, chunks, me.x, me.y), () => dressRocks(scene, chunks, me.x, me.y), () => dressGround(scene, me.x, me.y), () => dressShingle(scene), () => dressLitter(scene)];
 function stream() { later.finish(0, 0, Infinity); admitAll(); streamNear(); for (const f of DRESS) f(); }
 export function frame(dt) {
@@ -224,7 +224,7 @@ async function boot() {
   const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
   picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
-  land(...here); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); if (killed) remount(saved); }
+  later.complete(here[0], here[1], later.PLANTED, world.chunk); land(here[0], here[1], here[2], later.AT_BUTTON); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); if (killed) remount(saved); }
   if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
 }

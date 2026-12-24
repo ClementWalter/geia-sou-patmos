@@ -558,7 +558,7 @@ function drawCell(kit, c, fine) { for (const _ of drawing(kit, c, fine)); }
 // Holds every house drawn.
 export const houses = new THREE.Group();
 let jobs;
-/* The far squares still to draw, as jobs {x, y, reach, first, work}: centre and half side in metres; `first` where a roof is in sight over the bare ground from `eye` = [x, y].
+/* The far squares still to draw, as jobs {x, y, reach, first, work}: centre and half side in metres; `first` where a roof is in sight over the bare ground from `eye` = [x, y, yaw], ahead of that heading when one is given; `soon` where Chora, the skyline of the island, is in sight on any side.
    work(late) yields after each small piece and shows its square whole at the end; `late` lets it come in softly. */
 export function farJobs(eye) {
   if (!jobs) {
@@ -566,9 +566,11 @@ export function farJobs(eye) {
     for (const c of nearCells.values()) { const x = (Math.floor(c.x / FAR) + .5) * FAR, y = (Math.floor(c.y / FAR) + .5) * FAR, k = x + '_' + y; if (!squares.has(k)) squares.set(k, {x, y, reach: FAR / 2, first: false, cells: []}); squares.get(k).cells.push(c); }
     jobs = new Set(squares.values()); for (const q of jobs) { q.cells.sort((a, b) => a.x - b.x || a.y - b.y); q.work = late => square(q, late); }
   }
-  if (eye) { const z = ground(...eye) + 4; for (const q of jobs) q.first = q.cells.some(c => c.blocks.some(([b]) => inSight(eye, z, b))); }
+  if (eye) { const z = ground(...eye) + 4; for (const q of jobs) q.first = q.cells.some(c => c.blocks.some(([b]) => ahead(eye, b) && inSight(eye, z, b))); for (const q of jobs) q.soon = q.cells.some(c => c.blocks.some(([b]) => old(b) && inSight(eye, z, b))); }
   return [...jobs];
 }
+// Is this house before the camera of a walker heading `yaw`? 75 degrees each side cover the widest screen.
+const ahead = ([x, y, yaw], b) => !Number.isFinite(yaw) || (b.y - y) * Math.cos(yaw) - (b.x - x) * Math.sin(yaw) > Math.cos(75 * Math.PI / 180) * Math.hypot(b.x - x, b.y - y);
 // Does the top of a house rise over the ground between it and an eye at height z?
 function inSight([x, y], z, b) { const l = Math.hypot(b.x - x, b.y - y), top = b.roof + .5; for (let s = 15; s < l - 15; s += 15) if (ground(x + (b.x - x) * s / l, y + (b.y - y) * s / l) > z + (top - z) * s / l) return false; return true; }
 function* square(q, late) {

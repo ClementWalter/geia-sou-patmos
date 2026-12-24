@@ -2,6 +2,7 @@
 import {wall, sash, door, box, slabOf, rect, LIME} from '../build.js';
 import {addSolid} from '../world.js';
 import {lights} from '../parts.js';
+import {write} from '../shops.js';
 
 const GREY = 0x8f8778, PALE = 0x9db2a4, WOOD = 0x6e4428, BROWN = 0x4a2a1c, near = {fine: true};
 // Width, depth, height of the eaves and rise of the gable.
@@ -44,6 +45,7 @@ export function gableHouse(k, x, y, a, base) {
     // Roof behind the gable, its board over the door.
     k.add('plaster', slabOf([[0, H], [L, H], [L / 2, H + rise - .15]], D - .56), 0xeceeef, 0, 0, -D + .28);
     k.add('wood_paint', box(1.5, .46, .05), BROWN, 3.9, 2.98, .05); k.add('paint', box(1.36, .34, .02), 0xf0e6cf, 3.9, 2.98, .09);
+    write(k, 'Σκάλα', '#3a2418', 3.9, 2.98, .11, .26);
     lights.push(k.spot(3.9, 2.8, .6));
   });
   addSolid(P, base + H);

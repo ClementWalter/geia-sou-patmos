@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {world, ground, hash, ramp, steep, inPoly, eye, town} from './world.js';
 import {TILE, sheaf, crowd, LOWLAND} from './foliage.js';
-import {band} from './fade.js';
+import {band, bandEach} from './fade.js';
 
 // Side of a cell that may hold one clump, metres. Full models give way to light ones over FULL for the cushions, over SMALL for
 // grass and thistles, whose change of shape covers few pixels, these to flat views over LOWLAND. The models are set again after STRIDE metres, with some to spare for the way walked or ridden meanwhile.
@@ -119,7 +119,7 @@ const sown = new Map();
 /* Models of a species, each variant [near, far], made once. */
 export const variants = k => sown.get(k) || sown.set(k, shapes[k]()).get(k);
 // Where a frame has no triangles to spare besides the streets: [x, y, radius].
-const HEAVY = [[-750, 3200, 450]];
+const HEAVY = [[-750, 3200, 450], [-1405, -1712, 70]];
 /* How short of triangles a place is, 0 to 1. */
 export const cramped = (x, y) => HEAVY.reduce((m, [X, Y, r]) => Math.max(m, ramp(r, .7 * r, Math.hypot(x - X, y - Y))), town(x, y));
 /* The band over which a species changes from its full model to its light one; a cushion's narrows to SMALL where cramped. */
@@ -139,6 +139,5 @@ export function dressShrubs(scene, free) {
   }
   // Both models of a plant stand where the shader may need either before the next filling.
   if (cells.size > 6000) cells.clear(); list.sort((a, b) => a.d - b.d);
-  const tight = cramped(ex, ey);
-  for (const k in crowds) crowds[k].forEach((c, v) => { const mine = list.filter(t => t.kind === k && t.v === v); const [from, to] = fades(k, tight); band(c.near, [0, 0], [from, to]); band(c.far, [from, to], LOWLAND); c.near.fill(mine.filter(t => t.d < to + more)); c.far.fill(mine.filter(t => t.d > from - more)); });
+  for (const k in crowds) crowds[k].forEach((c, v) => { const mine = list.filter(t => t.kind === k && t.v === v); const held = t => fades(k, t.tight ??= cramped(t.x, t.y)), near = mine.filter(t => t.d < held(t)[1] + more), far = mine.filter(t => t.d > held(t)[0] - more); bandEach(c.near, near.flatMap(t => [0, 0, ...held(t)])).fill(near); bandEach(c.far, far.flatMap(t => [...held(t), ...LOWLAND])).fill(far); });
 }

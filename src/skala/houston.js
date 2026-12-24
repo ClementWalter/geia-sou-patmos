@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {addSolid} from '../world.js';
 import {wall, sash, door, box, tube, slabOf, gate, cut, LIME, OCHRE, IRON} from '../build.js';
 import {lights} from '../parts.js';
+import {write} from '../shops.js';
 
 // South end of the front on the square, its direction northwards, and into the house.
 const S = [-1776.5, -19.5], E = [.360, .933], IN = [.933, -.360];
@@ -45,10 +46,14 @@ export function houston(k, back, base) {
       for (const [u0, u1] of [[0, L / 2 - .85], [L / 2 + .85, L]]) k.add('concrete', box(u1 - u0, 1, .03), DADO, (u0 + u1) / 2, .5, .02);
       k.add('concrete', box(1.9, .12, .4), DADO, L / 2, .06, .2);
       k.add('wood_paint', box(2.3, .62, .05), 0xc58a86, L / 2, 3.3, .05); k.add('paint', box(2.12, .46, .02), 0xf0e6cf, L / 2, 3.3, .09);
+      write(k, 'Καφεζαχαροπλαστείον', '#1d1a18', L / 2, 3.4, .11, .16); write(k, 'Houston', '#1d1a18', L / 2, 3.18, .11, .24);
       for (const x of [-4, -1.5, 2.6]) k.add('wood_paint', box(.34, .045, .34), 0xd9bd84, L / 2 + x, .47, .5, near);
       k.solid(0, L / 2 - .85, -.3, 0, undefined, H); k.solid(L / 2 + .85, L, -.3, 0, undefined, H); k.solid(L / 2 - .85, L / 2 + .85, -.3, -.2, undefined, H);
     });
     k.solid(0, L, -D, 0, 3.0, H + .35);
+    // The striped parasol before the middle arch.
+    for (let i = 0; i < 8; i++) k.add('cloth', new THREE.ConeGeometry(1.7, .6, 2, 1, true, i * Math.PI / 4, Math.PI / 4), i % 2 ? 0x6d5f4c : 0xece5d4, 3, 2.75, 2.3);
+    k.bar('wood_paint', [3, 0, 2.3], [3, 3, 2.3], .03, 0x9a7648); k.solid(2.9, 3.1, 2.2, 2.4, undefined, 2.2);
     for (let i = 0; i < bays; i += 2) lights.push(k.spot((i + .5) * bay, 2.9, -D / 2));
   });
   // The rooms behind: plain walls round what is left of the block, under a flat roof.

@@ -1,14 +1,15 @@
 // Where plants grow: trees seen on the aerial photo, phrygana and dry grass over the hills and the small stones among them.
 import * as THREE from 'three';
-import {world, ground, shore, hash, ramp, onRoad, blocked, town, beach, steep, inPoly, eye} from './world.js';
+import {world, ground, shore, hash, ramp, onRoad, blocked, town, beach, steep, inPoly, eye, clock} from './world.js';
 import {MILLS} from './places/mills.js';
 import {placeTop, cleared} from './places/index.js';
 import {block, stone} from './rocks.js';
 import {PLANTED, WOODS, OPEN} from './planted.js';
-import {models, loadModels, isReady, drawFlat, flats, crowd, standing, FROM, SIGHT, LOWLAND} from './foliage.js';
+import {models, loadModels, isReady, drawFlat, flats, crowd, standing, SIGHT, LOWLAND, NEARBY, OUTER} from './foliage.js';
 import {get} from './get.js';
-import {CELL, dressShrubs, flatShapes, growing} from './shrubs.js';
-import {band, arrive} from './fade.js';
+import {CELL, dressShrubs, flatShapes, growing, spare} from './shrubs.js';
+import {arrive, bandEach, turnAt, turnEach} from './fade.js';
+import {GONE, shown, turnTo} from './turns.js';
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 const place = (m, i, x, y, z, a, sx, sy, sz) => { Q.setFromAxisAngle(UP, a); m.setMatrixAt(i, M4.compose(P.set(x, z, -y), Q, S.set(sx, sy, sz))); };
@@ -106,30 +107,68 @@ export async function plantChunk(c, group) {
   for (const [x, y, z, r, k] of blooms) if (mine(x, y)) { const t = z - ground(x, y) < 1.5 ? plant('bougainvillea', x, y, z - r * .6, r * 1.05, Math.round(k * 99)) : climb(x, y, z, r); if (t) out.push(t); }
   for (const [x, y, z, r, kind = 'thyme'] of tufts) if (mine(x, y)) out.push(Object.assign(plant(kind, x, y, z - .1, r), {ledge: true}));
   for (const t of out) if (PALE[t.kind] && DARK.some(o => inPoly(t.x, t.y, o))) t.tint.multiply(new THREE.Color(...PALE[t.kind])); else if (/^tamarisk/.test(t.kind) && inPoly(t.x, t.y, LAMBI)) t.tint.multiply(new THREE.Color(...BLUISH));
-  if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.lumps = flats(out); group.add(c.lumps); moved = at = null;
+  if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.wood = null; moved = at = null;
+  for (const low of [false, true]) { const some = out.filter(t => COVER.includes(t.kind) === low); if (some.length) { const m = flats(some, low ? LOWLAND : null); m.castShadow = !low; if (!low) { c.wood = m; hem(m, some); } group.add(m); } }
 }
-// Light models stand up to where the flat views begin (m from the eye).
-// In a dense wood the flat views begin nearer, so that about WOOD trees stand as models; the CLOSE nearest are full models, as far as FULL.
-// Among houses, which take most of the triangles, both numbers are lower: [open country, town].
-const WOOD = [340, 45], CLOSE = [24, 4], LEAST = [50, 14], SPARSE = FROM.value, FULL = 40, most = {near: 90, far: 520}, MANY = 2400; let crowds, moved = null;
+// Trees stand near the eye as full models, then as light ones, then as flat views, each by its own distance; tufts of the ledges alike, over TUFT and LOWLAND.
+const TUFT = [10, 15], STRIDE = 4, MOST = 700; let crowds, moved = null;
 export const nearTrees = [];
-const stands = (scene, k) => { const list = models[k]; return list.map(m => ({near: crowd(m.near, COVER.includes(k) ? 400 : most.near, true), far: crowd(m.far, COVER.includes(k) ? MANY : most.far, true)})).map(o => { scene.add(o.near, o.far); if (COVER.includes(k)) { band(o.near, [0, 0], TUFT); band(o.far, TUFT); } return o; }); };
-// Full models stand nearer than `full`; given as a band [from, to], both models stand in it and AHEAD metres beyond, where they fade into each other.
-const TUFT = [10, 15], AHEAD = 6;
-const share = (kinds, list, full, edge = Infinity) => {
-  const [from, to] = Array.isArray(full) ? [full[0] - AHEAD, full[1] + AHEAD] : [full, full];
-  const by = new Map(); for (const k of kinds) for (const m of models[k]) by.set(m, [[], []]); for (const t of list) { const e = by.get(t.model); if (!e) continue; const held = t.d < to && (from < to || e[0].length < most.near); if (held) e[0].push(t); if ((!held || t.d >= from) && t.d < edge) e[1].push(t); }
-  for (const k of kinds) models[k].forEach((m, i) => { const [near, far] = by.get(m); crowds[k][i].near.fill(near); crowds[k][i].far.fill(far); });
-};
 const COVER = ['spurge', 'twigs', 'thyme', 'grass', 'oats'];
+// Small leaves and dense cushions show their full model from nearer; a cypress, few triangles behind a hard outline, from farther.
+// Among houses, which take most of the triangles, every band is shorter by the share `built`.
+const SMALLER = {mastic: .55, oleander: .65, pine: .8, pineYoung: .8, cypress: 1.6};
+export const shrink = {near: .42, far: .47};
+const scaled = (band, k) => band.map(d => d * k);
+/* Bands of a kind, [full to light, light to flat], `built` 0 to 1 by the houses around the tree. */
+export const bands = (kind, built = 0) => COVER.includes(kind) ? [TUFT, LOWLAND] : [scaled(NEARBY, (SMALLER[kind] || 1) * (1 - built * (1 - shrink.near))), scaled(OUTER, 1 - built * (1 - shrink.far))];
+// A crown several times its model is seen several times as far, so its fades stand that much farther out.
+const SIZED = 1.3, LARGEST = 4;
+export const size = t => Math.max(1, Math.min(LARGEST, (t.wide || 1) / SIZED));
+// Where the frame has no triangles to spare, [x, y, radius]. Every tree seen from the stepped lane, on the open slope too,
+// changes as among the houses, whatever its crown, and goes flat SOON times as far; those of the pine wood of the Cave change SHORT times as far as elsewhere.
+const LANE = [-1405, -1712, 100], CAVE = [-1678, -1012, 130], SHORT = .8, SOON = .75;
+const within = (t, [x, y, r]) => Math.hypot(t.x - x, t.y - y) < r;
+export const reachOf = t => within(t, LANE) ? 1 : within(t, CAVE) ? SHORT : size(t);
+// Else by the houses around the tree itself, so that its fades stand still while the walker moves.
+const builtAt = t => within(t, LANE) ? 1 : t.x === undefined ? 0 : town(t.x, t.y);
+export const bandsOf = t => bands(t.kind, t.built ??= builtAt(t)).map((b, i) => scaled(b, (t.reach ??= reachOf(t)) * (i && within(t, LANE) ? SOON : 1)));
+// A tree changes where the middle of each band lies, then by the clock; a tuft of a ledge fades by its distance as the low plants do.
+const edgesOf = t => t.edges ??= bandsOf(t).map(([a, b]) => (a + b) / 2);
+// The flat views of the trees of a chunk, `t.flat` = [mesh, copy] of each; those not near the eye stand whole.
+const hem = (m, list) => { turnEach(m, list.flatMap((t, i) => { t.flat = [m, i]; return [0, 0]; })); };
+const flatten = t => { if (t.flat) turnAt(...t.flat, shown(t, 2) || GONE); };
+const stands = (scene, k) => models[k].map(m => { const o = {near: crowd(m.near, MOST, true), far: crowd(m.far, k in SPAN && !COVER.includes(k) ? MOST : 2 * MOST, true)}; scene.add(o.near, o.far); return o; });
+/* Plants of `list` for each model, [full, light]: a tree at the level it shows and, while it changes, at the one it leaves;
+   a tuft in both where they fade into each other, and `more` metres beyond. */
+export const shared = (list, more) => {
+  const by = new Map(); for (const t of list) {
+    const e = by.get(t.model) || by.set(t.model, [[], []]).get(t.model);
+    if (COVER.includes(t.kind)) { const [a, b] = bandsOf(t); if (t.d < a[1] + more) e[0].push(t); if (t.d > a[0] - more && t.d < b[1] + more) e[1].push(t); } else for (const k of [0, 1]) if (shown(t, k)) e[k].push(t);
+  }
+  return by;
+};
+// Farther than this in one call, the eye has jumped: every tree takes its level at once.
+const JUMP = 25; let seen = null;
 /* Sets the models around the eye; the flat views stand everywhere else. */
-export function dressTrees(scene, chunks, x, y) {
+export function dressTrees(scene, chunks) {
   if (!isReady()) return; if (globalThis.game && !drawFlat(globalThis.game.renderer)) return;
   if (!crowds) { crowds = {}; for (const k in models) if (!k.startsWith('low_')) crowds[k] = stands(scene, k); }
-  const ex = eye.value.x, ey = -eye.value.z;
-  if (moved && Math.hypot(ex - moved[0], ey - moved[1]) < 5) return; moved = [ex, ey]; nearTrees.length = 0; const built = town(ex, ey), [wood, close, least] = [WOOD, CLOSE, LEAST].map(([a, b]) => Math.round(a + (b - a) * built)); const s = world.chunk / 2;
-  for (const c of chunks.values()) if (c.trees && Math.hypot(Math.max(0, Math.abs(ex - c.x) - s), Math.max(0, Math.abs(ey - c.y) - s)) < SPARSE) for (const t of c.trees) { t.d = Math.hypot(t.x - ex, t.y - ey, t.z - eye.value.y); if (t.d < SPARSE + 6) nearTrees.push(t); }
-  nearTrees.sort((a, b) => a.d - b.d); FROM.value = Math.max(least, Math.min(SPARSE, nearTrees[wood]?.d ?? SPARSE)); while (nearTrees.length && nearTrees.at(-1).d >= FROM.value + 6) nearTrees.pop(); const trees = nearTrees.filter(t => !COVER.includes(t.kind)); share(Object.keys(crowds).filter(k => !COVER.includes(k)), trees, Math.min(FULL, trees[close]?.d ?? FULL));
+  const ex = eye.value.x, ey = -eye.value.z, step = moved ? Math.hypot(ex - moved[0], ey - moved[1]) : STRIDE, jump = !seen || Math.hypot(ex - seen[0], ey - seen[1]) > JUMP, fresh = jump || step >= STRIDE; seen = [ex, ey];
+  const more = spare(step), far = t => Math.hypot(t.x - ex, t.y - ey, t.z - eye.value.y);
+  if (fresh) {
+    moved = [ex, ey]; const reach = OUTER[1] + more, s = world.chunk / 2, had = new Set(nearTrees); nearTrees.length = 0;
+    for (const c of chunks.values()) if (c.trees && Math.hypot(Math.max(0, Math.abs(ex - c.x) - s), Math.max(0, Math.abs(ey - c.y) - s)) < LARGEST * reach) for (const t of c.trees) { t.d = far(t); if (t.d < OUTER[1] * size(t) + more) { nearTrees.push(t); had.delete(t); } }
+    nearTrees.sort((a, b) => a.d - b.d);
+    // Those left behind are flat views again.
+    for (const t of had) if (!COVER.includes(t.kind)) { t.lv = t.was = 2; flatten(t); }
+  }
+  let changed = fresh; for (const t of nearTrees) if (!COVER.includes(t.kind) && turnTo(t, t.d = far(t), edgesOf(t), clock.value, jump)) { changed = true; flatten(t); }
+  if (!changed) return; const by = shared(nearTrees, more);
+  for (const k in crowds) models[k].forEach((m, i) => {
+    const [near, light] = by.get(m) || [[], []], o = crowds[k][i];
+    if (COVER.includes(k)) { bandEach(o.near, near.flatMap(t => [0, 0, ...bandsOf(t)[0]])); bandEach(o.far, light.flatMap(t => bandsOf(t).flat())); } else { turnEach(o.near, near.flatMap(t => shown(t, 0))); turnEach(o.far, light.flatMap(t => shown(t, 1))); }
+    o.near.fill(near); o.far.fill(light);
+  });
 }
 
 // --- Phrygana ----------------------------------------------------------------
@@ -165,13 +204,11 @@ export function dressGround(scene, x, y) {
   stones ||= new THREE.InstancedMesh(block(5, 1), stone(), 1500);
   if (!stones.parent) { stones.setColorAt(0, C.set(1, 1, 1)); stones.count = 0; stones.frustumCulled = false; stones.castShadow = stones.receiveShadow = true; scene.add(stones); }
   dressShrubs(scene, grows);
-  fillCover(scene, ex, ey); if (at && Math.hypot(ex - at[0], ey - at[1]) < 5) return; at = [ex, ey]; const around = [], loose = [];
+  fillCover(scene, ex, ey); if (at && Math.hypot(ex - at[0], ey - at[1]) < 5) return; at = [ex, ey]; const loose = [];
   for (const [k, e] of cover) {
     const d = Math.hypot(Math.max(0, Math.abs((e.i + .5) * SIDE - ex) - SIDE / 2), Math.max(0, Math.abs((e.j + .5) * SIDE - ey) - SIDE / 2)); if (d > SIGHT + 2 * SIDE) { if (e.mesh) { scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.dispose(); } cover.delete(k); continue; }
     if (e.mesh) { const s = 1.08 * standing(Math.max(0, d - 6)), n = e.out.findIndex(t => t.order > s); e.mesh.count = n < 0 ? e.out.length : n; } if (d > NEAR + 6) continue; for (const r of e.rocks) if (Math.hypot(r[0] - ex, r[1] - ey) < 48) loose.push(r);
   }
-  for (const t of nearTrees) if (COVER.includes(t.kind) && t.d < NEAR + 2) around.push(t);
-  around.sort((a, b) => a.d - b.d); share(COVER, around, TUFT);
   stones.count = Math.min(1500, loose.length); for (let i = 0; i < stones.count; i++) { const [X, Y, z, r, h] = loose[i]; place(stones, i, X, Y, z + .02, h * 40, r * 1.4, r, r); stones.setColorAt(i, C.setHSL(.07, .16, .72 + .2 * h)); }
   stones.instanceMatrix.needsUpdate = stones.instanceColor.needsUpdate = true;
 }

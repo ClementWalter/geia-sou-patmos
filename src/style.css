@@ -115,9 +115,9 @@ button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
   #title{padding-bottom:20px}
   /* The button of the commands stands beside the menu of languages, away from the card. */
   #compass{width:40vw}
-  /* Lying, the prompt sits between the stick and the buttons, and a talk has the whole height to itself. */
+  /* Lying, the prompt sits between the stick and the buttons, and a talk stands at the right, clear of who speaks in the middle. */
   #actions{bottom:calc(14px + env(safe-area-inset-bottom));max-width:34vw}
-  #talk{width:min(620px,calc(100vw - 236px))}
+  #talk{left:auto;right:max(14px,env(safe-area-inset-right));transform:none;width:44vw}
   #hud.talking :is(#compass,#goal,#score,#help){visibility:hidden}
   #help{top:max(12px,env(safe-area-inset-top));left:calc(142px + env(safe-area-inset-left))}
   #commands{top:56px;max-height:calc(100% - 64px);overflow:auto;pointer-events:auto}

@@ -26,7 +26,7 @@ export const PLANS = {
   corner: [[-34.7, -2174.8], [-24.9, -2175.8], [-28.5, -2147.4], [-38.3, -2148.4]],
   aktis: [[-143.9, -2207.4], [-89.4, -2173.4], [-101.9, -2157.4], [-93.9, -2150.4], [-95.9, -2136.4], [-117.9, -2146.4], [-142.9, -2163.4], [-169.5, -2169]],
 };
-export const QUAYS = [[[-43, -2178.5], [-40, -2186], [-35, -2191], [-27, -2192.5], [-21, -2192], [-21, -2178]], [[-15, -2181], [-11, -2197.5], [19, -2198.5], [22, -2182]]];
+export const QUAYS = [[[-43, -2178.5], [-40, -2186], [-35, -2191], [-27, -2192.5], [-21, -2192], [-21, -2178]], /* With the spur the Laertis lies stern to, over deep water. */ [[-15, -2181], [-11, -2197.5], [3, -2198], [3, -2202.5], [13, -2202.5], [13, -2198.3], [19, -2198.5], [22, -2182]]];
 const DECK = 1.12;
 // Two steps from the sand up to the western end of the quay: [outline, height], the lower one first.
 export const TREADS = [[.9, .58], [.45, .85]].map(([d, z]) => [[[-42.8 - .93 * d, -2179.1 - .37 * d], [-41.8 - .93 * d, -2181.6 - .37 * d], [-41.7, -2181.6], [-42.7, -2179.1]], z]);
@@ -225,7 +225,8 @@ function quays(k) {
     const C = THREE.ShapeUtils.area(P.map(p => new THREE.Vector2(...p))) < 0 ? [...P].reverse() : P; stage(k, C, DECK, 'concrete', 0xf2e8d8);
     // Pale kerb and iron bollards along the water.
     C.forEach((p, i) => { const q = C[(i + 1) % C.length], L = length(p, q); if ((p[1] + q[1]) / 2 > -2182.5) return; k.at(...p, DECK, heading(p, q), () => { k.add('ashlar', box(L, .34, .5), 0xffffff, L / 2, -.13, -.22); for (let u = 2; u < L; u += 5) { k.add('metal', tube(.1, .13, .38), 0x2c2e30, u, .2, -.45); k.add('metal', tube(.17, .15, .08), 0x2c2e30, u, .42, -.45, near); } }); });
-    if (n) for (let x = -9; x < 20; x += 5.4) { buildTufts([[x, -2189.5, DECK + .35, x % 2 ? 2.1 : 1.8, ['tamarisk', 'olive', 'mastic'][Math.round((x + 9) / 5.4) % 3]]]); k.at(x, -2189.5, DECK, 0, () => k.add('limewash', box(1.3, .35, 1.3), LIME, 0, .1, 0)); }
+    // None in the sight of the terraces on the Laertis.
+    if (n === 1) for (let x = -9; x < 20; x += 5.4) if (x < 0 || x > 13) { buildTufts([[x, -2189.5, DECK + .35, x % 2 ? 2.1 : 1.8, ['tamarisk', 'olive', 'mastic'][Math.round((x + 9) / 5.4) % 3]]]); k.at(x, -2189.5, DECK, 0, () => k.add('limewash', box(1.3, .35, 1.3), LIME, 0, .1, 0)); }
   });
   // Street lamps with globes.
   for (const [x, y] of [[-41, -2181], [-23, -2189], [-13, -2184], [4, -2196], [19, -2187]]) { const z = top(x, y) ?? ground(x, y); k.at(x, y, z, 0, () => { k.add('paint', tube(.05, .08, 3.6, 8), 0x2b3a36, 0, 1.8, 0); k.add('gloss', new THREE.SphereGeometry(.2, 14, 10), 0xf6f2e6, 0, 3.75, 0); }); lights.push([x, y, z + 3.7]); addSolid(rect(x, y, .2, .2, 0), z + 3.6); }
@@ -301,7 +302,8 @@ function strew(s) { const forms = pitted.map(f => f()); lumps().forEach(([x, y, 
 // The blue fishing boat before the tavernas, others along the quays.
 function fleet() {
   moor('blue', -66.5, -2202.5, .15);
-  berth([[-40, -2186], [-35, -2191], [-27, -2192.5]], ['white', 'blue', 'aqua'], {seed: 21}); berth([[-11, -2197.5], [19, -2198.5]], ['ketch', 'trawler', 'sloop', 'launch', 'navy', 'cutter'], {seed: 22, gap: 1, skip: 0});
+  berth([[-40, -2186], [-35, -2191], [-27, -2192.5]], ['white', 'blue', 'aqua'], {seed: 21}); // The berth of the Laertis, x 5 to 11, stays free; a white kaiki lies beside it.
+  moor('white', 1, -2202.3, -Math.PI / 2, true); berth([[-11, -2197.5], [19, -2198.5]], ['trawler', 'sloop', 'navy'], {seed: 22, gap: 1, skip: 0, to: 9});
 }
 
 // Boats join the fleet of the island before it is drawn.

@@ -5,11 +5,11 @@ import {matter} from '../materials.js';
 import {Kit, surface, wall, sash, door, railing, balcony, awning, hip, house, streak, rect, pave, box, tube, ball, slabOf, gate, cut, LIME, OCHRE, BROWN, IRON} from '../build.js';
 import {lights, bake, glow} from '../parts.js';
 import {careen} from '../boats.js';
-import {buildSigns} from '../shops.js';
 import {SQUARE, flags} from './square.js';
 import {divide, houston} from '../skala/houston.js';
 import {gableHouse} from '../skala/gable.js';
 import {waterfront, arion, ARION} from '../skala/waterfront.js';
+import {motoLeo} from '../skala/motoleo.js';
 import {DECK, ROWS, PLACE, quays, buildPort} from '../port.js';
 import * as THREE from 'three';
 
@@ -46,8 +46,8 @@ function corbels(k, L, n, h, top) {
   for (let i = 0; i < n; i++) for (const [x, y] of [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [1 - x, y])]) out.push([(i + x) * b, h + y * 1.7]);
   out.push([L, h], [L, top], [0, top]); k.add('plaster', slabOf(out, .55), LIME, 0, 0, -.55); k.add('plaster', box(L - 1, 1.75, .04), SHADE, L / 2, h + .88, -.42);
 }
-// Limewash in the shade of the arcades.
-const SHADE = 0x8d8983;
+// Limewash in the shade of the arcades, and deeper inside the porch of the tower.
+const SHADE = 0x8d8983, DEEP = 0x45423e;
 const cornice = (k, u0, u1, h, d = 0, s = 1) => { k.add('plaster', box(u1 - u0, .16 * s, .5), OCHRE, (u0 + u1) / 2, h + .08 * s, d - .1); k.add('plaster', box(u1 - u0 + .16, .12 * s, .66), OCHRE, (u0 + u1) / 2, h + .22 * s, d - .1); };
 // Iron cage of a street lantern on its arm.
 const lantern = (k, u, h) => { k.bar('paint', [u, h, 0], [u, h, .8], .025, IRON); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; k.bar('paint', [u + .19 * Math.cos(a), h - .05, .8 + .19 * Math.sin(a)], [u + .24 * Math.cos(a), h + .95, .8 + .24 * Math.sin(a)], .012, IRON, near); } for (const y of [0, .45, .92]) k.add('paint', new THREE.TorusGeometry(.22, .014, 4, 14), IRON, u, h + y, .8, {rx: Math.PI / 2, fine: true}); k.add('glass', tube(.09, .07, .3, 8), 0xf2e2bb, u, h + .35, .8, near); };
@@ -60,7 +60,7 @@ function customs(k) {
     // North front: five tall narrow pointed openings, a small balcony by the tower.
     { const n = 5, bay = wing / n, o = Array.from({length: n}, (_, i) => ({u: (i + .5) * bay, h: .02, w: 1.7, H: 3.75, arch: 'pointed'})); wall(k, wing, -.5, H, o); for (let i = 0; i <= n; i++) k.solid(Math.max(0, i * bay - bay / 2 + .85), Math.min(wing, i * bay + bay / 2 - .85), -.35, .05, undefined, 4); for (const q of o) k.add('plaster', box(2, .1, .5), OCHRE, q.u, .06, .05); balcony(k, wing - 2.4, 4.02, 2.3); cornice(k, 0, wing, H); }
     // Behind the arcade: rooms, vault, floor.
-    k.sub(0, 0, -3.3, 0, () => { const holes = []; for (let i = 0; i < 6; i++) holes.push({u: (i + .5) * wing / 6, h: i % 3 === 1 ? .02 : .9, w: i % 3 === 1 ? 1.5 : 1.2, H: i % 3 === 1 ? 2.75 : 1.8, arch: 'round'}); wall(k, wing + T - .4, -.5, H, holes, {tint: SHADE}); for (const o of holes) o.h < .1 ? door(k, o, {paint: BROWN}) : sash(k, o); });
+    k.sub(0, 0, -3.3, 0, () => { const holes = []; for (let i = 0; i < 6; i++) holes.push({u: (i + .5) * wing / 6, h: i % 3 === 1 ? .02 : .9, w: i % 3 === 1 ? 1.5 : 1.2, H: i % 3 === 1 ? 2.75 : 1.8, arch: 'round'}); wall(k, wing, -.5, H, holes, {tint: SHADE}); for (const o of holes) o.h < .1 ? door(k, o, {paint: BROWN}) : sash(k, o); });
     k.add('plaster', box(W - .3, .25, 3.3), SHADE, W / 2 - .1, H - .55, -1.75); k.add('terracotta', box(W - .2, .16, 3.4), 0xffffff, W / 2 - .05, .05, -1.72);
     // Terraces of red tiles, a stair head and the upper rooms beside the tower.
     k.add('plaster', box(W - .7, .16, D - .7), 0xd8a78f, W / 2, H - .2, -D / 2); k.sub(wing - 6.2, H - .2, -1.4, 0, () => block(k, 6.2, 7.6, 3.1, [[1.6, 4.4], [2, 5.4], [], []]));
@@ -87,6 +87,16 @@ function block(k, L, D, H, fronts, {par = .35, paint = BROWN} = {}) {
   [[0, 0, 0, L], [L, 0, Math.PI / 2, D], [L, -D, Math.PI, L], [0, -D, -Math.PI / 2, D]].forEach(([u, d, turn, l], i) => k.sub(u, 0, d, turn, () => { const o = (fronts[i] || []).map(x => ({u: x, h: 1, w: .85, H: 1.2})); wall(k, l, 0, H + par, o); o.forEach(q => sash(k, q, {paint})); k.add('plaster', box(l + .2, .13, .46), OCHRE, l / 2, H + par, -.12); }));
   k.add('concrete', box(L - .2, .2, D - .2), 0xe8e4da, L / 2, H - .1, -D / 2);
 }
+// Arched window of the porch: dark behind its brown bars.
+const grille = (k, {u, h, w, H}) => { k.add('paint', slabOf(gate(u, h, w, H, 'round'), .04), 0x17110d, 0, 0, 0); for (const x of [-.28, 0, .28]) k.add('paint', box(.035, H - .2, .03), BROWN, u + x, h + (H - .2) / 2, .06); for (const y of [.45, 1, H - w / 2]) k.add('paint', box(w, .035, .03), BROWN, u, h + y, .06); };
+// Inside the two open arches of the tower: the far walls in deep shade with their arched openings, floor and iron benches.
+function porch(k) {
+  const {T} = HOUSE, panes = [2.3, 5.5].map(u => ({u, h: .9, w: 1.1, H: 1.9, arch: 'round'})), inner = {u: 2.2, h: .02, w: 1.2, H: 2.6, arch: 'round'};
+  k.sub(0, 0, -T + .35, 0, () => { wall(k, T, -.5, 4.4, [], {tint: DEEP}); panes.forEach(o => grille(k, o)); });
+  k.sub(0, 0, -3.3, Math.PI / 2, () => { wall(k, T - 3.65, -.5, 4.4, [inner], {tint: DEEP}); door(k, inner, {paint: BROWN, stone: null}); });
+  k.add('terracotta', box(T - .2, .16, T - 3.4), 0xffffff, T / 2, .05, -(T + 3.4) / 2);
+  bench(k, 4.2, -T + .8);
+}
 function tower(k) {
   const {T} = HOUSE, top = 14.6, sides = [[0, 0, 0], [T, 0, Math.PI / 2], [T, -T, Math.PI], [0, -T, -Math.PI / 2]];
   sides.forEach(([u, d, turn], i) => k.sub(u, 0, d, turn, () => {
@@ -97,6 +107,7 @@ function tower(k) {
     if (open) { sash(k, cross, {paint: 0x4a2419}); k.add('plaster', box(.16, 2.1, .16), OCHRE, cross.u, 6.45, -.04); k.add('plaster', box(1.5, .16, .16), OCHRE, cross.u, 6.65, -.04); }
     k.sub(-.45, 0, .45, 0, () => { corbels(k, T + .9, 5, 11.2, top); k.add('plaster', box(T + 1.1, .2, .7), OCHRE, T / 2 + .45, top + .1, -.2); k.add('plaster', box(T + 1.4, .16, .8), OCHRE, T / 2 + .45, top + .27, -.12); });
   }));
+  porch(k);
   // Corner piers in sandstone, as below the arcades.
   for (const [u, d] of [[.55, -.55], [T - .55, -.55], [T - .55, -T + .55]]) { k.add('plaster', box(1.1, 1.36, 1.1), OCHRE, u, .68, d); k.add('plaster', box(1.24, .16, 1.24), OCHRE, u, 1.42, d); k.solid(u - .55, u + .55, d - .55, d + .55, undefined, 4); }
   k.add('concrete', box(T + .4, .2, T + .4), 0xe8e4da, T / 2, top - .3, -T / 2); k.add('plaster', box(T - .3, .25, T - .3), SHADE, T / 2, 4.4, -T / 2); for (const x of [1.5, 3.4]) k.bar('paint', [T / 2 + x, top, -T / 2], [T / 2 + x, top + 3.2 + x, -T / 2], .03, 0xd4d6d8);
@@ -219,10 +230,10 @@ export function build(scene) {
   parcels('row', -.15, [9, 8, 9.5, 9, 7, 10], (P, i) => parcelsOf(P, [18, 20], (Q, j) => house(k, Q, {...look, levels: j ? 1 + (i % 2) : row[i][0], paint: row[i][1], shutters: row[i][2], balconies: row[i][3], shops: !j, seed: 50 + i * 3 + j, storey: 3.05 + .1 * (i % 3)})));
   parcels('gap', -1.45, [1], P => house(k, P, {...look, levels: 1, seed: 71}));
   for (const [x, y, L, D, a, style] of CHAPEL_BLOCK) house(k, rect(x, y, L, D, a), {front: a - Math.PI / 2, ...style});
-  square(k); fishing(k); apron(k); shoreRoad(k); piers(k); waterfront(k); arion(k, Math.max(LEVEL, ground(ARION[0], ARION[1]))); k.build(scene, 'skala'); scene.getObjectByName('skala-paving').material = flags();
+  square(k); fishing(k); apron(k); shoreRoad(k); piers(k); waterfront(k); arion(k, Math.max(LEVEL, ground(ARION[0], ARION[1]))); motoLeo(k); k.build(scene, 'skala'); scene.getObjectByName('skala-paving').material = flags();
   buildPort({scene, painted: surface('paint'), bake, glow, lights, slab: matter('concrete', {world: true, relief: .18, tint: 0xbccbe6}), flags: flags(), tar: matter('asphalt', {world: true}), house: HOUSE});
   // After every house of Skala: the port's fronts have signs too.
-  buildSigns(scene);
+ 
 }
 // Two halves of a parcel, front and back.
 function parcelsOf(P, [a, b], draw) { const y = P.map(p => p[1]), hi = Math.max(...y), c = hi - (hi - Math.min(...y)) * a / (a + b); draw(cut(P, [0, -1], -c), 0); draw(cut(P, [0, 1], c), 1); }
@@ -309,8 +320,8 @@ function square(k) {
   for (const [X, Y, a, items] of [
     // Before the corner house, before the bank, along the shops south of the customs house.
     [-1796, -1.5, Math.PI / 4, [['r', 3.4, .8], ['r', 5, .8], ['c', 7.4, 2], ['r', 9.6, .8], ['r', 11.2, .8], ['c', 13.6, 2], ['r', 15.6, .8], ['r', 17, .8]]],
-    [-1788, -25, 2.47, [['c', 1.5, 2], ['t', 1.5, 1.4], ['c', 4.9, 2], ['t', 4.9, 1.4], ['c', 8.3, 2], ['t', 8.3, 1.4]]],
-    [-1770.4, -3.2, -1.88, [['r', .8, 1.1], ['c', 3.2, 2.3], ['r', 5.2, 1], ['r', 6.9, 1], ['t', 8.6, 1.6], ['t', 12.4, 1.6], ['c', 14, 2.6]]],
+    [-1788, -25, 2.47, [['c', 4.9, 2], ['c', 8.3, 2], ['c', 11.7, 2]]],
+    [-1770.4, -3.2, -1.88, [['r', .8, 1.1], ['c', 3.2, 2.3], ['r', 5.2, 1], ['r', 6.9, 1], ['c', 14, 2.6]]],
     [-1803, 45.5, 2.234, [['c', 0, 2], ['t', 0, 2], ['c', 3.4, 2], ['t', 3.4, 2], ['c', 6.8, 2], ['t', 6.8, 2], ['c', 10.2, 2], ['t', 10.2, 2]]],
   ]) k.at(X, Y, ground(X, Y) + .13, a, () => items.forEach(([what, u, d], q) => what === 'c' ? canopy(k, u, d) : what === 't' ? table(k, u + .02, d + .75, {seat: [0x2b64b8, 0x6b4a2e][q % 4 > 1 ? 1 : 0]}) : rack(k, u, d, q * 17 + Math.round(X))));
   // Iron posts along the street.

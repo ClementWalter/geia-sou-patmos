@@ -1,6 +1,6 @@
 // The staff of the shops: invented people who stand at their place, breathe, turn to whoever comes near and speak with a hand.
 import * as THREE from 'three';
-import {V, addSolid} from './world.js';
+import {V, addSolid, world} from './world.js';
 import {newBody, pose} from './figure.js';
 import {fading, band} from './fade.js';
 import {get} from './get.js';
@@ -28,23 +28,41 @@ function dress({shirt, shorts, hair, skin}) {
 }
 export const people = new Map();
 let floorAt = () => 0, speaker = null;
+// Metres a second of one who walks.
+const STRIDE = 1.2;
+// What of a person stops the walker: there while they stand at their own place.
+const hold = p => { p.solid = [[-.24, -.24], [.24, -.24], [.24, .24], [-.24, .24]].map(([u, v]) => [p.home[0] + u, p.home[1] + v]); addSolid(p.solid, p.z + 1.8, p.z - .5); };
+function release(p) { if (!p.solid) return; for (const cell of world.solids.values()) { const k = cell.findIndex(s => s.pts === p.solid); if (k >= 0) cell.splice(k, 1); } p.solid = null; }
 // Stands a person at a spot, facing `face`: 0 north, positive to the west.
 export function stand(scene, id, {x, y, face: a}, {tall = 1, verb, ...look} = LOOKS[id], person = null) {
   const body = newBody(dress(look)); if (!body) return null;
-  const z = floorAt(x, y), p = {id, x, y, z, a, face: a, show: 0, slow: 1 + .13 * people.size, body}; body.root.position.copy(V(x, y, z)); body.root.scale.setScalar(tall); body.root.visible = false;
+  const z = floorAt(x, y), p = {id, x, y, z, a, face: a, home: [x, y], way: null, phase: 0, show: 0, slow: 1 + .13 * people.size, body}; body.root.position.copy(V(x, y, z)); body.root.scale.setScalar(tall); body.root.visible = false;
   for (const m of Object.values(body.parts)) band(m, [0, 0], FADE);
-  addSolid([[-.24, -.24], [.24, -.24], [.24, .24], [-.24, .24]].map(([u, v]) => [x + u, y + v]), z + 1.8, z - .5); scene.add(body.root); people.set(id, p);
+  hold(p); scene.add(body.root); people.set(id, p);
   if (person) offer({at: () => [p.x, p.y, p.z], reach: 3, verb, act: () => { speaker = id; talk(id, person); }}); return p;
 }
 export async function buildPeople(scene, floor) { floorAt = floor; const all = await (await get('data/people.json')).json(); for (const id in all) if (LOOKS[id] && all[id].x !== undefined) stand(scene, id, all[id], LOOKS[id], all[id]); }
 const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
+/* Walks somebody straight to x, y, to face `face` there; resolves once arrived. A new walk ends the one under way, which then resolves too.
+   They stop nobody until they are back at their own place. */
+export function walkTo(id, x, y, face) {
+  const p = people.get(id); if (!p) return Promise.resolve();
+  p.way?.done(); release(p);
+  return new Promise(done => { p.way = {x, y, face, done}; });
+}
+// A step of a walk; the pace it is made at.
+function stride(p, dt) {
+  const {x, y, face, done} = p.way, dx = x - p.x, dy = y - p.y, left = Math.hypot(dx, dy), step = STRIDE * dt;
+  if (left <= step) { Object.assign(p, {x, y, a: face, way: null}); if (Math.hypot(x - p.home[0], y - p.home[1]) < .05) hold(p); done(); return 0; }
+  p.x += dx / left * step; p.y += dy / left * step; p.face = turnTo(p.face, Math.atan2(-dx, dy), Math.min(1, 10 * dt)); p.phase += step * 4.1; return STRIDE;
+}
 // Moves the people within sight of `near`, the walker.
 export function livePeople(t, dt, near) {
   const who = talking() ? speaker : null;
   for (const p of people.values()) {
-    const away = Math.hypot(p.x - near.x, p.y - near.y), {root, parts} = p.body; root.visible = away < FADE[1]; if (!root.visible) continue;
+    const pace = p.way ? stride(p, dt) : 0, away = Math.hypot(p.x - near.x, p.y - near.y), {root, parts} = p.body; root.visible = away < FADE[1]; if (!root.visible) continue;
     const dx = near.x - p.x, dy = near.y - p.y, heed = who === p.id || Math.hypot(dx, dy) < HEED;
-    p.face = turnTo(p.face, heed ? Math.atan2(-dx, dy) : p.a, Math.min(1, 3 * dt)); p.show += ((who === p.id ? 1 : 0) - p.show) * Math.min(1, 4 * dt); root.rotation.y = p.face;
-    pose(p.body, {phase: 0, pace: 0, run: 0, swim: 0, stroke: 0, air: 0, time: t * p.slow + 7 * p.slow, show: p.show}); for (const m of Object.values(parts)) m.castShadow = away < SHADOW;
+    root.position.copy(V(p.x, p.y, p.z)); if (!pace) p.face = turnTo(p.face, heed ? Math.atan2(-dx, dy) : p.a, Math.min(1, 3 * dt)); p.show += ((who === p.id ? 1 : 0) - p.show) * Math.min(1, 4 * dt); root.rotation.y = p.face;
+    pose(p.body, {phase: p.phase, pace, run: 0, swim: 0, stroke: 0, air: 0, time: t * p.slow + 7 * p.slow, show: p.show}); for (const m of Object.values(parts)) m.castShadow = away < SHADOW;
   }
 }

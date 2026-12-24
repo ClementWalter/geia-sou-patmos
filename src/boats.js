@@ -7,6 +7,8 @@ import {FLEET, skiff, body, deck, draw, house, line, lines} from './hulls.js';
 import {buildCars, park, showCars, PAINT} from './cars.js';
 import {BERTH as QUAY, clearOf} from './voyage.js';
 import {ferryTrips, sailFerry, FOOT} from './ferry.js';
+import {buildLaertis, sailLaertis, laertisTrips} from './grikos/laertis.js';
+import {clearOf as clearOfTour} from './grikos/tour.js';
 import {SKIFF, launch, sail, float, way, ashore as landing} from './helm.js';
 import {Wake} from './wake.js';
 import {avatar} from './figure.js';
@@ -39,7 +41,7 @@ export function berth(front, kinds, {gap = 1.2, from = 0, to = 1e9, seed = 1, sk
 const HALF = Math.PI / 2, TINT = new THREE.Color(), O = new THREE.Object3D(); O.rotation.order = 'YXZ';
 // Boats around x, y and in the sight of `camera` ride the swell; those a stone's throw away cast shadows.
 export function rockBoats(t, x, y, camera) {
-  watch(camera); sailFerry(); if (own?.helm) { const h = own.helm; trail.follow(h.x - 2.3 * Math.cos(h.a), h.y - 2.3 * Math.sin(h.a), h.a, way(h), t); } else trail.fade(t);
+  watch(camera); sailFerry(); sailLaertis(); if (own?.helm) { const h = own.helm; trail.follow(h.x - 2.3 * Math.cos(h.a), h.y - 2.3 * Math.sin(h.a), h.a, way(h), t); } else trail.fade(t);
   for (const k in crews) crews[k].begin();
   for (const b of boats) {
     const d = Math.hypot(b.x - x, b.y - y); if (d > 2600) continue;
@@ -61,7 +63,7 @@ export function anchorFleet(quays) {
   // At anchor in the bays, 22 to 95 m off the shore, all heading to the wind.
   let n = 0;
   for (const [bx, cy, count, rad] of [[-1640, 330, 20, 330], [-120, -2310, 16, 210], [-640, 960, 10, 170], [-620, 2100, 8, 150], [-1390, -4960, 3, 130], [200, 3010, 9, 200], [-60, -3130, 4, 130], [130, -2330, 6, 120]]) for (let k = 0, got = 0; k < 400 && got < count; k++) {
-    const x = bx + (hash(k, bx) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, d = -shore(x, y), t = hash(k, 3); if (d < (t < .5 ? 34 : 18) || d > 110 || Math.hypot(x - FERRY[0], y - FERRY[1]) < 80 || quays.some(q => q.poly.some(p => Math.hypot(p[0] - x, p[1] - y) < 22)) || boats.some(b => Math.hypot(b.x - x, b.y - y) < 18) || clearOf(x, y) < 28) continue;
+    const x = bx + (hash(k, bx) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, d = -shore(x, y), t = hash(k, 3); if (d < (t < .5 ? 34 : 18) || d > 110 || Math.hypot(x - FERRY[0], y - FERRY[1]) < 80 || quays.some(q => q.poly.some(p => Math.hypot(p[0] - x, p[1] - y) < 22)) || boats.some(b => Math.hypot(b.x - x, b.y - y) < 18) || clearOf(x, y) < 28 || clearOfTour(x, y) < 22) continue;
     got++; n++; moor(t < .34 ? ['sloop', 'cutter', 'ketch'][n % 3] : t < .5 ? ['trawler', 'navy', 'red'][n % 3] : ['blue', 'white', 'speed', 'aqua', 'yellow', 'blue'][n % 6], x, y, 1.2 + (hash(k, 6) - .5) * .5);
   }
   moor('blue', -110, -2219, 2.2); moor('white', -93, -2214, -1.1); moor('speed', -66, -2211, -1.2);
@@ -115,7 +117,7 @@ function moorings(scene) {
 export function build(scene) {
   BEACH.forEach(([x, y, a], k) => { const z = ground(x, y); if (shore(x, y) > 3 && steep(x, y) < .12 && !blocked(x, y, z, 2)) park('car', x, y, z, a, PAINT[k % PAINT.length]); });
   if (ashore.length) hauled = new Crowd(scene, 'fleet-skiff', [40, 400].map((reach, level) => [draw(skiff, level), reach]), ashore.length, true);
-  ferry = buildFerry(scene); buildCars(scene); moorings(scene);
+  ferry = buildFerry(scene); buildLaertis(scene); buildCars(scene); moorings(scene);
   for (const kind in FLEET) { const n = boats.filter(b => b.kind === kind).length; if (n) crews[kind] = new Crowd(scene, 'fleet-' + kind, [70, 320, 2600].map((reach, level) => [draw(FLEET[kind][0], level), reach]), n); }
 }
 
@@ -132,7 +134,7 @@ function side(b, me) { const c = Math.cos(b.a), s = Math.sin(b.a), dx = me.x - b
 function lift(pts) { for (const list of world.solids.values()) { const k = list.findIndex(s => s.pts === pts); if (k >= 0) list.splice(k, 1); } }
 /* Lets `me` board the small boat, steer it and step ashore, and take the ferry; `floor(x, y)` is the height a walker stands at, `say(title, text)` shows a word. */
 export function embark(me, floor, say) {
-  ferryTrips(me, floor, ferry, lift, say);
+  ferryTrips(me, floor, ferry, lift, say); laertisTrips(me, floor, say).catch(e => console.error(e));
   if (!own) return; const b = own, sea = {
     open: (x, y) => floor(x, y) < WATER - .3 && !blocked(x, y, WATER, .15, 1.5),
     stand(x, y) { const z = floor(x, y); return z > WATER - .4 && z < WATER + 1.7 && !blocked(x, y, z, .35) ? z : null; }};

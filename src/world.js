@@ -1,4 +1,6 @@
 // The island: relief, shore, photo chunks, roads. Local metres, x east, y north, z up.
+import {lean} from './lean.js';
+import {PHONE, reindex} from './spare.js';
 import * as THREE from 'three';
 import {matter, layers, MATTER, LAYERS} from './materials.js';
 import {roadTexture} from './textures.js';
@@ -18,10 +20,10 @@ export const daylight = {value: 1}, eye = {value: new THREE.Vector3()}, clock = 
 export const world = {};
 // Bytes of a gzip file, or the bytes themselves when the server has opened it already.
 async function unpack(b) { const [p, q] = new Uint8Array(b, 0, 2); return p === 0x1f && q === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; }
-// Grid number k of world/island.bin, nx by ny: low bytes, then high bytes, of folded differences from the plane through the neighbours to the left and below (tools/grids.py).
-export function grid(bytes, k, nx, ny, unit) {
-  const n = nx * ny, at = 2 * n * k, out = new Float32Array(n), row = new Int32Array(nx);
-  for (let j = 0, q = 0; j < ny; j++) for (let i = 0, along = 0; i < nx; i++, q++) { const z = bytes[at + q] | bytes[at + n + q] << 8; along += (z >> 1) ^ -(z & 1); out[q] = (row[i] += along) * unit; }
+// Grid number k of world/island.bin, nx by ny: low bytes, then high bytes, of folded differences from the plane through the neighbours to the left and below (tools/grids.py). Whole numbers, as in the file: millions of nodes.
+export function grid(bytes, k, nx, ny) {
+  const n = nx * ny, at = 2 * n * k, out = new Int16Array(n), row = new Int32Array(nx);
+  for (let j = 0, q = 0; j < ny; j++) for (let i = 0, along = 0; i < nx; i++, q++) { const z = bytes[at + q] | bytes[at + n + q] << 8; along += (z >> 1) ^ -(z & 1); out[q] = row[i] += along; }
   return out;
 }
 // Settled once the relief is here or has failed: what the start does not wait for leaves the line free until then.
@@ -29,7 +31,7 @@ let told; export const arrived = new Promise(done => { told = done; });
 export async function loadWorld() {
   const [doc, bin, around] = await Promise.all([get('world/world.json').then(r => r.json()), get('world/island.bin').then(r => r.arrayBuffer()).finally(told), get('world/around.bin').then(r => r.arrayBuffer())]);
   const raw = new Uint8Array(await unpack(bin));
-  Object.assign(world, doc, {h: grid(raw, 0, doc.nx, doc.ny, .1), shore: grid(raw, 1, doc.nx, doc.ny, .1), far: new Int16Array(around)});
+  Object.assign(world, doc, {h: grid(raw, 0, doc.nx, doc.ny), shore: grid(raw, 1, doc.nx, doc.ny), far: new Int16Array(around)});
   world.has = new Set(doc.chunks.map(c => c.join('_')));
   world.solids = new Map();
   doc.houses.forEach((b, i) => {
@@ -38,8 +40,8 @@ export async function loadWorld() {
   });
   return world;
 }
-// Heights at the nodes, metres; world.h holds decimetres.
-const node = (i, j) => world.h[Math.max(0, Math.min(world.ny - 1, j)) * world.nx + Math.max(0, Math.min(world.nx - 1, i))] / 10;
+// Heights at the nodes, metres; world.h holds centimetres, world.shore decimetres.
+const node = (i, j) => world.h[Math.max(0, Math.min(world.ny - 1, j)) * world.nx + Math.max(0, Math.min(world.nx - 1, i))] / 100;
 // Ground height at a point, on the very triangles the terrain draws.
 export function ground(x, y) {
   const fx = (x - world.bounds[0]) / world.step, fy = (y - world.bounds[2]) / world.step, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
@@ -51,7 +53,7 @@ export function ground(x, y) {
 export function shore(x, y) {
   const fx = Math.max(0, Math.min(world.nx - 1.001, (x - world.bounds[0]) / world.step)), fy = Math.max(0, Math.min(world.ny - 1.001, (y - world.bounds[2]) / world.step));
   const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * world.nx + i, s = world.shore;
-  return (s[k] * (1 - u) + s[k + 1] * u) * (1 - v) + (s[k + world.nx] * (1 - u) + s[k + world.nx + 1] * u) * v;
+  return ((s[k] * (1 - u) + s[k + 1] * u) * (1 - v) + (s[k + world.nx] * (1 - u) + s[k + world.nx + 1] * u) * v) / 10;
 }
 export function inPoly(x, y, pts) {
   let c = false;
@@ -348,7 +350,7 @@ ${world.rugged.filter(w => !w[3]).map(([x, y, r]) => `  untilled = max(untilled,
 export const chunks = new Map();
 let overview, wholeBox;
 // Phones hold the photos at half size.
-const SMALL = matchMedia('(pointer: coarse)').matches;
+const SMALL = matchMedia('(pointer: coarse)').matches, SIDE = lean ? 512 : 1024;
 // Nodes between two vertices of a far chunk; side of a tile in cells; spacings of a tile by its distance; depth (m) of the skirts that close the joints.
 const COARSE = 4, TILE = 50, SPACINGS = [[1, SMALL ? 260 : 420], [2, SMALL ? 600 : 1000], [5, 1e9]], SKIRT = 9;
 const plans = new Map();
@@ -372,7 +374,7 @@ function* moulding(c, s) {
   // Paused every few points, a whole row being longer than a frame can spare.
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     if (i % 24 === 0) yield;
-    const k = j * W + i, I = i0 + i * s, J = j0 + j * s, dx = (node(I - s, J) - node(I + s, J)) / (2 * unit), dy = (node(I, J - s) - node(I, J + s)) / (2 * unit), l = Math.hypot(dx, dy, 1), x = X + i * unit, y = Y + j * unit, off = world.shore[Math.min(world.ny - 1, J) * world.nx + Math.min(world.nx - 1, I)], [w, pebbles, sand] = beach(x, y), tone = w > 1 ? sand : shoreRock(x, y);
+    const k = j * W + i, I = i0 + i * s, J = j0 + j * s, dx = (node(I - s, J) - node(I + s, J)) / (2 * unit), dy = (node(I, J - s) - node(I, J + s)) / (2 * unit), l = Math.hypot(dx, dy, 1), x = X + i * unit, y = Y + j * unit, off = world.shore[Math.min(world.ny - 1, J) * world.nx + Math.min(world.nx - 1, I)] / 10, [w, pebbles, sand] = beach(x, y), tone = w > 1 ? sand : shoreRock(x, y);
     pos.set([x, node(I, J), -y], 3 * k); nor.set([dx / l, 1 / l, -dy / l], 3 * k); tw.set([homes(i, j), off, pebbles, w], 4 * k); st.set([tone >> 16, tone >> 8 & 255, tone & 255, off > 4 ? 255 * craggy(x, y) : 0], 4 * k);
   }
   const hem = (to, from) => { for (let q = 0; q < 3; q++) { pos[3 * to + q] = pos[3 * from + q] - (q === 1 ? SKIRT : 0); nor[3 * to + q] = nor[3 * from + q]; } for (let q = 0; q < 4; q++) { tw[4 * to + q] = tw[4 * from + q]; st[4 * to + q] = st[4 * from + q]; } };
@@ -396,7 +398,7 @@ function refineChunk(c, x, y) {
   const side = TILE * world.step, W = world.chunk / world.step + 1, pick = c.dry.map(([a, b]) => { const u = c.cx * world.chunk + (a + .5) * side, v = c.cy * world.chunk + (b + .5) * side, d = Math.hypot(Math.max(0, Math.abs(x - u) - side / 2), Math.max(0, Math.abs(y - v) - side / 2)); return SPACINGS.find(([, r]) => d < r)[0]; });
   const cut = pick.join(''); if (c.cut === cut) return; c.cut = cut;
   const parts = c.dry.map(([a, b], k) => tilePlan(W, TILE, a, b, pick[k])), all = new Uint16Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
-  c.m.geometry.setIndex(new THREE.BufferAttribute(all, 1)); c.m.visible = all.length > 0;
+  reindex(c.m.geometry, new THREE.BufferAttribute(all, 1)); c.m.visible = all.length > 0;
 }
 // The tiles of the near chunks follow the walker: every node close by, fewer farther off.
 function refine(x, y) { seen[0] = x; seen[1] = y; for (const c of chunks.values()) if (c.near && !works.has(c)) refineChunk(c, x, y); }
@@ -414,16 +416,18 @@ const chunkDist = (c, x, y) => { const s = world.chunk / 2; return Math.hypot(Ma
 // Photos on their way to the card, a strip of rows per frame: one sent whole holds a frame for 40 ms.
 const pouring = [], ROWS = 128, strip = new THREE.Box2(), row = new THREE.Vector2();
 export function pour(renderer) {
+  while (pouring[0] && !pouring[0].wanted()) { const {to, done} = pouring.shift(); done(to); }
   const next = pouring[0]; if (!next) return; const {to, from, done} = next, {width: w, height: h} = from.image;
   if (!next.y) { to.source.dataReady = false; to.needsUpdate = true; renderer.initTexture(to); }
   // The smaller copies are made with the last strip.
   const y = next.y, end = Math.min(h, y + ROWS); to.generateMipmaps = end === h; strip.min.set(0, y); strip.max.set(w, end); renderer.copyTextureToTexture(from, to, strip, row.set(0, y));
-  next.y = end; if (end === h) { pouring.shift(); done(to); }
+  // The card holds the photo now: on a phone the decoded copy, megabytes outside the script's heap, is given back.
+  next.y = end; if (end === h) { pouring.shift(); if (PHONE) from.image.close(); done(to); }
 }
-async function photo(url) {
+async function photo(url, wanted) {
   const r = await get(url);
-  const t = new THREE.Texture(await createImageBitmap(await r.blob(), {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...SMALL && {resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high'}}));
-  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const from = new THREE.Texture(t.image); return new Promise(done => pouring.push({to: t, from, y: 0, done}));
+  const t = new THREE.Texture(await createImageBitmap(await r.blob(), {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(SMALL || lean) && {resizeWidth: SIDE, resizeHeight: SIDE, resizeQuality: 'high'}}));
+  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const from = new THREE.Texture(t.image); return new Promise(done => pouring.push({to: t, from, y: 0, wanted, done}));
 }
 const drain = t => { t.dispose(); t.image.close(); };
 // Chunks coming near get their photo and `fill` adds their trees and roads; those left behind give them back.
@@ -434,7 +438,7 @@ export function streamChunks(x, y, fill, drop) {
     if (d < NEAR && !c.near) {
       if (d > 150) { if (!turn) continue; turn = false; }
       c.near = true; if (d > 150) works.set(c, moulding(c, 1)); else mould(c, 1);
-      photo(`world/chunks/${c.cx}_${c.cy}.jpg`).then(t => {
+      photo(`world/chunks/${c.cx}_${c.cy}.jpg`, () => c.near).then(t => {
         if (!c.near || c.photo) return drain(t);
         c.photo = t; const u = c.m.material.userData.u; u.uMap.value = t; u.uBox.value = new THREE.Vector4(c.cx * world.chunk, c.cy * world.chunk, world.chunk, world.chunk);
       }).catch(e => console.warn(e));

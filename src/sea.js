@@ -5,6 +5,7 @@ import {world, NOISE, WATER, clock, beach, shore} from './world.js';
 import {uSun, uSunLight, uNight, uLut, SKY} from './sky.js';
 import {behind, depthDefines, DEPTH, HAZE} from './render.js';
 import {buildWakes} from './wake.js';
+import {once} from './spare.js';
 import {waveTile, swell, broad, lined, MEADOW, FIELDS, FALL} from './waves.js';
 
 const CELL = 50;
@@ -13,10 +14,10 @@ function coast() {
   const {nx, ny, step} = world, [x0, x1, y0, y1] = world.bounds, data = new Uint16Array(nx * ny * 2), half = THREE.DataUtils.toHalfFloat, open = half(127), low = half(-3);
   for (let k = 0; k < nx * ny; k++) {
     // Deep water and dry land have no detail to carry.
-    const s = world.shore[k]; if (s <= -127) { data[2 * k] = open; data[2 * k + 1] = low; continue; }
-    data[2 * k] = half(-s); data[2 * k + 1] = half(Math.max(-6, Math.min(12, world.h[k] / 10)));
+    const s = world.shore[k] / 10; if (s <= -127) { data[2 * k] = open; data[2 * k + 1] = low; continue; }
+    data[2 * k] = half(-s); data[2 * k + 1] = half(Math.max(-6, Math.min(12, world.h[k] / 100)));
   }
-  const map = new THREE.DataTexture(data, nx, ny, THREE.RGFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
+  const map = once(new THREE.DataTexture(data, nx, ny, THREE.RGFormat, THREE.HalfFloatType)); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
   return {map, box: new THREE.Vector4(x0 - step / 2, y0 - step / 2, x1 - x0 + step, y1 - y0 + step)};
 }
 // What the nearest coast is like, by cells: wind and swell let in, sand, pebbles, broad sands that go on under the water.

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {world, ground, addSolid, blocked, hash, inPoly, segDist, ramp, town, onRoad, eye} from './world.js';
 import {deck} from './roads.js';
-import {Kit, along, grow, rect, signed, facade, lit} from './kit.js';
+import {Kit, Row, along, grow, rect, signed, facade, lit} from './kit.js';
 import tex from '../assets/tex/index.js';
 import {light} from './sky.js';
 import {arrive, fading} from './fade.js';
@@ -191,7 +191,7 @@ const open = (x, y) => OPEN.some(([a, b, r]) => Math.hypot(a - x, b - y) < r);
 const BASE = tex.plaster.mean, mean = name => tex[name]?.mean ?? BASE;
 // All matters in one sheet of plaster, their mean colour carried by the vertices.
 class FarKit extends Kit {
-  constructor() { super(); this.views = new Map(); this.all = {p: [], n: [], c: [], uv: [], i: [], k: [1, 1, 1]}; this.sheets.set('plaster', this.all); this.marks = []; }
+  constructor() { super(); this.views = new Map(); this.all = {p: new Row(), n: new Row(), c: new Row(), uv: new Row(), i: [], k: [1, 1, 1]}; this.sheets.set('plaster', this.all); this.marks = []; }
   // Triangles of one level of detail only: 0 for the middle distance, 1 for beyond.
   as(level, draw) { const from = this.all.i.length; draw(); this.marks.push([from, this.all.i.length, level]); }
   // Index of a stretch of the sheet as a level shows it.
@@ -575,7 +575,7 @@ function* square(q, late) {
   const kit = new FarKit(), ranges = [], flowers = [], own = []; if (!jobs.has(q)) return;
   for (const c of q.cells) { const night = kit.sheet('lit').i, from = [kit.all.i.length, night.length]; c.flowers = []; c.pots = []; c.lanterns = []; loose = own; for (const _ of drawing(kit, c, false)) { yield; loose = own; } ranges.push([from, [kit.all.i.length, night.length]]); flowers.push(...c.flowers, ...c.pots.map(([a, b, k]) => [a, b, ground(a, b) + .85 * (.8 + .5 * k), .33 + .2 * k, .6 + k * .4])); }
   const levels = {plaster: [], lit: []}; for (const name of ['plaster', 'lit']) for (const n of [0, 1]) { const at = [], index = []; for (const [a, z] of ranges) { const from = index.length; for (const i of name === 'lit' ? kit.sheet(name).i.slice(a[1], z[1]) : kit.level(n, a[0], z[0])) index.push(i); at.push([from, index.length]); yield; } levels[name].push({index: new Uint32Array(index), at}); yield; }
-  const g = new THREE.Group(); g.userData.houses = 'far'; kit.meshes(g); yield;
+  const g = new THREE.Group(); g.userData.houses = 'far'; kit.meshes(g); for (const m of g.children) m.geometry.index.setUsage(THREE.DynamicDrawUsage); yield;
   const f = {x: q.x, y: q.y, level: 0, cells: q.cells, parts: g.children.map(m => ({m, levels: levels[m.name]}))}; mask(f); farCells.push(f); for (const c of q.cells) c.far = f;
   for (const m of g.children) { fading(m.material); if (late) arrive(m); } houses.add(g); buildFlowers(flowers); hung.push(...own); loose = []; jobs.delete(q); if (!jobs.size) for (const s of hung.splice(0)) addSolid(s.pts, s.z, s.base);
 }

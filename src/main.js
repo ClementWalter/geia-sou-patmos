@@ -1,7 +1,9 @@
 // Patmos on foot: game loop, walker, scooter, camera, discoveries.
 import * as THREE from 'three';
+import {PHONE} from './spare.js';
 import {world, loadWorld, arrived as relief, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, mouldOn, pour, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
 import {createView} from './render.js';
+import {lean, killed, watch} from './lean.js';
 import {setHour, light} from './sky.js';
 import {hideBehindHills} from './skyline.js';
 import {arrive} from './fade.js';
@@ -36,7 +38,7 @@ import {talkView} from './talkview.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, touch = matchMedia('(pointer: coarse)').matches;
 const EYE = 1.6, SWIM = 1.3, WALK = 2.1, RUN = 6.2, SAVE = 'patmos-a-pied';
-const picture = createView($('#view'), touch), {renderer} = picture;
+const picture = createView($('#view'), touch, lean), {renderer} = picture;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .15, 90000), town = new THREE.Group(); scene.add(town);
 const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
 
@@ -114,7 +116,11 @@ function aim(dt) {
 let cardTimer;
 function say(title, text) { const c = $('#card'); c.replaceChildren(Object.assign(document.createElement('b'), {textContent: title}), text || ''); c.classList.add('on'); clearTimeout(cardTimer); cardTimer = setTimeout(() => c.classList.remove('on'), 3500 + 45 * (text || '').length); }
 const goal = () => guided() ?? stage(), stage = () => places.story.map(id => places.places.find(p => p.id === id)).find(p => !me.seen.has(p.id));
-const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, ...wayOf(me)?.home?.(me), seen: [...me.seen], rung: [...me.rung], scooter: me.scooter, parked: me.parked, rent: hired(), pocket: pocket.all()})); } catch { /* the walk goes on without a memory */ } };
+const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, ...wayOf(me)?.home?.(me), seen: [...me.seen], rung: [...me.rung], scooter: me.scooter, way: me.way, at: [me.x, me.y, me.face], parked: me.parked, rent: hired(), pocket: pocket.all()})); } catch { /* the walk goes on without a memory */ } };
+// A phone short of memory takes the graphics context away: the walk starts again where it was, on the lightest tier, once. Other machines still hold all that was on the card, and three.js sends it anew.
+if (PHONE) renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (picture.tier === 'low') return; if (me.playing) store(); const url = new URL(location.href); url.searchParams.set('tier', 'low'); location.replace(url); });
+// Back at the wheel, where a page killed by the phone left it; from a boat one starts again on the shore.
+function remount({way, at: [x, y, face] = []}) { if (way === 'scooter') rideScooter(); else if (way === 'car' && Number.isFinite(x)) ways.car.again(me, x, y, face); }
 function score() { $('#score').textContent = ''; $('#score').append(t('places', {a: me.seen.size, b: places.places.length}), document.createElement('br'), t('bells', {a: me.rung.size, b: world.chapels.length}), document.createElement('br'), t('clock', {h: String(Math.floor(me.hour)).padStart(2, '0'), m: String(Math.floor(me.hour % 1 * 6) * 10).padStart(2, '0')})); }
 // Greek names in Latin letters.
 const PAIRS = {ου: 'ou', αι: 'ai', ει: 'ei', οι: 'oi', γγ: 'ng', μπ: 'b', ντ: 'd', θ: 'th', χ: 'ch', ψ: 'ps', ξ: 'x', α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ο: 'o', π: 'p', ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', ω: 'o'};
@@ -190,7 +196,7 @@ const lamps = Array.from({length: 4}, () => new THREE.PointLight(0xffb566, 0, 14
 function lightLamps() { const near = light.night > .05 ? lights.map(p => [Math.hypot(p[0] - me.x, p[1] - me.y), p]).filter(q => q[0] < 45).sort((a, b) => a[0] - b[0]) : []; lamps.forEach((l, i) => { l.intensity = near[i] ? 14 * light.night * ramp(45, 32, near[i][0]) : 0; if (near[i]) l.position.copy(V(...near[i][1])); }); }
 let last = 0, tick = 0; const facing = new THREE.Vector3();
 // Chunks around the walker, then what is dressed around the eye: each part in a frame of its own while walking, all at once by `stream`.
-function streamNear() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; /* Walls and plants join later, softly. */ p.addEventListener('childadded', e => arrive(e.child)); later.settled(c.x, c.y, 500).then(() => c.parts === p && layStones(c, p)).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); }
+function streamNear() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; /* Walls and plants join later, softly. */ p.addEventListener('childadded', e => arrive(e.child)); later.settled(c.x, c.y, 500).then(() => c.parts === p && layStones(c, p)).then(() => c.parts === p && plantChunk(c, p)).catch(e => console.warn(e)); }, c => { /* Each has a geometry of its own, the copies' buffers besides. */ c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.lumps = c.trees = c.rocks = c.walls = null; }); }
 const DRESS = [() => dressRoads(town, chunks, me.x, me.y), () => dressTrees(scene, chunks, me.x, me.y), () => dressRocks(scene, chunks, me.x, me.y), () => dressGround(scene, me.x, me.y), () => dressShingle(scene), () => dressLitter(scene)];
 function stream() { later.finish(0, 0, Infinity); admitAll(); streamNear(); for (const f of DRESS) f(); }
 export function frame(dt) {
@@ -206,7 +212,7 @@ export function frame(dt) {
   else aim(dt);
   setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z, camera); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
   // Behind the film the ground is shaped in larger slices, and one picture in ten is drawn.
-  mouldOn(me.playing ? .8 : 12); later.some(me.playing ? 4 : 12, me.x, me.y); admit(renderer, camera, clock.value); pour(renderer); const turn = ++tick % 12; if (turn === 0) streamNear(); else DRESS[[2, 4, 6, 8, 10, 11].indexOf(turn)]?.(); if (turn === 0) { lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: steering(me) ? wayOf(me).engine ?? .07 : 0, rev: wayOf(me)?.rev?.(me) ?? 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 600 === 0 && me.playing) store();
+  mouldOn(me.playing ? .8 : 12); later.some(me.playing ? 4 : 12, me.x, me.y); admit(renderer, camera, clock.value); pour(renderer); const turn = ++tick % 12; if (turn === 0) streamNear(); else DRESS[[2, 4, 6, 8, 10, 11].indexOf(turn)]?.(); if (turn === 0) { lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: steering(me) ? wayOf(me).engine ?? .07 : 0, rev: wayOf(me)?.rev?.(me) ?? 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 180 === 0 && me.playing) store();
   if (me.playing) { if (tick % 6 === 0) lookAround(me); pointOut(camera); compass(); speed(me); minimap(me, marks()); } hideBehindHills(scene, ground, camera.position); if (me.playing || game.view || tick % 10 === 0) picture.draw(scene, camera);
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (game.paused) return; frame(dt); if (dt < .05) picture.pace(dt); }
@@ -218,7 +224,7 @@ async function boot() {
   const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
   picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
-  land(...here); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); }
+  land(...here); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); if (killed) remount(saved); }
   if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
 }
@@ -228,7 +234,7 @@ const roll = () => rolling ??= new Promise(r => { if (still) return r(); film.ad
 // On a thin line, told by the time three.js took, the still picture holds until the island has arrived.
 const lib = performance.getEntriesByType('resource').find(e => e.name.includes('three.module')), thin = lib && lib.transferSize > 0 && lib.responseEnd - lib.responseStart > 60; if (!thin) roll();
 function endFilm() { film.classList.add('off'); setTimeout(() => { film.pause(); film.replaceChildren(); film.load(); film.hidden = true; }, 1300); }
-function play() { sound.startSound(); me.playing = true; endFilm(); $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); startCommands(touch); if (!me.seen.size) say(t('title'), t('arrive')); }
+function play() { watch(); sound.startSound(); me.playing = true; endFilm(); $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); startCommands(touch); if (!me.seen.size) say(t('title'), t('arrive')); }
 $('#play').addEventListener('click', play);
 $('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; take(me, null); giveBack(); sendBack(); me.parked = null; pocket.fill([]); guide(null); land(...places.start); parkNear(); store(); play(); });
 export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, later, ground, discover, goal, openMap, offer, talk, talking, endTalk, deeds, pocket, guide, guided, nearby, ways, take: id => take(me, id), paused: false,

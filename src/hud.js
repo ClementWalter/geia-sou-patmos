@@ -2,12 +2,15 @@
 import {world, arrived} from './world.js';
 import {picture} from './get.js';
 import {steering} from './ways.js';
+import {PHONE} from './spare.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, KEPT = 'patmos-commandes';
 const SEA = '#2c6f8c', ROAD = '#f3e6c4', HOUSE = '#fffdf6', MARK = '#ffd27d';
 // Metres from the walker to the rim, on foot and riding; the drawn patch reaches 1.6 times further, so that it serves for a while.
 const NEAR = 190, FAR = 420, WIDE = 1.6;
-let sheet = null; arrived.then(() => picture('world/island.jpg')).then(im => { sheet = im; }, e => console.warn(e.message));
+// The picture of the island for the small map: on a phone at half size, whole it would weigh 24 MB decoded.
+const small = im => { if (!PHONE) return im; const c = document.createElement('canvas'); c.width = im.naturalWidth >> 1; c.height = im.naturalHeight >> 1; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c; };
+let sheet = null; arrived.then(() => picture('world/island.jpg')).then(im => { sheet = small(im); }, e => console.warn(e.message));
 const patch = document.createElement('canvas'), at = {x: 0, y: 0, reach: 0, px: 0};
 let boxes;
 
@@ -15,7 +18,7 @@ let boxes;
 function drawPatch(x, y, reach, px) {
   const half = reach * WIDE, k = px / 2 / reach, g = patch.getContext('2d'), [west, , , north] = world.bounds; patch.width = patch.height = Math.ceil(px * WIDE);
   g.fillStyle = SEA; g.fillRect(0, 0, patch.width, patch.height); g.scale(k, k); g.translate(half - x, half + y);
-  if (sheet) { const m = (world.bounds[1] - west) / sheet.naturalWidth; g.drawImage(sheet, west, -north, sheet.naturalWidth * m, sheet.naturalHeight * m); }
+  if (sheet) { const m = (world.bounds[1] - west) / sheet.width; g.drawImage(sheet, west, -north, sheet.width * m, sheet.height * m); }
   g.fillStyle = 'rgba(20,44,52,.22)'; g.fillRect(x - half, -y - half, 2 * half, 2 * half);
   boxes ??= world.roads.map(r => { const X = r.p.filter((_, i) => i % 2 === 0), Y = r.p.filter((_, i) => i % 2); return [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)]; });
   g.strokeStyle = ROAD; g.lineJoin = g.lineCap = 'round';

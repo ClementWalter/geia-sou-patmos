@@ -32,6 +32,13 @@ function receding(name, world) {
 }
 const material = (name, world, great) => { if (OWN[name]) return OWN[name]; const k = name + world + great; if (!made.has(k)) made.set(k, great ? receding(name, world) : matter(name, {vertexColors: true, world})); return made.get(k); };
 
+// A long list of numbers in half the room of a plain one; it is only added to and measured.
+export class Row {
+  constructor() { this.held = new Float32Array(3072); this.length = 0; }
+  push(...v) { if (this.length + v.length > this.held.length) { const more = new Float32Array(Math.ceil(1.5 * this.held.length)); more.set(this.held); this.held = more; } for (const x of v) this.held[this.length++] = x; }
+  // The numbers in an array of their own; the list is empty after that.
+  take() { const out = this.held.slice(0, this.length); this.held = new Float32Array(0); this.length = 0; return out; }
+}
 export class Kit {
   constructor({world = true, great = false} = {}) { this.world = world; this.great = great; this.sheets = new Map(); }
   sheet(name) { let s = this.sheets.get(name); if (!s) this.sheets.set(name, s = {p: [], n: [], c: [], uv: [], i: []}); return s; }
@@ -85,7 +92,7 @@ export class Kit {
   // Merged meshes, one per material.
   meshes(group = new THREE.Group(), {cast = true} = {}) {
     for (const [name, s] of this.sheets) {
-      if (!s.i.length) continue; const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', s.p, 3], ['normal', s.n, 3], ['color', s.c, 3], ['uv', s.uv, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setIndex(s.i);
+      if (!s.i.length) continue; const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', s.p, 3], ['normal', s.n, 3], ['color', s.c, 3], ['uv', s.uv, 2]]) g.setAttribute(k, v instanceof Row ? new THREE.BufferAttribute(v.take(), n) : new THREE.Float32BufferAttribute(v, n)); g.setIndex(s.i);
       const m = new THREE.Mesh(g, material(name, this.world, this.great)); m.name = name; m.castShadow = cast; m.receiveShadow = true; group.add(m);
     }
     return group;

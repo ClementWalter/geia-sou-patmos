@@ -46,7 +46,9 @@ const beside = me => [[Math.PI / 2, 1.5], [-Math.PI / 2, 1.5], [Math.PI, 2.5]].m
 function leave(me) { const to = beside(me); if (!to) return false; settle(); take(me, null); [me.x, me.y] = to; me.z = floorAt(...to); return true; }
 function enter(me) { lift(); const [x, y, , a] = row; take(me, 'car'); Object.assign(me, {x, y, z: floorAt(x, y), face: a - Math.PI / 2, yaw: a - Math.PI / 2}); wheel = 0; }
 
-ways.car = {step, eye: 1.55, back: me => 2.6 + Math.max(0, me.speed) * .1, pose: 'ride', seat: SEAT, steer: true, leave, out: 'do_carOut', slow: 2, draw, rev: me => 42 + 3.2 * Math.abs(me.speed), home: me => { const [x, y] = beside(me) ?? [me.x, me.y]; return {x, y, yaw: me.yaw}; }};
+ways.car = {step, eye: 1.55, back: me => 2.6 + Math.max(0, me.speed) * .1, pose: 'ride', seat: SEAT, steer: true, leave, out: 'do_carOut', slow: 2, draw, rev: me => 42 + 3.2 * Math.abs(me.speed), home: me => { const [x, y] = beside(me) ?? [me.x, me.y]; return {x, y, yaw: me.yaw}; },
+  // At the wheel again at a place where it was driven.
+  again(me, x, y, face) { Object.assign(row, [x, y, floorAt(x, y), face + Math.PI / 2]); enter(me); }};
 // Sets the car out; to be called before the cars are built.
 export function buildDrive(me, floor) {
   floorAt = floor; const [x, y, a] = HIRE.at; row = [x, y, floorAt(x, y), a, HIRE.paint, 0, 0]; if (!stands.has('car')) stands.set('car', []); stands.get('car').push(row); settle();

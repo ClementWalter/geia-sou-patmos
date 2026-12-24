@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {world, ground, shore, beach, town, blocked, addSolid, segDist, inPoly, hash, ramp} from './world.js';
 import {matter} from './materials.js';
+import {reindex} from './spare.js';
 
 const TAR = new Set(['secondary', 'tertiary', 'unclassified', 'residential']), PACE = 2.5, CELL = 20;
 // Height of each covering over the ground: where two overlap, the higher one shows.
@@ -350,5 +351,5 @@ export function dressRoads(scene, chunks, x, y) {
     const k = i + '_' + j; if (!works.has(k)) works.set(k, tileWork(i, j)); const parts = advance(works.get(k), d < 25 ? Infinity : SLICE); if (!parts) break;
     works.delete(k); const group = new THREE.Group(); for (const m of parts) group.add(m); scene.add(group); shown.set(k, {i, j, group}); changed = true; if (d >= 25) break;
   }
-  for (const c of chunks.values()) for (const m of c.parts?.children || []) if (m.userData.tiles && (changed || !m.userData.cut)) { m.userData.cut = true; m.geometry.setIndex([...m.userData.tiles].filter(([k]) => !shown.has(k)).flatMap(([, i]) => i)); }
+  for (const c of chunks.values()) for (const m of c.parts?.children || []) if (m.userData.tiles && (changed || !m.userData.cut)) { m.userData.cut = true; reindex(m.geometry, [...m.userData.tiles].filter(([k]) => !shown.has(k)).flatMap(([, i]) => i)); }
 }

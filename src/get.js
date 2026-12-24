@@ -1,5 +1,6 @@
 // Files of the game over a line that may fail for a moment.
 import * as THREE from 'three';
+import {show} from './spare.js';
 
 const WAIT = 600;
 // The response to a request, asked again after a pause when it fails; the error of the last try, if all of them do.
@@ -19,5 +20,5 @@ export async function picture(url) {
 }
 // A texture that shows its picture as soon as it is there; asked for once `after` is settled.
 export function texture(url, after) {
-  const t = new THREE.Texture(); Promise.resolve(after).then(() => picture(url)).then(im => { t.image = im; t.needsUpdate = true; }, e => console.warn(e.message)); return t;
+  const t = new THREE.Texture(); Promise.resolve(after).then(() => picture(url)).then(im => show(t, im), e => console.warn(e.message)); return t;
 }

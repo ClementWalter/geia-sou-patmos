@@ -61,9 +61,10 @@ L.depth.fragmentShader = L.depth.fragmentShader.replace('float fragCoordZ = 0.5 
 #endif`);
 
 // Quality by machine: `?tier=` wins, then touch screens and software renderers get the light one.
-export const TIERS = {high: {samples: 4, ratio: 1.5, ao: 14, near: 10, glow: 4}, mid: {samples: 2, ratio: 1, ao: 8, glow: 3}, phone: {samples: 0, ratio: 1.25, ao: 0, glow: 2}};
-export function pickTier(search, coarse, gpu) {
+export const TIERS = {high: {samples: 4, ratio: 1.5, ao: 14, near: 10, glow: 4}, mid: {samples: 2, ratio: 1, ao: 8, glow: 3}, phone: {samples: 0, ratio: 1.25, ao: 0, glow: 2}, low: {samples: 0, ratio: 1, ao: 0, glow: 2}};
+export function pickTier(search, coarse, gpu, spare = false) {
   const asked = new URLSearchParams(search).get('tier'); if (Object.hasOwn(TIERS, asked ?? '')) return asked;
+  if (spare) return 'low';
   return coarse || /swiftshader|llvmpipe|software/i.test(gpu) ? 'phone' : /intel/i.test(gpu) ? 'mid' : 'high';
 }
 // Sharpness to go on with after a stretch of frames of `ms` each, for a wish of 60 a second.
@@ -156,13 +157,13 @@ const edges = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2
     vec2 g = vec2(-((a + b) - (c + d)), (a + c) - (b + d)); g = clamp(g / (min(abs(g.x), abs(g.y)) + max((a + b + c + d) * 0.03125, 0.0078125)), -8.0, 8.0) * uPx;
     vec4 p = 0.5 * (texture2D(tMap, vUv - g / 6.0) + texture2D(tMap, vUv + g / 6.0)), q = 0.5 * p + 0.25 * (texture2D(tMap, vUv - g * 0.5) + texture2D(tMap, vUv + g * 0.5)); gl_FragColor = vec4(q.a < lo || q.a > hi ? p.rgb : q.rgb, 1.0); }`, {tMap: {value: null}, uPx: {value: new THREE.Vector2()}});
 
-export function createView(canvas, coarse) {
+export function createView(canvas, coarse, spare) {
   const probe = document.createElement('canvas').getContext('webgl2'), info = probe?.getExtension('WEBGL_debug_renderer_info'), gpu = info ? probe.getParameter(info.UNMASKED_RENDERER_WEBGL) : '', turned = !!probe?.getExtension('EXT_clip_control'); probe?.getExtension('WEBGL_lose_context')?.loseContext();
-  const tier = pickTier(location.search, coarse, gpu), T = TIERS[tier];
+  const tier = pickTier(location.search, coarse, gpu, spare), T = TIERS[tier];
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, stencil: false, reverseDepthBuffer: turned, logarithmicDepthBuffer: !turned, powerPreference: 'high-performance'});
   // three 0.170 leaves the depth range and its clear value as for a buffer that is not reversed.
   if (turned) { const gl = renderer.getContext(), clip = gl.getExtension('EXT_clip_control'); clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT); gl.clearDepth(0); }
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = tier === 'phone' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = tier === 'phone' || tier === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
   const half = {type: THREE.HalfFloatType, depthBuffer: false}, hdr = new THREE.WebGLRenderTarget(4, 4, {type: THREE.HalfFloatType, samples: T.samples}); hdr.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType);
   const ao = T.ao ? [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, {...half, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter})) : [], small = new THREE.WebGLRenderTarget(4, 4, {...half, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter}), glow = new THREE.WebGLRenderTarget(4, 4, half), whole = new THREE.WebGLRenderTarget(4, 4, half), print = new THREE.WebGLRenderTarget(4, 4, {depthBuffer: false});
   if (turned) depthDefines.REVERSED = 1; const defines = {...depthDefines, ...(T.ao && {AO: 1})}, water = new THREE.Scene(), M = {ao: T.ao && occlusion(T.ao, T.near, defines), smooth: smooth(), shrink: shrink(), gather: gather(T.glow), lay: lay(defines), develop: develop(), edges: edges()};

@@ -23,7 +23,7 @@ const streets = (x, y) => BED + .01 * Math.max(0, 10 - y) + .1 * (Math.max(0, -1
 const strand = (x, y) => { const d = shore(x, y); return BED + .14 * Math.max(0, d - 28) + .2 * Math.max(0, y - 190) * Math.min(1, Math.max(0, (d - 20) / 8)) + .035 * Math.max(0, y - 226); };
 export const lowTown = (x, y) => { const t = Math.min(1, Math.max(0, (y - 40) / 20)), s = streets(x, y); return t ? Math.min(s, lerp(s, strand(x, y), t)) : s; };
 function levelTown() {
-  const {nx, step, bounds, h, shore: s} = world; for (let y = -140; y <= 265; y += step) for (let x = -1880; x <= -1590; x += step) { const k = Math.round((y - bounds[2]) / step) * nx + Math.round((x - bounds[0]) / step); if (s[k] > 3) h[k] = Math.max(Math.min(8, s[k]), Math.min(h[k], Math.round(10 * lowTown(x, y)))); }
+  const {nx, step, bounds, h, shore: s} = world; for (let y = -140; y <= 265; y += step) for (let x = -1880; x <= -1590; x += step) { const k = Math.round((y - bounds[2]) / step) * nx + Math.round((x - bounds[0]) / step); if (s[k] > 30) h[k] = Math.max(Math.min(80, s[k]), Math.min(h[k], 10 * Math.round(10 * lowTown(x, y)))); }
 }
 export function levelQuays() {
   levelTown();
@@ -44,19 +44,18 @@ export function levelQuays() {
   // Level the ground under the quays; cut it, and deepen the water, at their foot.
   const {nx, ny, step, bounds, h} = world, main = ferryQuay(), all = quays.filter(q => !q.thin).map(q => q.poly);
   if (main) { const poly = []; for (let k = 0; k < main.length - 2; k += 2) poly.push([main[k], main[k + 1]]); all.push(poly); }
-  const q = world.quay = new Float32Array(nx * ny), depth = (x, y, p) => p.reduce((m, a, n) => Math.min(m, segDist(x, y, a, p[(n + 1) % p.length])), 99) * (inPoly(x, y, p) ? 1 : -1), marinaPoly = quays.find(a => a.id === 'marina').poly, inside = new Map();
+  const depth = (x, y, p) => p.reduce((m, a, n) => Math.min(m, segDist(x, y, a, p[(n + 1) % p.length])), 99) * (inPoly(x, y, p) ? 1 : -1), marinaPoly = quays.find(a => a.id === 'marina').poly, inside = new Map();
   for (const p of all) {
     const xs = p.map(v => v[0]), ys = p.map(v => v[1]), at = (v, o) => Math.round((v - o) / step);
     for (let j = at(Math.min(...ys) - 30, bounds[2]); j <= at(Math.max(...ys) + 30, bounds[2]); j++) for (let i = at(Math.min(...xs) - 30, bounds[0]); i <= at(Math.max(...xs) + 30, bounds[0]); i++) { const k = j * nx + i; inside.set(k, Math.max(inside.get(k) ?? -99, depth(bounds[0] + i * step, bounds[2] + j * step, p))); }
   }
   for (const [k, d] of inside) {
-    const s = world.shore[k], m = depth(bounds[0] + k % nx * step, bounds[2] + Math.floor(k / nx) * step, marinaPoly);
-    if (d > 3.2 || d > 0 && s > 8) h[k] = BED * 10; else if (s > 8 && d > -14) h[k] = Math.max(h[k], BED * 10); else if (d > -5) h[k] = Math.min(h[k], -15);
+    const s = world.shore[k] / 10, m = depth(bounds[0] + k % nx * step, bounds[2] + Math.floor(k / nx) * step, marinaPoly);
+    if (d > 3.2 || d > 0 && s > 8) h[k] = BED * 100; else if (s > 8 && d > -14) h[k] = Math.max(h[k], BED * 100); else if (d > -5) h[k] = Math.min(h[k], -150);
     // The street of the marina runs level at the foot of the hill.
-    if (s > 8 && m > -30) h[k] = Math.min(h[k], 10 * (BED + Math.max(0, -m - 8) * .5));
+    if (s > 8 && m > -30) h[k] = Math.min(h[k], 100 * (BED + Math.max(0, -m - 8) * .5));
     // The shore road and the back of the west quay rest on solid ground up to the waterfront.
-    { const x = bounds[0] + k % nx * step, y = bounds[2] + Math.floor(k / nx) * step, back = y >= 58 && y <= 250 ? along(W, y) - x : -1; if (back < 30 && (back > 3.2 || y >= 58 && y <= 250 && along(WHOLE, y) - x > 4.5 && along(WHOLE, y) - x < 30)) h[k] = Math.max(h[k], BED * 10); }
-    if (s < 9) q[k] = ramp(-18, -6, d);
+    { const x = bounds[0] + k % nx * step, y = bounds[2] + Math.floor(k / nx) * step, back = y >= 58 && y <= 250 ? along(W, y) - x : -1; if (back < 30 && (back > 3.2 || y >= 58 && y <= 250 && along(WHOLE, y) - x > 4.5 && along(WHOLE, y) - x < 30)) h[k] = Math.max(h[k], BED * 100); }
   }
 }
 

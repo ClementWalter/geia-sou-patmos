@@ -1,6 +1,7 @@
 // Sky, sun, moon and stars, driven by the hour: light scattered by the air, the light it sends to every surface, and the sun's shadows.
 import * as THREE from 'three';
 import {world, NOISE, daylight, clock, ramp} from './world.js';
+import {once} from './spare.js';
 
 export const light = {night: 0, sunset: 0};
 // Direction and colour of the sun, sky luminance by direction, colour bounced by the ground.
@@ -96,10 +97,10 @@ export function buildSky(scene, tier) {
     vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     // Light that reaches a surface has met walls and soil on its way: paler than the sky, and warmer.
     fragmentShader: DOME + 'void main() { vec3 d = normalize(vD); vec3 c = min(dome(d), vec3(6.0)); c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.6) + uBounce * 0.3; c = mix(uBounce, c, smoothstep(-0.04, 0.02, d.y)); /* More light comes from the side of the sun: shaded walls differ by their bearing, and those turned away keep most of theirs. */ float s = dot(d.xz, uSun.xz) / max(length(uSun.xz), 0.05); gl_FragColor = vec4(c * (1.0 + (s > 0.0 ? 0.95 : 0.2) * s), 1.0); }'})); envScene.add(all);
-  const {nx, ny, step, bounds: [x0, , y0]} = world, half = new Uint16Array(nx * ny); for (let k = 0; k < half.length; k++) half[k] = THREE.DataUtils.toHalfFloat(world.h[k] / 10);
-  const heights = new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType); heights.minFilter = heights.magFilter = THREE.LinearFilter; heights.needsUpdate = true;
+  const {nx, ny, step, bounds: [x0, , y0]} = world, half = new Uint16Array(nx * ny); for (let k = 0; k < half.length; k++) half[k] = THREE.DataUtils.toHalfFloat(world.h[k] / 100);
+  const heights = once(new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType)); heights.minFilter = heights.magFilter = THREE.LinearFilter; heights.needsUpdate = true;
   relief = hills(); relief.uniforms.tRelief.value = heights; uGround.value.set(x0 - step / 2, y0 - step / 2, nx * step, ny * step); shaded = new THREE.WebGLRenderTarget(nx >> 1, ny >> 1, {type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false}); uHills.value = shaded.texture;
-  sizes = CASCADES[tier]; const map = tier === 'phone' ? 1024 : 2048;
+  sizes = CASCADES[tier === 'low' ? 'phone' : tier]; const map = tier === 'low' ? 512 : tier === 'phone' ? 1024 : 2048;
   suns = sizes.map(([r, , reach], i) => { const l = new THREE.DirectionalLight(0xffffff, 1); l.castShadow = true; l.shadow.mapSize.set(map, map); Object.assign(l.shadow.camera, {left: -r, right: r, top: r, bottom: -r, near: 1, far: 2 * reach}); l.shadow.autoUpdate = false; l.shadow.bias = -.05 / reach * (1 + 3 * i); l.shadow.normalBias = r / map * 5; l.name = 'sun' + i; scene.add(l, l.target); return l; }); return sky;
 }
 // Hour 0-24 -> sun, colours of the air; the shadows follow `at`.

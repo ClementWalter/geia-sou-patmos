@@ -19,6 +19,8 @@ export async function loadFigure() {
   const kinds = {i2: Int16Array, u2: Uint16Array, i1: Int8Array, u1: Uint8Array}, block = Object.fromEntries(head.blocks.map(b => [b.name, new kinds[b.type](data, b.offset, b.size * b.count)]));
   const shared = {position: new THREE.BufferAttribute(Float32Array.from(block.position, v => v / 32767 * head.span), 3), normal: new THREE.BufferAttribute(Float32Array.from(block.normal, v => v / 127), 3),
     uv: new THREE.BufferAttribute(block.uv, 2, true), skinIndex: new THREE.BufferAttribute(block.skinIndex, 4), skinWeight: new THREE.BufferAttribute(block.skinWeight, 4, true)};
+  // Bodies that come later are measured by them.
+  for (const k in shared) shared[k].held = true;
   mould = {head, shared, index: block.index, cloth: new THREE.MeshStandardMaterial({map: picture('c', true), normalMap: picture('n'), roughnessMap: picture('m'), alphaTest: .4, side: THREE.DoubleSide})};
   assemble(avatar, mould.cloth);
 }

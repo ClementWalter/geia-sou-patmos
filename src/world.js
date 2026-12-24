@@ -45,6 +45,12 @@ const node = (i, j) => world.h[Math.max(0, Math.min(world.ny - 1, j)) * world.nx
 // Ground height at a point, on the very triangles the terrain draws.
 export function ground(x, y) {
   const fx = (x - world.bounds[0]) / world.step, fy = (y - world.bounds[2]) / world.step, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+  // Within the grid its nodes are read straight: this is asked millions of times.
+  if (i >= 0 && j >= 0 && i < world.nx - 1 && j < world.ny - 1) {
+    const h = world.h, k = j * world.nx + i, b = h[k + 1] / 100, c = h[k + world.nx] / 100;
+    if (u + v <= 1) { const a = h[k] / 100; return a + (b - a) * u + (c - a) * v; }
+    const d = h[k + world.nx + 1] / 100; return d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  }
   const b = node(i + 1, j), c = node(i, j + 1);
   if (u + v <= 1) { const a = node(i, j); return a + (b - a) * u + (c - a) * v; }
   const d = node(i + 1, j + 1); return d + (c - d) * (1 - u) + (b - d) * (1 - v);
@@ -55,9 +61,10 @@ export function shore(x, y) {
   const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * world.nx + i, s = world.shore;
   return ((s[k] * (1 - u) + s[k + 1] * u) * (1 - v) + (s[k + world.nx] * (1 - u) + s[k + world.nx + 1] * u) * v) / 10;
 }
+// Asked millions of times while the island is built: it makes no object.
 export function inPoly(x, y, pts) {
   let c = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = pts[i], [d, e] = pts[j]; if ((b > y) !== (e > y) && x < (d - a) * (y - b) / (e - b) + a) c = !c; }
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const p = pts[i], q = pts[j], b = p[1], e = q[1]; if ((b > y) !== (e > y) && x < (q[0] - p[0]) * (y - b) / (e - b) + p[0]) c = !c; }
   return c;
 }
 // The same for a list of outlines that never change: each is met by its bounding box first, kept on it as `box`.
@@ -66,6 +73,11 @@ export const inAny = (x, y, list) => list.some(q => { const b = boxOf(q); return
 export function segDist(x, y, a, b) {
   const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / l));
   return Math.hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - y);
+}
+// Is a point less than r from a segment? Most are far: their squares tell, with a margin past any rounding.
+export function nearSeg(x, y, a, b, r) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], vx = x - a[0], vy = y - a[1], l = ux * ux + uy * uy || 1, t = Math.max(0, Math.min(1, (vx * ux + vy * uy) / l)), dx = ux * t - vx, dy = uy * t - vy;
+  return r > 0 && dx * dx + dy * dy < 1.001 * r * r + 1e-6 && segDist(x, y, a, b) < r;
 }
 /* Those of a list whose reach meets the square of 64 m around a point, in the order of the list; each square is searched once. `list` gives the list, `frame` the box [x0, x1, y0, y1] of an item. */
 export function among(list, frame) {
@@ -82,24 +94,33 @@ const disc = (more, times = 1) => ([a, b, r]) => { const R = r * times + more; r
 let homes, blocks;
 export function town(x, y) {
   if (!homes) { homes = new Map(); blocks = new Map(); for (const b of world.houses) { const k = Math.floor(b.x / 26) + '_' + Math.floor(b.y / 26); if (!homes.has(k)) homes.set(k, []); homes.get(k).push(b); } }
-  const i = Math.floor(x / 26), j = Math.floor(y / 26), key = i * 65536 + j; let some = blocks.get(key), n = 0;
+  const i = Math.floor(x / 26), j = Math.floor(y / 26), key = cellKey(i, j); let some = blocks.get(key), n = 0;
   if (!some) { some = []; for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) some.push(...homes.get(u + '_' + v) || []); blocks.set(key, some); }
   if (!some.length) return 0;
-  for (const b of some) n += 1 - ramp(16, 26, Math.hypot(b.x - x, b.y - y));
+  // One past 26 m counts for nothing.
+  for (let k = 0; k < some.length; k++) { const dx = some[k].x - x, dy = some[k].y - y; if (dx * dx + dy * dy < 677) n += 1 - ramp(16, 26, Math.hypot(dx, dy)); }
   return ramp(1.2, 4, n);
 }
+// Key of a cell by its column and row.
+export const cellKey = (i, j) => i * 65536 + j;
 // Solids the walker meets: {pts, z, base, box} polygons with their top, underside and extent, in 20 m cells.
 export function addSolid(pts, z, base = -1e9) {
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], s = {pts, z, base, box};
   for (let i = Math.floor((box[0] - 1) / 20); i <= Math.floor((box[1] + 1) / 20); i++) for (let j = Math.floor((box[2] - 1) / 20); j <= Math.floor((box[3] + 1) / 20); j++) {
-    const k = i + '_' + j; if (!world.solids.has(k)) world.solids.set(k, []); world.solids.get(k).push(s);
+    const k = cellKey(i, j); if (!world.solids.has(k)) world.solids.set(k, []); world.solids.get(k).push(s);
   }
+}
+// Is a point within r of an outline? Makes no object either.
+export function nearLine(x, y, pts, r) {
+  for (let i = 0, n = pts.length; i < n; i++) if (nearSeg(x, y, pts[i], pts[(i + 1) % n], r)) return true;
+  return false;
 }
 // Is a body of radius r and height `tall`, feet at z, stopped here?
 export function blocked(x, y, z, r = .3, tall = 1.75) {
-  for (const s of world.solids.get(Math.floor(x / 20) + '_' + Math.floor(y / 20)) || []) {
-    const b = s.box; if (x < b[0] - r || x > b[1] + r || y < b[2] - r || y > b[3] + r || z >= s.z - .05 || z + tall <= s.base) continue;
-    if (inPoly(x, y, s.pts) || s.pts.some((p, i) => segDist(x, y, p, s.pts[(i + 1) % s.pts.length]) < r)) return true;
+  const some = world.solids.get(cellKey(Math.floor(x / 20), Math.floor(y / 20))); if (!some) return false;
+  for (let k = 0; k < some.length; k++) {
+    const s = some[k], b = s.box; if (x < b[0] - r || x > b[1] + r || y < b[2] - r || y > b[3] + r || z >= s.z - .05 || z + tall <= s.base) continue;
+    if (inPoly(x, y, s.pts) || nearLine(x, y, s.pts, r)) return true;
   }
   return false;
 }
@@ -138,6 +159,8 @@ function melt(under, d, w, p, c) { const t = Math.min(1, .5 + d / (2 * SEAM)), [
 const turned = new Map(), under = list => { if (!turned.has(list)) turned.set(list, [...list].reverse()); return turned.get(list); };
 const boxes = new Map(), frameOf = pts => { if (!boxes.has(pts)) { const X = pts.map(p => p[0]), Y = pts.map(p => p[1]); boxes.set(pts, [Math.min(...X) - 14, Math.max(...X) + 14, Math.min(...Y) - 14, Math.max(...Y) + 14]); } return boxes.get(pts); };
 const beachesBy = among(() => under(world.beaches), disc(6)), sandsBy = among(() => under(world.sands), ([outline]) => frameOf(outline));
+// Whether a point lies on a sand drawn by outline.
+export function onSand(x, y) { const some = sandsBy(x, y); for (let k = 0; k < some.length; k++) if (inPoly(x, y, some[k][0])) return true; return false; }
 export function beach(x, y) {
   const s = shore(x, y), strands = s <= 250 ? beachesBy(x, y) : [], sands = sandsBy(x, y), n = strands.length || sands.length ? wander(x, y) : 0; let out = [0, 0, PLAIN, 0];
   // The first of a list lies on top.
@@ -374,8 +397,10 @@ function* moulding(c, s) {
   // Paused every few points, a whole row being longer than a frame can spare.
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     if (i % 24 === 0) yield;
-    const k = j * W + i, I = i0 + i * s, J = j0 + j * s, dx = (node(I - s, J) - node(I + s, J)) / (2 * unit), dy = (node(I, J - s) - node(I, J + s)) / (2 * unit), l = Math.hypot(dx, dy, 1), x = X + i * unit, y = Y + j * unit, off = world.shore[Math.min(world.ny - 1, J) * world.nx + Math.min(world.nx - 1, I)] / 10, [w, pebbles, sand] = beach(x, y), tone = w > 1 ? sand : shoreRock(x, y);
-    pos.set([x, node(I, J), -y], 3 * k); nor.set([dx / l, 1 / l, -dy / l], 3 * k); tw.set([homes(i, j), off, pebbles, w], 4 * k); st.set([tone >> 16, tone >> 8 & 255, tone & 255, off > 4 ? 255 * craggy(x, y) : 0], 4 * k);
+    const k = j * W + i, I = i0 + i * s, J = j0 + j * s, dx = (node(I - s, J) - node(I + s, J)) / (2 * unit), dy = (node(I, J - s) - node(I, J + s)) / (2 * unit), l = Math.sqrt(dx * dx + dy * dy + 1), x = X + i * unit, y = Y + j * unit, off = world.shore[Math.min(world.ny - 1, J) * world.nx + Math.min(world.nx - 1, I)] / 10;
+    pos[3 * k] = x; pos[3 * k + 1] = node(I, J); pos[3 * k + 2] = -y; nor[3 * k] = dx / l; nor[3 * k + 1] = 1 / l; nor[3 * k + 2] = -dy / l; tw[4 * k] = homes(i, j); tw[4 * k + 1] = off;
+    const b = beach(x, y), tone = b[0] > 1 ? b[2] : shoreRock(x, y); tw[4 * k + 2] = b[1]; tw[4 * k + 3] = b[0];
+    st[4 * k] = tone >> 16; st[4 * k + 1] = tone >> 8 & 255; st[4 * k + 2] = tone & 255; if (off > 4) st[4 * k + 3] = 255 * craggy(x, y);
   }
   const hem = (to, from) => { for (let q = 0; q < 3; q++) { pos[3 * to + q] = pos[3 * from + q] - (q === 1 ? SKIRT : 0); nor[3 * to + q] = nor[3 * from + q]; } for (let q = 0; q < 4; q++) { tw[4 * to + q] = tw[4 * from + q]; st[4 * to + q] = st[4 * from + q]; } };
   for (let a = 0; a < lines; a++) for (let u = 0; u < W; u++) { hem(W * W + a * W + u, a * tile * W + u); hem(W * W + (lines + a) * W + u, u * W + a * tile); }

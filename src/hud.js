@@ -42,7 +42,7 @@ export function minimap(me, marks) {
 
 // Speed in km/h while driving, and the commands that apply on foot, driving, or as a passenger.
 export function speed(me) {
-  $('#hud').classList.toggle('riding', steering(me)); $('#hud').classList.toggle('aboard', !!me.way && !steering(me)); const off = $('#pads [data-act=scooter]'), word = !me.way ? 'bScooter' : me.way === 'sit' ? 'do_stand' : 'bOff'; if (off.dataset.t !== word) { off.dataset.t = word; off.textContent = t(word); } $('#hud').dataset.way = me.way ?? 'foot'; if (steering(me)) { const v = String(Math.round(Math.abs(me.speed) * 3.6)), b = $('#speed b'); if (b.textContent !== v) b.textContent = v; }
+  $('#hud').classList.toggle('riding', steering(me)); $('#hud').classList.toggle('aboard', !!me.way && !steering(me)); const off = $('#pads [data-act=scooter]'), word = !me.way ? 'bScooter' : me.way === 'sit' ? 'do_stand' : 'bOff'; if (off.dataset.t !== word) { off.dataset.t = word; off.textContent = t(word); const f = $('#commands .board span'); f.dataset.t = me.way === 'sit' ? 'standUp' : 'dismount'; f.textContent = t(f.dataset.t); } $('#hud').dataset.way = me.way ?? 'foot'; if (steering(me)) { const v = String(Math.round(Math.abs(me.speed) * 3.6)), b = $('#speed b'); if (b.textContent !== v) b.textContent = v; }
 }
 
 // Opens or folds the list of commands, and remembers it for the next visit.

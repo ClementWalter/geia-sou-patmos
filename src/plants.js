@@ -188,9 +188,16 @@ export function* fillSquare(I, J) {
   }
   out.sort((a, b) => a.order - b.order); return {out, rocks};
 }
+// Squares of low plants that come into sight of (x, y): [distance, I, J], those not laid out yet.
+function missing(x, y) {
+  const R = Math.ceil(SIGHT / SIDE), I = Math.floor(x / SIDE), J = Math.floor(y / SIDE), out = [];
+  for (let i = I - R; i <= I + R; i++) for (let j = J - R; j <= J + R; j++) { const d = Math.hypot((i + .5) * SIDE - x, (j + .5) * SIDE - y); if (d < SIGHT && !cover.has(i + '_' + j)) out.push([d, i, j]); }
+  return out;
+}
+// Is every low plant in sight of the eye laid out and dressed?
+export const full = () => !!cover && !filling && !!at && !missing(eye.value.x, -eye.value.z).length;
 async function fillCover(scene, x, y) {
-  if (filling) return; filling = true; const R = Math.ceil(SIGHT / SIDE), I = Math.floor(x / SIDE), J = Math.floor(y / SIDE), todo = [];
-  for (let i = I - R; i <= I + R; i++) for (let j = J - R; j <= J + R; j++) { const d = Math.hypot((i + .5) * SIDE - x, (j + .5) * SIDE - y); if (d < SIGHT && !cover.has(i + '_' + j)) todo.push([d, i, j]); }
+  if (filling) return; filling = true; const todo = missing(x, y);
   todo.sort((a, b) => a[0] - b[0]); let t = performance.now();
   for (const [d, i, j] of todo) {
     if (Math.hypot(eye.value.x - x, -eye.value.z - y) > SIDE) break; const g = fillSquare(i, j); let s; while (!(s = g.next()).done) if (performance.now() - t > 4) { await new Promise(r => setTimeout(r)); t = performance.now(); }

@@ -1,4 +1,6 @@
 // Grikos and the shore of Petra: the white hotel with blue windows, the two tavernas on the sand, quays, stone garden wall, tamarisks.
+import {diogenis} from '../grikos/diogenis.js';
+import {buildSigns} from '../shops.js';
 import * as THREE from 'three';
 import {world, ground, addSolid, blocked, onRoad, inPoly, hash, shore, ramp, segDist, WATER} from '../world.js';
 import {Kit, cut, area, wall, sash, door, railing, balcony, house, roofTop, rect, box, tube, slabOf, LIME, IRON} from '../build.js';
@@ -9,6 +11,7 @@ import {moor, berth} from '../boats.js';
 import {crust} from '../litter.js';
 import {fading, band} from '../fade.js';
 import {staged} from '../stage.js';
+import {camel, overhung, CLEAR as CAMEL, FLOOR} from '../grikos/camel.js';
 
 const BLUE = 0x1f6fc4, LILAC = 0x7f86c8, WOOD = 0x4a2f1e, PINK = 0xd2476a, NAVY = 0x2450a8, VIOLET = 0x6d4a9c, STONE = 0xf0dcb8, near = {fine: true};
 // Footprints of the map modelled here, each known by its first corner.
@@ -36,10 +39,10 @@ export const MOLE = [strip([-83.3, -2194.2], [-74.5, -2211.2], 2.2), strip([-79.
 // Beach line from the first houses to the end of the tamarisks, west of the jetty.
 const STRAND = [[-92, -2192], [-110, -2199], [-130, -2210], [-150, -2222], [-170, -2240], [-190, -2262], [-205, -2288], [-216, -2315]];
 const terrace = spread(-83, -2181, .265, 0, 11.4, 0, 4.2), pergolaAt = spread(-35.3, -2175.2, -.1, 0, 10.6, 0, 3.4);
-export const clear = [...Object.values(PLANS), ...QUAYS, terrace, pergolaAt, [[-92, -2197], [-40, -2186], [-40, -2170], [-90, -2178]]];
-const floors = [], WET = 0x8a826c;
+export const clear = [...Object.values(PLANS), ...QUAYS, terrace, pergolaAt, CAMEL, [[-92, -2197], [-40, -2186], [-40, -2170], [-90, -2178]]];
+const floors = [FLOOR], WET = 0x8a826c;
 // Height of a quay or terrace over a point, or null.
-export const top = (x, y) => floors.reduce((m, f) => inPoly(x, y, f.pts) ? Math.max(m ?? -99, f.z) : m, null);
+export function top(x, y) { let m = null; for (let k = 0; k < floors.length; k++) { const f = floors[k]; if ((m === null || f.z > m) && inPoly(x, y, f.pts)) m = f.z; } return m; }
 
 const heading = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]), length = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
 // Row of n openings along a front, `more` over the shared sizes.
@@ -321,8 +324,8 @@ export const early = fleet;
 export const jobs = scene => [{x: -60, y: -2230, reach: 260, work: late => staged(scene, settlement, late)}, {x: -150, y: -3080, reach: 260, work: late => staged(scene, beaches, late)}];
 function* settlement(scene) {
   world.planted ||= []; const k = new Kit(), front = new Shore('grikos');
-  quays(k); yield; quayside(k, front); yield; for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); hotel(k); yield; tavern(k, front); yield; corner(k, front); yield; aktis(k, front); yield; neighbours(k); yield; yield* village(k); yield;
-  for (const [x, y, r, kind] of grove()) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); strand(front); yield; yield* k.pieces(scene, 'grikos'); scene.add(within(front.group(), -110, -2210, 420));
+  quays(k); yield; diogenis(k, scene); yield; quayside(k, front); yield; for (const [x, y, r, kind] of BEHIND) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); hotel(k); yield; tavern(k, front); yield; corner(k, front); yield; aktis(k, front); yield; neighbours(k); yield; camel(k, scene); yield; yield* village(k); yield;
+  for (const [x, y, r, kind] of grove()) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); world.planted = world.planted.filter(p => !overhung(p)); strand(front); yield; yield* k.pieces(scene, 'grikos'); buildSigns(scene); scene.add(within(front.group(), -110, -2210, 420));
 }
 function* beaches(scene) {
   world.planted ||= []; const sand = new Shore('petra'), south = new Shore('petra-south'); strew(south); yield; petra(sand); yield; for (const [x, y, q, kind] of plain()) world.planted.push([x, y, q, 90, 80, 50, kind]); yield;

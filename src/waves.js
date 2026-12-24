@@ -1,10 +1,13 @@
 // Shape of the sea surface: a repeating tile of wind waves and foam lace, and how much wind each bay gets.
 
+// Turns of the transform for each length.
+const turns = new Map();
+const turn = m => { if (!turns.has(m)) turns.set(m, Array.from({length: m / 2}, (_, k) => [Math.cos(2 * Math.PI * k / m), Math.sin(2 * Math.PI * k / m)])); return turns.get(m); };
 // In-place inverse Fourier transform of n complex numbers, stride s from offset o.
 function fft(re, im, n, o, s) {
   for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) for (const a of [re, im]) { const t = a[o + i * s]; a[o + i * s] = a[o + j * s]; a[o + j * s] = t; } }
   for (let m = 2; m <= n; m <<= 1) for (let k = 0; k < m / 2; k++) {
-    const c = Math.cos(2 * Math.PI * k / m), d = Math.sin(2 * Math.PI * k / m);
+    const [c, d] = turn(m)[k];
     for (let i = k; i < n; i += m) { const p = o + i * s, q = p + m / 2 * s, x = re[q] * c - im[q] * d, y = re[q] * d + im[q] * c; re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y; }
   }
 }
@@ -13,11 +16,15 @@ const random = seed => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(s
 
 // Distance between the two nearest of m x m scattered points on a repeating n x n tile, in cells: thin walls between bubbles.
 function lace(n, m, rnd) {
-  const px = Float32Array.from({length: m * m}, rnd), py = Float32Array.from({length: m * m}, rnd), out = new Float32Array(n * n), u = m / n;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const fx = x * u, fy = y * u, I = Math.floor(fx), J = Math.floor(fy); let a = 9, b = 9;
-    for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) { const k = (j + m) % m * m + (i + m) % m, d = Math.hypot(i + px[k] - fx, j + py[k] - fy); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
-    out[y * n + x] = b - a;
+  const px = Float32Array.from({length: m * m}, rnd), py = Float32Array.from({length: m * m}, rnd), out = new Float32Array(n * n), u = m / n, X = new Float64Array(9), Y = new Float64Array(9);
+  for (let J = 0; J < m; J++) for (let I = 0; I < m; I++) {
+    // The points around one cell, the same for all of its pixels.
+    for (let q = 0; q < 9; q++) { const i = I - 1 + q % 3, j = J - 1 + (q / 3 | 0), k = (j + m) % m * m + (i + m) % m; X[q] = i + px[k]; Y[q] = j + py[k]; }
+    for (let y = Math.ceil(J / u); y < n && Math.floor(y * u) === J; y++) for (let x = Math.ceil(I / u); x < n && Math.floor(x * u) === I; x++) {
+      const fx = x * u, fy = y * u; let a = 81, b = 81;
+      for (let q = 0; q < 9; q++) { const dx = X[q] - fx, dy = Y[q] - fy, d = dx * dx + dy * dy; if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+      out[y * n + x] = Math.sqrt(b) - Math.sqrt(a);
+    }
   }
   return out;
 }
@@ -40,7 +47,7 @@ export function waveTile(n = 256, seed = 7) {
   for (let i = 0; i < n; i++) fft(re, im, n, i, n);
   let sum = 0; for (let p = 0; p < n * n; p++) sum += re[p] * re[p] + im[p] * im[p];
   const f = 1 / Math.sqrt(sum / (n * n)), big = lace(n, 9, rnd), small = lace(n, 23, rnd), out = new Float32Array(4 * n * n);
-  for (let p = 0; p < n * n; p++) { const x = re[p] * f, y = im[p] * f; out.set([x, y, x * x + y * y, 1 - Math.min(1, big[p] * 1.7) * Math.min(1, .35 + small[p] * 1.5)], 4 * p); }
+  for (let p = 0; p < n * n; p++) { const x = re[p] * f, y = im[p] * f; const o = 4 * p; out[o] = x; out[o + 1] = y; out[o + 2] = x * x + y * y; out[o + 3] = 1 - Math.min(1, big[p] * 1.7) * Math.min(1, .35 + small[p] * 1.5); }
   return out;
 }
 

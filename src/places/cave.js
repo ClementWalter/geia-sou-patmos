@@ -1,6 +1,7 @@
 // Monastery of the Cave of the Apocalypse: the entrance wall with its mosaic above a bare rock, the domed chapel of Saint Anne
 // behind it, white volumes stepping down the slope to the east.
 import * as THREE from 'three';
+import * as ahead from '../ahead.js';
 import {Kit, rect, round} from '../kit.js';
 import {fieldstone, frame, corners, raise, nearby, cross} from '../blocks.js';
 import {ground, onRoad, addSolid, inPoly, ramp, hash} from '../world.js';
@@ -80,6 +81,7 @@ export function mosaic() {
   const d = g.getImageData(0, 0, W, H), D = d.data; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = 4 * (y * W + x), t = (hash(x / 4 | 0, y / 4 | 0, 5) - .5) * 46 - (x % 4 === 0 || y % 4 === 0 ? 26 : 0); for (let e = 0; e < 3; e++) D[k + e] += t; } g.putImageData(d, 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+ahead.plan('mosaic', mosaic);
 
 // Height of the hand-laid crest above the wall, along `t` metres.
 export const crest = t => .07 + .035 * Math.sin(t * 1.1) + .025 * Math.sin(t * 2.7 + 1) + .02 * Math.sin(t * 6.1 + 2);
@@ -90,8 +92,11 @@ function coping(kit, b, a0, a1, z) {
   kit.poly('limewash', P(0)); kit.poly('limewash', P(n).reverse());
 }
 // Smooth noise, 0 to 1, of a place on a grid of whole steps.
-const drift = (x, y, z, k) => { const [i, j, l] = [x, y, z].map(Math.floor), s = v => v * v * (3 - 2 * v), [u, v, w] = [s(x - i), s(y - j), s(z - l)], at = (a, b, c) => hash(i + a + 57 * (l + c), j + b, k), mix = (a, b, t) => a + (b - a) * t;
-  return mix(mix(mix(at(0, 0, 0), at(1, 0, 0), u), mix(at(0, 1, 0), at(1, 1, 0), u), v), mix(mix(at(0, 0, 1), at(1, 0, 1), u), mix(at(0, 1, 1), at(1, 1, 1), u), v), w); };
+function drift(x, y, z, k) {
+  const i = Math.floor(x), j = Math.floor(y), l = Math.floor(z), a = x - i, b = y - j, c = z - l, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), w = c * c * (3 - 2 * c);
+  const p = hash(i + 57 * l, j, k), q = hash(i + 57 * l, j + 1, k), r = hash(i + 57 * (l + 1), j, k), s = hash(i + 57 * (l + 1), j + 1, k), lo = p + (hash(i + 1 + 57 * l, j, k) - p) * u, hi = q + (hash(i + 1 + 57 * l, j + 1, k) - q) * u, Lo = r + (hash(i + 1 + 57 * (l + 1), j, k) - r) * u, Hi = s + (hash(i + 1 + 57 * (l + 1), j + 1, k) - s) * u;
+  const near = lo + (hi - lo) * v, far = Lo + (Hi - Lo) * v; return near + (far - near) * w;
+}
 // Coats of lime of many years at [x, y, z]: fresh patches, thin grey ones, warm damp near the ground.
 export function lime([x, y, z]) {
   const t = .6 * drift(x / 3.1, y / 3.1, z / 2.3, 83) + .4 * drift(x / 1.1, y / 1.1, z / 1.3, 84), v = .62 + .38 * ramp(.2, .66, t), damp = ramp(1.9, .1, z - ground(x, y)) * (.4 + .6 * drift(x / 1.7, y / 1.7, z / 2, 85));
@@ -118,7 +123,7 @@ export function build(scene) {
     inside('limewash', W, P(l, .24, f), P(l, 5, f), P(l, 5, c), P(l, .24, c)); inside('limewash', W, P(r, .24, f), P(r, 5, f), P(r, 5, c), P(r, .24, c)); inside('paving', [1, 1, 1], P(l, -.05, f), P(r, -.05, f), P(r, 5, f), P(l, 5, f)); inside('limewash', W, P(l, .2, c), P(l, 5, c), P(r, 5, c), P(r, .2, c)); inside('wood', [.9, .8, .7], P(l, 5, f), P(r, 5, f), P(r, 5, c), P(l, 5, c));
     kit.box('wood', ...L(l - .06, .8), f, .06, 1, 1.9, TURN, [.8, .5, .35]); }
   // Lunette, its frame, the steps, the marble plaque, the notice and the lantern.
-  const R = .74, foot = SILL + 1.95 + .24, disc = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape().absarc(0, 0, R, 0, Math.PI), 24), new THREE.MeshStandardMaterial({map: mosaic(), roughness: .45})), uv = disc.geometry.attributes.uv, q = disc.geometry.attributes.position;
+  const R = .74, foot = SILL + 1.95 + .24, disc = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape().absarc(0, 0, R, 0, Math.PI), 24), new THREE.MeshStandardMaterial({map: ahead.take('mosaic', mosaic), roughness: .45})), uv = disc.geometry.attributes.uv, q = disc.geometry.attributes.position;
   for (let k = 0; k < uv.count; k++) uv.setXY(k, (q.getX(k) + R) / 2 / R, q.getY(k) / R); { const [x, y] = L(5.3, -.03); disc.position.set(x, foot, -y); disc.rotation.y = Math.atan2(-.929, .37); } disc.receiveShadow = true; group.add(disc);
   for (let k = 0; k < 16; k++) { const t0 = k * Math.PI / 16, t1 = t0 + Math.PI / 16, P = (t, r, o) => wall(5.3 - r * Math.cos(t), o, foot + r * Math.sin(t)); kit.poly('concrete', [P(t0, R, .05), P(t0, R + .06, .05), P(t1, R + .06, .05), P(t1, R, .05)], [.5, .36, .26]); kit.poly('concrete', [P(t0, R + .06, .05), P(t0, R + .06, 0), P(t1, R + .06, 0), P(t1, R + .06, .05)], [.5, .36, .26]); }
   slab(kit, 'concrete', 5.3, 1.7, SILL - .3, .27, 0, .5, [.5, .5, .52]); slab(kit, 'concrete', 8.6, 3.4, SILL - .5, .42, 0, .3, [.42, .42, .44]); slab(kit, 'sandstone', 5.3, 2.1, foot - .06, .07, 0, .1, [.6, .58, .55]);

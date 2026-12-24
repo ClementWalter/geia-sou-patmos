@@ -76,8 +76,9 @@ function grow(o, seed) {
     for (const top of tops) for (let q = 0, m = Math.round(n * top[3] ** 2 / area); q < m; q++) { const v = 1 - 1.72 * (q + .5) / m, w = Math.sqrt(1 - v * v), t = q * 2.39996, d = new THREE.Vector3(w * Math.cos(t), v, w * Math.sin(t)), f = (hang && q % 4 === 1 ? .55 : .8 + .14 * hash(q, seed, 89)) * (1 + lobes * (Math.sin(3.1 * d.x + seed) + Math.sin(4.3 * d.z + 2 * seed + 2 * d.y) + Math.sin(5.2 * d.y + 3 * d.x + seed)) / 1.6); const [X, Y, Z] = [d.x, d.y, d.z].map((e, i) => top[i] + e * f * top[3]); if (tops.some(h => h !== top && Math.hypot(X - h[0], Y - h[1], Z - h[2]) < .62 * h[3])) continue; clumps.push([new THREE.Vector3(X * wide, y + Y * tall, Z * wide), d.clone().add(new THREE.Vector3(0, hang && hash(q, seed, 90) < .9 - v ? -hang : hang || .55, 0)).normalize(), clump * r(.8, 1.2)]); }
   }
   // A tuft with few others around it would hang in the air; those of a dome lie side by side on its surface, and none may miss there.
-  const cells = new Map(), cell = p => [p.x, p.y, p.z].map(v => Math.round(v / (.14 * o.height))); for (const [p] of clumps) { const k = cell(p).join(); cells.set(k, (cells.get(k) || 0) + 1); }
-  const company = p => { const [a, b, c] = cell(p); let n = 0; for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const l of [-1, 0, 1]) n += cells.get([a + i, b + j, c + l].join()) || 0; return n; };
+  // A cell is one number, 10 bits for each axis: no tree is 512 cells wide.
+  const cells = new Map(), side = .14 * o.height, cell = p => (Math.round(p.x / side) + 512) * 1048576 + (Math.round(p.y / side) + 512) * 1024 + Math.round(p.z / side) + 512; for (const [p] of clumps) { const k = cell(p); cells.set(k, (cells.get(k) || 0) + 1); }
+  const company = p => { const k = cell(p); let n = 0; for (let i = -1048576; i <= 1048576; i += 1048576) for (let j = -1024; j <= 1024; j += 1024) for (let l = -1; l <= 1; l++) n += cells.get(k + i + j + l) || 0; return n; };
   return {limbs, clumps: clumps.length > 600 && !o.dome ? clumps.filter(([p]) => company(p) > .012 * clumps.length) : clumps};
 }
 const GROWN = {

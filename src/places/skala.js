@@ -121,8 +121,8 @@ const WEST = [
   [-1786.46, 14.54, 7.5, 10, {levels: 3, shops: 'arch', balconies: (i, f, n) => i >= Math.floor(n / 2), paint: 0x4a2f22, shutters: 0x6b3a22, stone: 0x8f8778, seed: 3, turn: Math.PI / 4, front: Math.PI / 4}],
   // The quay north of the square: Arion, pale ochre cream and one high storey; the bakery's white house; the travel agency of four arches.
   [...ARION.slice(0, 4), {levels: 1, storey: ARION[4], par: ARION[5], shops: true, tint: 0xe9ddbc, stone: 0xf4f1e8, paint: 0x3a2418, seed: 5}],
-  [-1808.2, 42.7, 7.4, 10, {levels: 2, shops: true, balconies: 1, paint: 0x6b8798, shutters: 0x5a7a90, stone: null, seed: 11}],
-  [-1816.8, 49.5, 14, 14, {levels: 3, shops: 'arch', balconies: 1, paint: BROWN, stone: 0x8f8778, seed: 6}],
+  [-1808.2, 42.7, 7.4, 10, {levels: 2, shops: true, balconies: 1, corbels: false, paint: 0x6b8798, shutters: 0x5a7a90, stone: null, seed: 11}],
+  [-1816.8, 49.5, 14, 14, {levels: 3, shops: 'arch', balconies: 1, corbels: false, paint: BROWN, stone: 0x8f8778, seed: 6}],
   // The low travel agency between Arion and the gabled house.
   [-1796.9, 32, 3.8, 8, {levels: 1, storey: 3.3, par: .25, shops: true, paint: 0x4a2a1c, seed: 12}],
   [-1889, 192, 24, 12, {levels: 2, shops: 'arch', balconies: 1, paint: BLUE, seed: 9, turn: 1.62}], [-1888, 158, 26, 12, {levels: 2, shops: 'arch', balconies: 2, paint: BROWN, seed: 10, turn: 1.6}],
@@ -307,6 +307,8 @@ const sail = w => sails[w] ||= (() => {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx.reverse()); g.computeVertexNormals(); return g;
 })();
 const canopy = (k, u, d, w = 2.6, tint = CREAM) => { k.bar('wood_paint', [u, 0, d], [u, 2.95, d], .028, 0x9a7648); k.add('cloth', sail(w).clone(), tint, u, 2.25, d); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.bar('wood_paint', [u, 2.84, d], [u + x * w * .49, 2.23, d + y * w * .49], .012, 0x9a7648, near); k.add('concrete', box(.5, .08, .5), 0xffffff, u, .04, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.2); };
+// The same folded round its pole, so that the names behind stay in sight.
+const furled = (k, u, d) => { k.bar('wood_paint', [u, 0, d], [u, 2.55, d], .028, 0x9a7648); k.add('cloth', tube(.04, .17, 1.35, 8), CREAM, u, 1.75, d); k.add('concrete', box(.5, .08, .5), 0xffffff, u, .04, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.2); };
 // Turning rack of postcards, rail of hanging clothes, crate of hats: what shops put out.
 function rack(k, u, d, seed) {
   if (hash(seed, 1) < .5) { k.bar('paint', [u, 0, d], [u, 1.9, d], .03, 0x2456a8); for (let f = 0; f < 4; f++) for (let r = 0; r < 6; r++) { const a = f * Math.PI / 2 + hash(seed, 2); k.add('gloss', box(.34, .22, .03), [0x2f6fd0, 0xe9e2d2, 0x3f97c9, 0xd9a55b][Math.floor(hash(seed, f, r) * 4)], u + .2 * Math.sin(a), .5 + r * .25, d + .2 * Math.cos(a), {ry: a, fine: true}); } k.solid(u - .25, u + .25, d - .25, d + .25, undefined, 1.8); }
@@ -322,8 +324,8 @@ function square(k) {
     [-1796, -1.5, Math.PI / 4, [['r', 3.4, .8], ['r', 5, .8], ['c', 7.4, 2], ['r', 9.6, .8], ['r', 11.2, .8], ['c', 13.6, 2], ['r', 15.6, .8], ['r', 17, .8]]],
     [-1788, -25, 2.47, [['c', 4.9, 2], ['c', 8.3, 2], ['c', 11.7, 2]]],
     [-1770.4, -3.2, -1.88, [['r', .8, 1.1], ['c', 3.2, 2.3], ['r', 5.2, 1], ['r', 6.9, 1], ['c', 14, 2.6]]],
-    [-1803, 45.5, 2.234, [['c', 0, 2], ['t', 0, 2], ['c', 3.4, 2], ['t', 3.4, 2], ['c', 6.8, 2], ['t', 6.8, 2], ['c', 10.2, 2], ['t', 10.2, 2]]],
-  ]) k.at(X, Y, ground(X, Y) + .13, a, () => items.forEach(([what, u, d], q) => what === 'c' ? canopy(k, u, d) : what === 't' ? table(k, u + .02, d + .75, {seat: [0x2b64b8, 0x6b4a2e][q % 4 > 1 ? 1 : 0]}) : rack(k, u, d, q * 17 + Math.round(X))));
+    [-1803, 45.5, 2.234, [['f', 0, 2], ['t', 0, 2], ['f', 3.4, 2], ['t', 3.4, 2], ['f', 6.8, 2], ['t', 6.8, 2], ['f', 10.2, 2], ['t', 10.2, 2]]],
+  ]) k.at(X, Y, ground(X, Y) + .13, a, () => items.forEach(([what, u, d], q) => what === 'c' ? canopy(k, u, d) : what === 'f' ? furled(k, u, d) : what === 't' ? table(k, u + .02, d + .75, {seat: [0x2b64b8, 0x6b4a2e][q % 4 > 1 ? 1 : 0]}) : rack(k, u, d, q * 17 + Math.round(X))));
   // Iron posts along the street.
   for (let q = 0; q < 9; q++) { const X = -1781.5 + q * 1.5, Y = 24.6 - q * .35; if (Math.hypot(X + 1776, Y - 29) > 4 && X < -1770) k.at(X, Y, ground(X, Y) + .13, 0, () => { k.add('paint', tube(.05, .06, .85, 10), IRON, 0, .42, 0); k.add('paint', ball(.075, 10, 7), IRON, 0, .88, 0); }); }
 }

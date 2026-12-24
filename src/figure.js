@@ -63,14 +63,21 @@ function limbs(at) {
 }
 
 const mix = THREE.MathUtils.lerp, TAU = 2 * Math.PI;
+// Metres of the clothed body as it sits: from the seat to the joints of the hips, from the soles to the ankles.
+const UNDER = .086, ANKLE = .077;
+/* How one sits on a surface `high` metres above the soles, shins upright: height of the hips, angle of the thighs from hanging. They rise a little where they slope down over an edge. */
+export function perch(high, {thighLength, shinLength}) {
+  const knee = shinLength + ANKLE; let up = high + UNDER, slope = 0; for (let k = 0; k < 6; k++) { slope = THREE.MathUtils.clamp((up - knee) / thighLength, -.2, .6); up = high + UNDER + .09 * Math.max(0, slope); }
+  return {up, hip: Math.acos(slope)};
+}
 // Turn a joint, and those above it, given the orientation wanted in the frame of the trunk.
 function chain(J, names, wanted) { let above = quat(); names.forEach((n, i) => { J[n].quaternion.copy(above.clone().invert().multiply(wanted[i])); above = wanted[i]; }); }
 // Pose of the figure: strides from the distance covered (`phase`), `run` 0-1, `swim` 0-1, `air` while jumping.
-// `show` 0-1 lifts the open right hand, as one who explains.
+// `show` 0-1 lifts the open right hand, as one who explains. `seated` is the height of the seat above the soles, 0 when on none.
 export const poseAvatar = state => pose(avatar, state);
 export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0, seated = 0, show = 0, hands = null}) {
   if (!body.limbs) return;
-  const {tilt} = body, J = body.joints, walk = Math.min(1, pace / 1.3), crawl = swim * Math.min(1, pace / .5), t = phase / TAU, breath = Math.sin(time * 1.7), still = 1 - walk, rest = still * (1 - swim) * (air || ride ? 0 : 1) * THREE.MathUtils.clamp(2.2 * Math.sin(time * .19 + 1), -1, 1), roll = .075 * rest;
+  const {tilt} = body, sit = seated ? perch(seated, body.limbs[0]) : null, J = body.joints, walk = Math.min(1, pace / 1.3), crawl = swim * Math.min(1, pace / .5), t = phase / TAU, breath = Math.sin(time * 1.7), still = 1 - walk, rest = still * (1 - swim) * (air || ride ? 0 : 1) * THREE.MathUtils.clamp(2.2 * Math.sin(time * .19 + 1), -1, 1), roll = .075 * rest;
   let low = 0;
   for (const L of body.limbs) {
     const {s, side} = L, own = t + (s > 0 ? 0 : .5), g = gait(own, walk, run), kick = Math.sin(stroke * 3 + (s > 0 ? 0 : Math.PI)), tread = Math.sin(time * 2.6 + (s > 0 ? 0 : Math.PI));
@@ -80,6 +87,7 @@ export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0,
     if (air) { hip = s > 0 ? .75 : .1; knee = s > 0 ? -1.15 : -.55; ankle = -.35; }
     hip = mix(hip, mix(.35 + .35 * tread, .2 * kick, crawl), swim); knee = mix(knee, mix(-.7 + .3 * tread, -.16 + .14 * kick, crawl), swim); ankle = mix(ankle, -.9, swim);
     if (ride) { hip = 1.28; knee = -1.24; ankle = -.02; out = s * .13; }
+    if (sit) { hip = sit.hip; knee = -hip; ankle = 0; }
     const foot = hip + knee + ankle, lift = Math.max(0, -foot) * (own % 1 > .35 && own % 1 < .66 ? .9 : .25) * (1 - swim);
     chain(J, ['thigh', 'shin', 'foot', 'toes'].map(k => `${k}.${side}`), [turn(hip, 0, out).multiply(L.thigh), turn(hip + knee, 0, out).multiply(L.shin), turn(foot, -s * .1, 0), turn(foot + lift, -s * .1, 0)]);
     // Lowest point of the sole under the hip.
@@ -87,19 +95,19 @@ export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0,
 
     const back = own + .5, swing = mix(.36, .7, run) * walk * Math.cos(TAU * back) - .06 * run * walk, over = (((stroke + (s > 0 ? 0 : Math.PI)) % TAU) + TAU) % TAU, scull = Math.sin(time * 2.2 + (s > 0 ? 0 : .6));
     let arm = mix(mix(swing + .02 * breath * still, .5, .6 * air), mix(.75, -over, crawl), swim), side2 = mix(s * (.03 + .05 * run), s * mix(.75 + .25 * scull, .12, crawl), swim), elbow = mix(.2 + .16 * Math.max(0, s * rest) + walk * mix(.16, 1.3, run) + walk * .22 * Math.max(0, Math.cos(TAU * back)), mix(.35, over < Math.PI ? 1.1 * Math.sin(over) : .25, crawl), swim), inward = s * .22 * run * walk;
-    // A thing carried keeps its forearm up, a little out from the body so that it is seen from behind.
-    const holds = hands && !ride && swim < .5 ? (s > 0 ? hands.r : hands.l) : 0;
-    if (holds) { arm = mix(arm, .2, holds); elbow = mix(elbow, 1.3, holds); side2 = mix(side2, s * .24, holds); inward = mix(inward, 0, holds); }
+    // On a seat without a handlebar the hands rest on the thighs.
+    if (sit) { arm = .32; elbow = 1.12 * sit.hip - .6; side2 = s * .08; inward = s * .12; }
+    // A thing carried keeps its forearm up, a little out from the body so that it is seen from behind; higher on a chair, clear of the table.
+    const holds = hands && (!ride || seated) && swim < .5 ? (s > 0 ? hands.r : hands.l) : 0;
+    if (holds) { arm = mix(arm, .2, holds); elbow = mix(elbow, seated ? 1.75 : 1.3, holds); side2 = mix(side2, s * .24, holds); inward = mix(inward, 0, holds); }
     if (holds && s > 0 && hands.sip) { arm = mix(arm, .7, hands.sip); elbow = mix(elbow, 2.35, hands.sip); side2 = mix(side2, .02, hands.sip); inward = mix(inward, .25, hands.sip); }
     if (holds && s < 0 && hands.shown) { arm = mix(arm, 1.15, hands.shown); elbow = mix(elbow, .5, hands.shown); }
     if (show && s > 0) { arm = mix(arm, .42 + .05 * Math.sin(time * 2.3), show); elbow = mix(elbow, 1.25 + .16 * Math.sin(time * 3.1), show); side2 = mix(side2, .16, show); }
-    if (ride) { arm = .88; elbow = .42; side2 = s * .2; inward = -s * .1; }
-    // On a seat without a handlebar the hands rest on the thighs.
-    if (ride && seated) { arm = .32; elbow = .85; side2 = s * .08; inward = s * .12; }
+    if (ride && !seated) { arm = .88; elbow = .42; side2 = s * .2; inward = -s * .1; }
     chain(J, [`clavicle.${side}`, `upperarm.${side}`, `forearm.${side}`], [turn(0, -s * swing * .12, 0), turn(arm, 0, side2).multiply(L.arm), turn(arm, 0, side2).multiply(turn(elbow, inward)).multiply(L.fore)]);
     const close = ride && !seated ? 1.15 : mix(mix(.35, .75, run * walk), .05, swim); J[`fingers.${side}`].quaternion.setFromAxisAngle(L.curl, close); J[`tips.${side}`].quaternion.setFromAxisAngle(L.curl, close * 1.1); J[`hand.${side}`].quaternion.setFromAxisAngle(L.curl, ride && !seated ? -.35 : .08);
   }
-  if (ride) low = .5;
+  if (ride) low = sit ? sit.up : .5;
   // Pelvis and shoulders turn against each other; the pelvis drops on the side of the swinging leg; a runner leans forward.
   const sway = walk * (1 - swim) * (1 - ride), c = Math.cos(phase), n = Math.sin(phase), lean = sway * mix(.03, .17, run);
   J.hips.rotation.set(-lean * .4, sway * .11 * c, sway * .045 * n + .02 * still * Math.sin(time * .35) * (1 - swim)); J.hips.rotation.z += roll; J.hips.position.x = -sway * .02 * n + .035 * rest;
@@ -113,5 +121,5 @@ export function pose(body, {phase, pace, run, swim, stroke, air, time, ride = 0,
 }
 
 // The walker gives way to an eye that comes inside the head.
-export const yieldTo = eye => { avatar.root.visible = eye.distanceTo(HEAD.setFromMatrixPosition(avatar.joints.head.matrixWorld)) > .55; };
+export const yieldTo = eye => { avatar.root.visible &&= eye.distanceTo(HEAD.setFromMatrixPosition(avatar.joints.head.matrixWorld)) > .55; };
 const HEAD = new THREE.Vector3();

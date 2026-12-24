@@ -1,11 +1,12 @@
 // Modelling kit: walls with real openings, joinery, arcades, roofs, balconies; merged per matter and per cell of land.
 import * as THREE from 'three';
 import {lights} from './parts.js';
+import {brick as box} from './brick.js';
 import {world, addSolid, hash, ground, eye} from './world.js';
 import {matter} from './materials.js';
 import {light} from './sky.js';
 
-export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+export {box};
 export const tube = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n);
 export const ball = (r, a = 12, b = 8) => new THREE.SphereGeometry(r, a, b);
 const shape = pts => new THREE.Shape(pts.map(p => new THREE.Vector2(...p)));
@@ -18,6 +19,7 @@ export const LIME = 0xffffff, OCHRE = 0xbfa683, BROWN = 0x5a3823, IRON = 0x17191
 // Surfaces without a grain of their own.
 const plain = {
   room: {roughness: .9, emissive: 0xff9f4a, emissiveIntensity: 0},
+  lit: {roughness: .9, emissive: 0xffa640, emissiveIntensity: .32},
   drip: {roughness: .95, transparent: true, opacity: .5, alphaMap: null, depthWrite: false},
   stain: {roughness: .7, transparent: true, opacity: .42, alphaMap: null, depthWrite: false},
   paint: {roughness: .55}, gloss: {roughness: .24}, cloth: {roughness: .95, side: THREE.DoubleSide}, chrome: {roughness: .3, metalness: .9},
@@ -41,6 +43,7 @@ export function gate(u, h, w, H, arch) {
   return [...out, [r, h]];
 }
 
+const PART = new THREE.Matrix4(), TURN = new THREE.Euler();
 export class Kit {
   constructor() { this.bins = new Map(); this.frame = new THREE.Matrix4(); }
   // Local frame: u along the front, h up, d out of the wall. `a` is the heading of u on the map.
@@ -48,7 +51,7 @@ export class Kit {
   sub(u, h, d, turn, draw) { const old = this.frame; this.frame = old.clone().multiply(new THREE.Matrix4().makeRotationY(turn).setPosition(u, h, d)); draw(this); this.frame = old; return this; }
   // One part, `fine` when it is worth drawing nearby only.
   add(name, geo, tint, u = 0, h = 0, d = 0, {rx = 0, ry = 0, rz = 0, fine = false} = {}) {
-    const m = this.frame.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(u, h, d)), side = fine ? 80 : 250, i = Math.floor(m.elements[12] / side), j = Math.floor(m.elements[14] / side), key = `${name}|${i}|${j}|${fine ? 1 : 0}`;
+    const m = new THREE.Matrix4().multiplyMatrices(this.frame, (rx || ry || rz ? PART.makeRotationFromEuler(TURN.set(rx, ry, rz, 'YXZ')) : PART.identity()).setPosition(u, h, d)), side = fine ? 80 : 250, i = Math.floor(m.elements[12] / side), j = Math.floor(m.elements[14] / side), key = `${name}|${i}|${j}|${fine ? 1 : 0}`;
     if (!this.bins.has(key)) this.bins.set(key, {name, fine, x: (i + .5) * side, y: -(j + .5) * side, parts: []}); this.bins.get(key).parts.push([geo, m, tint ?? 0xffffff]); return this;
   }
   bar(name, a, b, r, tint, opt) { const u = new THREE.Vector3(...a), v = new THREE.Vector3(...b), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().sub(u).normalize()), g = tube(r, r, u.distanceTo(v), opt?.sides ?? 5).applyQuaternion(q), m = u.add(v).multiplyScalar(.5); return this.add(name, g, tint, m.x, m.y, m.z, opt); }
@@ -70,10 +73,18 @@ export function refresh(reach = 260) { for (const d of details) d.m.visible = Ma
 // One geometry from [geometry, matrix, tint].
 export function merge(parts) {
   let n = 0, t = 0; for (const [g] of parts) { n += g.attributes.position.count; t += g.index ? g.index.count : g.attributes.position.count; }
-  const pos = new Float32Array(3 * n), nor = new Float32Array(3 * n), col = new Float32Array(3 * n), uv = new Float32Array(2 * n), idx = new Uint32Array(t), c = new THREE.Color(), v = new THREE.Vector3(), N = new THREE.Matrix3(); let at = 0, i = 0;
+  const pos = new Float32Array(3 * n), nor = new Float32Array(3 * n), col = new Float32Array(3 * n), uv = new Float32Array(2 * n), idx = new Uint32Array(t), c = new THREE.Color(), N = new THREE.Matrix3(); let at = 0, i = 0;
   for (const [g, m, tint] of parts) {
     const P = g.attributes.position, Q = g.attributes.normal, U = g.attributes.uv; N.getNormalMatrix(m); c.set(tint);
-    for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(m).toArray(pos, 3 * (at + k)); v.fromBufferAttribute(Q, k).applyMatrix3(N).normalize().toArray(nor, 3 * (at + k)); c.toArray(col, 3 * (at + k)); if (U) { uv[2 * (at + k)] = U.getX(k); uv[2 * (at + k) + 1] = U.getY(k); } }
+    // In plain numbers, tens of thousands of points at a time: position, then the normal made one long again.
+    const p = P.array, q = Q.array, e = m.elements, f = N.elements;
+    for (let k = 0; k < P.count; k++) {
+      const a = 3 * k, b = 3 * (at + k), x = p[a], y = p[a + 1], z = p[a + 2], X = q[a], Y = q[a + 1], Z = q[a + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      pos[b] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; pos[b + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; pos[b + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      const nx = f[0] * X + f[3] * Y + f[6] * Z, ny = f[1] * X + f[4] * Y + f[7] * Z, nz = f[2] * X + f[5] * Y + f[8] * Z, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      nor[b] = nx * l; nor[b + 1] = ny * l; nor[b + 2] = nz * l; col[b] = c.r; col[b + 1] = c.g; col[b + 2] = c.b;
+    }
+    if (U) uv.set(U.array, 2 * at);
     if (g.index) for (let k = 0; k < g.index.count; k++) idx[i++] = at + g.index.getX(k); else for (let k = 0; k < P.count; k++) idx[i++] = at + k; at += P.count;
   }
   const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['uv', uv, 2]]) g.setAttribute(k, new THREE.BufferAttribute(a, s)); g.setIndex(new THREE.BufferAttribute(idx, 1)); return g;
@@ -105,14 +116,39 @@ export function door(k, o, {paint = BROWN, stone = OCHRE, deep = .22, glazed = f
   for (const s of [-1, 1]) for (const [y, v] of [[.32, .4], [.78, .32]]) k.add('wood_paint', box(w * .32, leaf * v, .04), paint, u + s * w * .23, h + leaf * (y - (y > .5 ? .03 : 0)), -deep + .07, near);
   k.add('wood_paint', box(w, .09, .12), paint, u, h + leaf, -deep + .03, near); if (stone !== null) k.add('plaster', rim(w, H, arch, .2, .14), stone, u, h, -.06);
 }
+// Lit display case: folded clothes on shelves close behind the glass, or clothes on a rail, before a warm backing.
+function display(k, {w, H}, {paint, stock, seed, pick}) {
+  k.add('lit', box(w + .4, H + .1, .04), 0xd9a860, w / 2, H / 2, -.66); k.add('lit', box(w, .03, .03), 0xffe2ae, w / 2, H - .06, -.2);
+  if (stock === 'display') for (const y of [.06, .52, .98, 1.44]) {
+    k.add('wood_paint', box(w, .03, .34), paint, w / 2, y, -.44); k.add('lit', box(w, .025, .02), 0xffe2ae, w / 2, y - .03, -.27);
+    for (let q = 0, x = .24; x < w - .18; q++, x += .37) for (let i = 0; i < 2 + Math.floor(3 * hash(seed, y * 20, q)); i++) k.add('cloth', box(.27, .055, .26), pick(y * 20, q), x, y + .045 + .062 * i, -.42);
+  } else {
+    k.add('chrome', box(w, .025, .025), 0xc9a45a, w / 2, H - .3, -.36);
+    for (let q = 0, x = .24; x < w - .18; q++, x += .36) { const tint = pick(q, 32), low = pick(q, 34);
+      k.add('cloth', box(.26, .56, .08), tint, x, H - .7, -.38); k.add('cloth', box(.34, .09, .07), tint, x, H - .45, -.38); for (const e of [-1, 1]) k.add('cloth', box(.05, .42, .06), tint, x + e * .165, H - .68, -.37);
+      for (const e of [-1, 1]) k.add('cloth', box(.085, .62, .06), low, x + e * .05, H - 1.33, -.4); }
+    k.add('wood_paint', box(w, .05, .34), paint, w / 2, .2, -.44); for (let x = .2; x < w - .14; x += .34) k.add('cloth', box(.28, .14, .24), pick(x * 9, 1), x, .3, -.4);
+  }
+  if (w > 1.5) for (const x of [w / 3, 2 * w / 3]) k.add('wood_paint', box(.04, H, .04), paint, x, H / 2, -.13);
+  k.add('wood_paint', box(w, .045, .04), paint, w / 2, H - .24, -.13);
+}
 // Open shop behind a bay: limed recess, shelves of goods, a counter, hangings on the jambs.
 const GOODS = [0xe9e2d2, 0x3f7fb5, 0xc2563f, 0xe3c579, 0x4f8a86, 0xf4f2ea, 0x8a5a34, 0x2b4f78, 0xb98a55];
-export function shop(k, o, {paint = BROWN, stone = OCHRE, seed = 1} = {}) {
-  const {u, h, w, H, arch} = o, near = {fine: true}, D = 2.1, pick = (...n) => GOODS[Math.floor(hash(seed, ...n) * GOODS.length)];
+export function shop(k, o, {paint = BROWN, stone = OCHRE, seed = 1, goods = GOODS, stock = 'boxes'} = {}) {
+  const {u, h, w, H, arch} = o, near = {fine: true}, D = 2.1, pick = (...n) => goods[Math.floor(hash(seed, ...n) * goods.length)];
   lights.push(k.spot(u, h + H - .4, .5));
-  k.sub(u - w / 2, h, 0, 0, () => {
+  if (stock === 'display' || stock === 'hung') k.sub(u - w / 2, h, 0, 0, () => display(k, o, {paint, stock, seed, pick}));
+  else k.sub(u - w / 2, h, 0, 0, () => {
     k.add('room', box(w + .5, H + .1, .06), 0xe6dcc8, w / 2, H / 2, -D); for (const x of [-.22, w + .22]) k.add('room', box(.06, H + .1, D - .3), 0xe6dcc8, x, H / 2, -D / 2 - .15); k.add('room', box(w + .5, .06, D - .3), 0xe6dcc8, w / 2, H + .03, -D / 2 - .15); k.add('terracotta', box(w + .5, .06, D), 0xffffff, w / 2, -.02, -D / 2);
-    for (const y of [.55, 1.05, 1.55, 2.05]) { k.add('wood_paint', box(w, .04, .36), 0x9a7648, w / 2, y, -D + .24); for (let x = .1, q = 0; x < w - .12; q++) { const b = .1 + .16 * hash(seed, y * 20, q), t = .14 + .24 * hash(seed, y * 20, q + 50); if (hash(seed, y * 20, q + 90) > .14) k.add('gloss', box(b, t, .22), pick(y * 20, q + 7), x + b / 2, y + .02 + t / 2, -D + .26, near); x += b + .03; } }
+    for (const y of [.55, 1.05, 1.55, 2.05]) { k.add('wood_paint', box(w, .04, .36), 0x9a7648, w / 2, y, -D + .24); if (stock !== 'bare') for (let x = .1, q = 0; x < w - .12; q++) { const r = hash(seed, y * 20, q), s = hash(seed, y * 20, q + 50), tint = pick(y * 20, q + 7), has = hash(seed, y * 20, q + 90) > .14, put = (geo, h, mat = 'gloss', t = tint) => has && k.add(mat, geo, t, x + wide / 2, y + .02 + h, -D + .26, near); let wide = .1 + .16 * r;
+      // What stands on a shelf says what the shop sells.
+      if (stock === 'bottles') { wide = .05 + .04 * r; const H = .1 + .12 * s; put(tube(wide / 2, wide / 2, H, 6), H / 2); put(tube(wide / 6, wide / 6, .05, 5), H + .025, 'gloss', 0xd8c48a); }
+      else if (stock === 'food') { if (q % 3 === 0) { wide = .24; for (let i = 0; i < 4; i++) put(tube(.12, .1, .012, 10), .006 + .016 * i, 'gloss', 0xf1efe8); } else if (q % 3 === 1) { wide = .08; put(tube(.035, .04, .22, 6), .11); put(tube(.012, .012, .08, 5), .26); } else { wide = .1; put(new THREE.ConeGeometry(.055, .2, 7).rotateX(Math.PI), .1, 'paint', 0xe8e4da); } }
+      else if (stock === 'woven' && y > 1.5) { wide = .3; const straw = [0xc9a766, 0xb98a4e, 0xe4d6ae][Math.floor(r * 3)]; if (q % 2) { put(tube(.14, .14, .012, 14), .01, 'cloth', straw); put(tube(.065, .085, .09, 12), .06, 'cloth', straw); } else { put(box(.24, .19, .11), .095, 'cloth', straw); put(new THREE.TorusGeometry(.07, .009, 5, 10, Math.PI), .19, 'cloth', 0x6b4a2e); } }
+      else if (stock === 'folded' || stock === 'woven') { wide = .3; for (let i = 0; i < 2 + Math.floor(3 * s); i++) put(box(.28, .045, .24), .025 + .05 * i, 'cloth', pick(y * 20, q + i)); }
+      else if (stock === 'bread') { wide = .2; put(ball(.1, 8, 5).scale(1, .6, .8), .06, 'paint'); }
+      else put(box(wide, .14 + .24 * s, .22), .07 + .12 * s);
+      x += wide + .03; } }
     k.add('wood_paint', box(w * .5, .85, .5), paint, w * (hash(seed, 3) < .5 ? .28 : .72), .42, -1); k.add('glass', ball(.09, 10, 7), 0xffe6b8, w / 2, H - .3, -1.1);
     for (const x of [.14, w - .14]) for (let q = 0; q < 4; q++) k.add('cloth', box(.2, .3 + .2 * hash(seed, x * 9, q), .03), pick(x * 9, q), x, H - .55 - q * .42, -.3 + .02 * q, near);
   });
@@ -122,9 +158,9 @@ export function shop(k, o, {paint = BROWN, stone = OCHRE, seed = 1} = {}) {
 export function railing(k, u0, u1, h, d, {H = .95, tint = IRON, step = .13} = {}) {
   const L = u1 - u0; for (const y of [H, .1]) k.add('paint', box(L, .04, .04), tint, (u0 + u1) / 2, h + y, d); const n = Math.max(2, Math.round(L / step)); for (let i = 0; i <= n; i++) k.add('paint', box(.018, H, .018), tint, u0 + i * L / n, h + H / 2, d, {fine: true});
 }
-// Balcony on brackets.
-export function balcony(k, u, h, w, {deep = 1.05, tint = IRON} = {}) {
-  k.add('plaster', box(w, .16, deep), LIME, u, h - .08, deep / 2); for (const s of [-1, 1]) k.add('plaster', box(.16, .34, deep * .6), OCHRE, u + s * (w / 2 - .25), h - .32, deep * .3);
+// Balcony on brackets; without them the wall under its slab is free for a sign.
+export function balcony(k, u, h, w, {deep = 1.05, tint = IRON, corbels = true} = {}) {
+  k.add('plaster', box(w, .16, deep), LIME, u, h - .08, deep / 2); for (const s of corbels ? [-1, 1] : []) k.add('plaster', box(.16, .34, deep * .6), OCHRE, u + s * (w / 2 - .25), h - .32, deep * .3);
   railing(k, u - w / 2, u + w / 2, h, deep - .05, {tint}); for (const s of [-1, 1]) k.sub(u + s * w / 2, h, 0, -Math.PI / 2, q => railing(q, 0, deep - .05, 0, 0, {tint}));
 }
 // Cloth on a frame over a shop: a slope and its valance.
@@ -156,11 +192,11 @@ export const streak = (k, u, h, w, H, d = .025) => k.add('drip', new THREE.Plane
    A house with a `room` behind one of them has no solid of its own.
    Within a stretch, up to `top` metres, the house leaves its own openings out. */
 export const fronts = [];
-// House on a polygon (counter-clockwise on the map). `style`: hollow (no solid of its own), levels, storey, parapet, stone, paint, shutters, shop (edges with shop fronts), balconies (every how many bays, or which: (bay, floor, bays)), seed, front (heading its main fronts look to).
+// House on a polygon (counter-clockwise on the map). `style`: hollow (no solid of its own), levels, storey, parapet, stone, paint, shutters, shop (edges with shop fronts), balconies (every how many bays, or which: (bay, floor, bays)), corbels (brackets under them), seed, front (heading its main fronts look to).
 // Floors of the terraces: mostly limed, some of bare screed or red tiles.
 const TERRACE = [['plaster', 0xf2f3f4], ['plaster', 0xe6e8ea], ['plaster', 0xf6f6f4], ['concrete', 0xc4cfe2], ['plaster', 0xeceeef], ['plaster', 0xd8a78f], ['concrete', 0xb4bed0]];
 export function house(k, pts, style = {}) {
-  const P = area(pts) < 0 ? [...pts].reverse() : pts, {levels = 2, storey = 3.15, par = .55, seed = 1, paint = BROWN, stone = OCHRE, shutters = 0, front = null, shops = false, balconies = false, tint = LIME, mat = 'plaster', roof = 'flat', cornice = true, hollow = false, arched = false, base = Math.max(...P.map(p => ground(...p))), tilt = 0} = style; let room = hollow;
+  const P = area(pts) < 0 ? [...pts].reverse() : pts, {levels = 2, storey = 3.15, par = .55, seed = 1, paint = BROWN, stone = OCHRE, shutters = 0, front = null, shops = false, balconies = false, corbels = true, tint = LIME, mat = 'plaster', roof = 'flat', cornice = true, hollow = false, arched = false, base = Math.max(...P.map(p => ground(...p))), tilt = 0} = style; let room = hollow;
   const H = levels * storey + .25, low = Math.min(...P.map(p => ground(...p))) - .6 - base, edges = P.map((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return {p, l, a: Math.atan2(q[1] - p[1], q[0] - p[0])}; });
   edges.forEach(({p, l, a}, e) => k.at(...p, base, a, () => {
     if (l < .3) return; const facing = front === null ? 1 : Math.cos(a - Math.PI / 2 - front), main = facing > .6, n = Math.max(1, Math.round(l / (main && shops ? 3.6 : 3))), bay = l / n, holes = [], after = [], given = fronts.flatMap(f => f(p, l, a, base)); for (const g of given) { holes.push(...g.holes); after.push(() => g.draw(k, P, base)); room ||= g.room; }
@@ -168,7 +204,7 @@ export function house(k, pts, style = {}) {
       const u = (i + .5) * bay, r = hash(seed, e * 40 + i, f), z = f * storey; if (!main && r < .16 || given.some(g => z < g.top && u + bay / 2 - .4 > g.u0 && u - bay / 2 + .4 < g.u1)) continue;
       if (!f && main && shops) { const o = {u, h: .02, w: Math.min(2.5, bay - .9), H: 2.6, arch: shops === 'arch' ? 'round' : 0}; holes.push(o); after.push(() => { if (r > .3) shop(k, o, {paint, stone, seed: seed * 100 + i}); else door(k, o, {paint, stone}); if (r < .7) awning(k, u, 3.05, bay - .3, {deep: 1.5 + r, tint: [0xe5dcc6, 0xf0eee6, 0x355f8a, 0xc9b48c][Math.floor(r * 40) % 4]}); }); }
       else if (!f && main && i === Math.floor(hash(seed, e) * n)) { const o = {u, h: .02, w: 1.15, H: 2.3}; holes.push(o); after.push(() => door(k, o, {paint, stone})); }
-      else if (f && main && balconies && (typeof balconies === 'function' ? balconies(i, f, n) : (i + f) % balconies === 0)) { const o = {u, h: z + .18, w: 1.15, H: 2.2}; holes.push({...o, h: Math.max(.31, o.h)}); after.push(() => { sash(k, o, {paint, stone, shutters}); balcony(k, u, z + .16, Math.min(2.5, bay - .3)); }); }
+      else if (f && main && balconies && (typeof balconies === 'function' ? balconies(i, f, n) : (i + f) % balconies === 0)) { const o = {u, h: z + .18, w: 1.15, H: 2.2}; holes.push({...o, h: Math.max(.31, o.h)}); after.push(() => { sash(k, o, {paint, stone, shutters}); balcony(k, u, z + .16, Math.min(2.5, bay - .3), {corbels}); }); }
       else { const o = {u, h: z + 1 + .15 * (f > 0), w: .95, H: arched ? 1.6 : 1.35, arch: arched ? 'round' : 0}; holes.push(o); after.push(() => sash(k, o, {paint, stone: r < .12 ? null : stone, shutters: r < .8 ? shutters : 0})); }
     }
     wall(k, l, low, H + (roof === 'flat' ? par : 0), holes, {mat, tint}); after.forEach(f => f()); if (l > 2) { holes.forEach((o, i) => { if (o.h > .5 && hash(seed, e, i + 7) < .55) streak(k, o.u + .4 * (hash(seed, e, i) - .5), o.h - .08, .5, .9 + .7 * hash(seed, i, e)); }); for (let u = .8; u < l; u += 2.1) if (hash(seed, e, u * 9) < .6) streak(k, u, H + (roof === 'flat' ? par : 0), .7, .8 + 1.4 * hash(seed, u * 5, e)); } if (cornice && roof === 'flat') k.add('plaster', box(l + .16, .14, .44), stone ?? LIME, l / 2, H + par, -.12);

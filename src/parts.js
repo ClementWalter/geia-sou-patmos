@@ -1,5 +1,6 @@
 // Shared building kit: solids, colours, outlines, lamps.
 import * as THREE from 'three';
+import {brick} from './brick.js';
 import {masonry, tiles, texture} from './textures.js';
 
 export const lam = (color, more) => new THREE.MeshStandardMaterial({color, ...more});
@@ -15,7 +16,7 @@ export function bake(parts) {
   for (const [geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0] of parts) { const g = geo.clone(), at = p.length / 3; o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.updateMatrix(); g.applyMatrix4(o.matrix); k.set(color); p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); uv.push(...(g.attributes.uv?.array ?? new Float32Array(2 * g.attributes.position.count))); for (let q = 0; q < g.attributes.position.count; q++) c.push(k.r, k.g, k.b); if (g.index) g.index.array.forEach(v => i.push(at + v)); else for (let q = 0; q < g.attributes.position.count; q++) i.push(at + q); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(i); return g;
 }
-export const painted = lam(0xffffff, {vertexColors: true, side: THREE.DoubleSide}), B3 = (w, h, d) => new THREE.BoxGeometry(w, h, d), CY = (a, b, h, n = 12) => new THREE.CylinderGeometry(a, b, h, n);
+export const painted = lam(0xffffff, {vertexColors: true, side: THREE.DoubleSide}), B3 = brick, CY = (a, b, h, n = 12) => new THREE.CylinderGeometry(a, b, h, n);
 export const DOME = new THREE.LatheGeometry([[1.16, 0], [1.02, .16], [.8, .4], [.5, .64], [.2, .78], [0, .82]].map(q => new THREE.Vector2(...q)), 28); { const u = DOME.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, u.getX(k) * 3, u.getY(k) * .7); }
 export const lights = [];
 export const signed = P => P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2, area = P => Math.abs(signed(P));

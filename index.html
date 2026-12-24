@@ -16,6 +16,8 @@
 <!-- Every module and what the start waits for, asked for at once: none is found only after another has arrived. -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
 <link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/ahead.js">
+<link rel="modulepreload" href="src/brick.js">
 <link rel="modulepreload" href="src/spare.js">
 <link rel="modulepreload" href="src/lean.js">
 <link rel="modulepreload" href="src/ways.js">
@@ -43,6 +45,14 @@
 <link rel="modulepreload" href="src/grikos/laertis.js">
 <link rel="modulepreload" href="src/grikos/tour.js">
 <link rel="modulepreload" href="src/grikos/trip.js">
+<link rel="modulepreload" href="src/grikos/camel.js">
+<link rel="modulepreload" href="src/grikos/moke.js">
+<link rel="modulepreload" href="src/grikos/plan.js">
+<link rel="modulepreload" href="src/grikos/diogenis.js">
+<link rel="modulepreload" href="src/grikos/pizza.js">
+<link rel="modulepreload" href="src/table.js">
+<link rel="modulepreload" href="src/foil/gate.js">
+<link rel="modulepreload" href="src/foil/course.js">
 <link rel="modulepreload" href="src/wake.js">
 <link rel="modulepreload" href="src/voyage.js">
 <link rel="modulepreload" href="src/life.js">
@@ -127,17 +137,19 @@
   <div id="score"></div>
   <div id="card" role="status"></div>
   <div id="actions" aria-live="polite"></div>
+  <div id="wind" hidden><i>↑</i><span></span></div>
   <i id="spot" hidden></i>
   <ul id="pocket"></ul>
   <div id="talk" role="dialog" hidden></div>
   <button id="help" aria-expanded="false" aria-controls="commands"><kbd class="keyed">H</kbd><span class="keyed" data-t="commands">Commandes</span><span class="touched">?</span></button>
   <ul id="commands" hidden>
-    <li class="foot keyed"><kbd data-t="kMove"></kbd> <span data-t="walk"></span></li>
-    <li class="foot keyed"><kbd data-t="kShift"></kbd> <span data-t="run"></span></li>
+    <li class="foot walks keyed"><kbd data-t="kMove"></kbd> <span data-t="walk"></span></li>
+    <li class="foot walks keyed"><kbd data-t="kShift"></kbd> <span data-t="run"></span></li>
     <li class="foot free keyed"><kbd data-t="kSpace"></kbd> <span data-t="jump"></span></li>
     <li class="ride keyed"><kbd data-t="kGo"></kbd> <span data-t="go"></span></li>
     <li class="ride keyed"><kbd data-t="kTurn"></kbd> <span data-t="turn"></span></li>
-    <li class="ride keyed"><kbd data-t="kShift"></kbd> <span data-t="faster"></span></li>
+    <li class="ride throttle keyed"><kbd data-t="kShift"></kbd> <span data-t="faster"></span></li>
+    <li class="sail keyed"><kbd data-t="kSpace"></kbd> <span data-t="hop"></span></li>
     <li class="foot free keyed"><kbd>F</kbd> <span data-t="mount"></span></li>
     <li class="ride keyed"><kbd>F</kbd> <span data-t="dismount"></span></li>
     <li class="board keyed"><kbd>F</kbd> <span data-t="dismount"></span></li>
@@ -149,10 +161,10 @@
     <li class="keyed"><kbd>M</kbd> <span data-t="map"></span></li>
     <li class="keyed"><kbd>T</kbd> <span data-t="hour"></span></li>
     <li class="keyed"><kbd>H</kbd> <span data-t="fold"></span></li>
-    <li class="foot touched"><kbd data-t="kStick"></kbd> <span data-t="walk"></span></li>
-    <li class="foot touched"><kbd data-t="kStickFar"></kbd> <span data-t="run"></span></li>
+    <li class="foot walks touched"><kbd data-t="kStick"></kbd> <span data-t="walk"></span></li>
+    <li class="foot walks touched"><kbd data-t="kStickFar"></kbd> <span data-t="run"></span></li>
     <li class="ride touched"><kbd data-t="kStick"></kbd> <span data-t="steer"></span></li>
-    <li class="ride touched"><kbd data-t="kStickFar"></kbd> <span data-t="faster"></span></li>
+    <li class="ride throttle touched"><kbd data-t="kStickFar"></kbd> <span data-t="faster"></span></li>
     <li class="foot touched"><kbd data-t="kLine"></kbd> <span data-t="deal"></span></li>
     <li class="touched"><kbd data-t="kDrag"></kbd> <span data-t="look"></span></li>
     <li class="touched"><kbd data-t="kMini"></kbd> <span data-t="map"></span></li>

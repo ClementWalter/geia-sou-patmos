@@ -26,16 +26,20 @@ import {t, own, greek, onLanguage, loadLanguage} from './language.js';
 import * as sound from './sound.js';
 import {get, picture as imageOf} from './get.js';
 import * as later from './later.js';
+import {work as makeAhead} from './ahead.js';
 import {admit, admitAll} from './stage.js';
 import {minimap, speed, commands, startCommands} from './hud.js';
 import {offer, look as lookAround, next, act, pointOut, talk, talking, talkKey, endTalk, deeds, pocket, guide, guided, arrived, nearby, crowd} from './actions.js';
 import {ways, wayOf, steering, take} from './ways.js';
 import {roomAt, before} from './roomplan.js';
 import {buildPeople, livePeople} from './people.js';
-import {buildHeld, bite, carry, drawHeld} from './held.js';
+import {buildHeld, bite, biting, carry, drawHeld} from './held.js';
 import {buildRent, engine, hired, giveBack, restore} from './rent.js';
-import {buildDrive, sendBack} from './drive.js';
+import {buildDrive, driven, sendBack} from './drive.js';
 import {talkView} from './talkview.js';
+import {tables, plated, slice} from './table.js';
+import {SERVICE} from './grikos/diogenis.js';
+import {visitFoil, foilFrame, foilHere} from './foil/gate.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, touch = matchMedia('(pointer: coarse)').matches;
 const EYE = 1.6, SWIM = 1.3, WALK = 2.1, RUN = 6.2, SAVE = 'patmos-a-pied';
@@ -58,9 +62,11 @@ const free = (x, y, z) => inside(x, y) && !(me.scooter && roomAt(x, y)) && !bloc
 function step(dx, dy) { let ok = true; if (free(me.x + dx, me.y, me.z)) me.x += dx; else { ok = false; me.vx = 0; } if (free(me.x, me.y + dy, me.z)) me.y += dy; else { ok = false; me.vy = 0; } return ok; }
 // Open length ahead of a spot in a direction, up to 40 m.
 const reach = (x, y, a) => { let d = 1; while (d < 40 && !blocked(x - Math.sin(a) * d, y + Math.cos(a) * d, floor(x, y), .4)) d += 1; return d; };
+// Set by a jump: what is dressed around the eye is then all filled in the next frame, not turn by turn.
+let jumped = false;
 // Nearest open spot to a wished one, on a road when there is one, facing the open side unless told where to look.
 function land(x, y, yaw, near) {
-  later.finish(x, y, near);
+  later.finish(x, y, near); jumped = true;
   for (const road of [true, false]) for (let r = 0; r < 60; r += 1.5) for (let k = 0; k < 12; k++) {
     const X = x + r * Math.cos(k * TAU / 12), Y = y + r * Math.sin(k * TAU / 12), z = floor(X, Y); if (shore(X, Y) < 2 || blocked(X, Y, z, .8) || road && (!onRoad(X, Y, -.3) || r > 40)) continue;
     const dirs = Array.from({length: 16}, (_, q) => q * TAU / 16), a = yaw ?? dirs.sort((p, q) => reach(X, Y, q) + reach(X, Y, q + Math.PI) / 3 - reach(X, Y, p) - reach(X, Y, p + Math.PI) / 3)[0];
@@ -110,7 +116,7 @@ offer({at: () => me.parked && [me.parked.x, me.parked.y, me.parked.z], reach: 2.
 const cam = {x: 0, y: 0, z: 0, d: 4};
 function aim(dt) {
   const way = wayOf(me), h = (me.z + (way?.eye ?? EYE - .1)) * (1 - me.swim) + (WATER + .5) * me.swim, want = me.dist + (way?.back?.(me) ?? 0), cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dy = -Math.cos(me.yaw) * cp, dz = -Math.sin(me.pitch); let d = want;
-  for (let t = .4; t <= want; t += .25) { const x = me.x + dx * t, y = me.y + dy * t, z = h + dz * t; if (z < Math.max(ground(x, y), WATER) + .3 || blocked(x, y, z, .25, .25)) { d = Math.max(.7, t - .35); break; } }
+  for (let t = .4; t <= want; t += .25) { const x = me.x + dx * t, y = me.y + dy * t, z = h + dz * t; if (z < Math.max(ground(x, y), WATER) + .3 || blocked(x, y, z, .25, .25) || way?.bars?.(x, y)) { d = Math.max(.7, t - .35); break; } }
   cam.d += (d - cam.d) * (d < cam.d ? 1 : Math.min(1, 3 * dt)); const X = me.x + dx * cam.d, Y = me.y + dy * cam.d, Z = Math.max(h + dz * cam.d, Math.max(ground(X, Y), WATER) + .28);
   camera.position.copy(V(X, Y, Z)); camera.lookAt(V(me.x, me.y, h + .15 - .06 * (4 - Math.min(4, cam.d)))); talkView(camera, me, dt); eye.value.copy(camera.position); avatar.root.visible = cam.d > .95 && way?.pose !== 'hidden';
 }
@@ -119,11 +125,11 @@ function aim(dt) {
 let cardTimer;
 function say(title, text) { const c = $('#card'); c.replaceChildren(Object.assign(document.createElement('b'), {textContent: title}), text || ''); c.classList.add('on'); crowd(); clearTimeout(cardTimer); cardTimer = setTimeout(() => c.classList.remove('on'), 3500 + 45 * (text || '').length); }
 const goal = () => guided() ?? stage(), stage = () => places.story.map(id => places.places.find(p => p.id === id)).find(p => !me.seen.has(p.id));
-const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, ...wayOf(me)?.home?.(me), seen: [...me.seen], rung: [...me.rung], scooter: me.scooter, way: me.way, at: [me.x, me.y, me.face], parked: me.parked, rent: hired(), pocket: pocket.all()})); } catch { /* the walk goes on without a memory */ } };
+const store = () => { try { localStorage.setItem(SAVE, JSON.stringify({x: me.x, y: me.y, hour: me.hour, yaw: me.yaw, ...wayOf(me)?.home?.(me), seen: [...me.seen], rung: [...me.rung], scooter: me.scooter, way: me.way, car: driven(), at: [me.x, me.y, me.face], parked: me.parked, rent: hired(), pocket: pocket.all()})); } catch { /* the walk goes on without a memory */ } };
 // A phone short of memory takes the graphics context away: the walk starts again where it was, on the lightest tier, once. Other machines still hold all that was on the card, and three.js sends it anew.
 if (PHONE) renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (picture.tier === 'low') return; if (me.playing) store(); const url = new URL(location.href); url.searchParams.set('tier', 'low'); location.replace(url); });
 // Back at the wheel, where a page killed by the phone left it; from a boat one starts again on the shore.
-function remount({way, at: [x, y, face] = []}) { if (way === 'scooter') rideScooter(); else if (way === 'car' && Number.isFinite(x)) ways.car.again(me, x, y, face); }
+function remount({way, car, at: [x, y, face] = []}) { if (way === 'scooter') rideScooter(); else if (way === 'car' && Number.isFinite(x)) ways.car.again(me, x, y, face, car); }
 function score() { $('#score').textContent = ''; $('#score').append(t('places', {a: me.seen.size, b: places.places.length}), document.createElement('br'), t('bells', {a: me.rung.size, b: world.chapels.length}), document.createElement('br'), t('clock', {h: String(Math.floor(me.hour)).padStart(2, '0'), m: String(Math.floor(me.hour % 1 * 6) * 10).padStart(2, '0')})); }
 // Greek names in Latin letters.
 const PAIRS = {ου: 'ou', αι: 'ai', ει: 'ei', οι: 'oi', γγ: 'ng', μπ: 'b', ντ: 'd', θ: 'th', χ: 'ch', ψ: 'ps', ξ: 'x', α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ο: 'o', π: 'p', ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', ω: 'o'};
@@ -140,7 +146,7 @@ function discover() {
   const g = goal(); $('#goal').textContent = g ? t('away', {n: own(g.n), d: distance(Math.hypot(g.x - me.x, g.y - me.y))}) : ''; score();
 }
 function ring() { if (chapel === null) return; sound.bell(.4 + (chapel * 7 % 10) / 10); if (!me.rung.has(chapel)) { me.rung.add(chapel); say(chapelName(chapel), t(me.rung.size > 1 ? 'rung' : 'rungOne', {a: me.rung.size, b: world.chapels.length})); store(); discover(); } }
-for (const [id, verb] of [['gyros', 'do_eat'], ['coffee', 'do_drink']]) pocket.uses[id] = {verb, act: () => { bite(id); pocket.take(id); }};
+for (const [id, verb] of [['gyros', 'do_eat'], ['pizza', 'do_eatPizza'], ['coffee', 'do_drink']]) pocket.uses[id] = {verb, act: () => { if (plated(id) && biting()) return; bite(id); if (!slice(id)) pocket.take(id); }};
 offer({at: () => chapel === null ? null : [world.chapels[chapel].x, world.chapels[chapel].y, me.z], reach: 16, mark: false, verb: 'do_ringBell', name: () => chapelName(chapel), in: [null, 'scooter'], act: ring});
 function compass() {
   const box = $('#ticks'), w = box.parentNode.clientWidth, put = (el, bearing) => { const a = Math.atan2(Math.sin(bearing + me.yaw), Math.cos(bearing + me.yaw)); el.style.left = `${w / 2 + a / 1.15 * w / 2}px`; el.hidden = Math.abs(a) > 1.15; };
@@ -171,7 +177,7 @@ function drawMap() {
   const [x, y] = toMap(me.x, me.y); g.save(); g.translate(x, y); g.rotate(-me.face); g.fillStyle = '#e4572e'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -22); g.lineTo(15, 16); g.lineTo(0, 8); g.lineTo(-15, 16); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
 // A boat stays behind when its passenger goes elsewhere by the map; what has wheels comes along.
-function disembark() { if (!me.way || ['scooter', 'car'].includes(me.way)) return; wayOf(me).moor?.(); take(me, null); }
+function disembark() { if (!me.way || ['scooter', 'car'].includes(me.way)) return; if (me.way === 'sit') return wayOf(me).leave(me); wayOf(me).moor?.(); take(me, null); }
 function openMap(on = $('#map').hidden) { $('#map').hidden = !on; keys.clear(); if (on) { document.exitPointerLock?.(); drawMap(); } }
 $('#map').addEventListener('click', ev => {
   const c = $('#map canvas'); if (ev.target !== c) return openMap(false); const r = c.getBoundingClientRect(), x = WEST + (ev.clientX - r.left) / r.width * 1000 * SPOT, y = NORTH - (ev.clientY - r.top) / r.height * 1600 * SPOT;
@@ -179,7 +185,7 @@ $('#map').addEventListener('click', ev => {
 });
 
 // --- Controls ----------------------------------------------------------------
-const acts = {jump() { if (!me.air && !me.way && !me.held && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air || talking() || me.held) return; const way = wayOf(me); if (way) (way.leave ?? way.stuck)?.(me); else rideScooter(); }, use: act, next, hand: () => pocket.use(), map: () => openMap(), help: () => commands(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
+const acts = {jump() { if (wayOf(me)?.hop) return wayOf(me).hop(); if (!me.air && !me.way && !me.held && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air || talking() || me.held) return; const way = wayOf(me); if (way) (way.leave ?? way.stuck)?.(me); else rideScooter(); }, use: act, next, hand: () => pocket.use(), map: () => openMap(), help: () => commands(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
 const BIND = {Space: 'jump', KeyF: 'scooter', KeyE: 'use', Tab: 'next', KeyG: 'hand', KeyM: 'map', Semicolon: 'map', KeyT: 'hour', KeyH: 'help'};
 addEventListener('keydown', ev => { if (!me.playing || ev.ctrlKey || ev.metaKey || ev.altKey) return; if (talking() && $('#map').hidden) { ev.preventDefault(); if (!ev.repeat) talkKey(ev.code); return; } if (ev.code === 'Escape') return openMap(false); const letter = ev.key.toLowerCase(), act = letter === 'm' || letter === 'μ' ? 'map' : BIND[ev.code]; if (act && !(act === 'map' && !'mμ'.includes(letter))) { ev.preventDefault(); if (!ev.repeat || act === 'hour') acts[act](); return; } if (!$('#map').hidden) return; if (/^(Key[WASD]|Arrow|Shift)/.test(ev.code)) { ev.preventDefault(); keys.add(ev.code); } });
 addEventListener('keyup', ev => keys.delete(ev.code)); addEventListener('blur', () => keys.clear());
@@ -209,17 +215,18 @@ function stream() { later.finish(0, 0, Infinity); admitAll(); streamNear(); for 
 export function frame(dt) {
   clock.value += dt; let pace = 0; const open = $('#map').hidden;
   if (me.playing && open) { me.hour = (me.hour + dt / 90) % 24; pace = move(dt); }
-  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: ['ride', 'sit'].includes(wayOf(me)?.pose) ? 1 : 0, seated: wayOf(me)?.pose === 'sit' ? 1 : 0, hands: carry(me, dt)});
+  const A = avatar.root; A.position.copy(V(me.x, me.y, me.swim > .5 ? WATER - SWIM + .06 : me.z)); A.rotation.set(0, me.face, 0); poseAvatar({phase: me.phase, pace, run: me.run, swim: me.swim, stroke: me.stroke, air: me.air ? 1 : 0, time: clock.value, ride: ['ride', 'sit'].includes(wayOf(me)?.pose) ? 1 : 0, seated: wayOf(me)?.pose === 'sit' ? wayOf(me).high : 0, hands: carry(me, dt)});
   const way = wayOf(me); if (way && !me.scooter) { if (way.seat) { A.translateX(way.seat[0]); A.translateY(way.seat[1]); A.translateZ(way.seat[2]); } way.draw?.(me, dt); }
-  livePeople(clock.value, dt, me); drawHeld(me);
+  foilFrame(dt); livePeople(clock.value, dt, me); drawHeld(me);
   const stood = !me.scooter && me.parked; scooter.visible = me.scooter || !!stood && Math.hypot(stood.x - me.x, stood.y - me.y) < 250;
   if (stood && scooter.visible) { scooter.position.copy(V(stood.x, stood.y, stood.z)); scooter.rotation.order = 'YXZ'; scooter.rotation.set(0, stood.face, .12); scooter.lamp.intensity = 0; }
   if (me.scooter) { scooter.position.copy(A.position); const f = [-Math.sin(me.face), Math.cos(me.face)], tilt = Math.atan2(floor(me.x + f[0] * .7, me.y + f[1] * .7) - floor(me.x - f[0] * .7, me.y - f[1] * .7), 1.4); for (const o of [scooter, A]) { o.rotation.order = 'YXZ'; o.rotation.set(tilt, me.face, -(me.lean || 0)); } A.translateZ(.33); A.translateY(.27); scooter.wheels.forEach(w => { w.rotation.x -= me.speed * dt / .25; }); scooter.lamp.intensity = 60 * light.night; }
-  if (game.view) { const {at, to, fov} = game.view; camera.position.copy(V(...at)); camera.lookAt(V(...to)); camera.fov = fov; camera.updateProjectionMatrix(); eye.value.copy(camera.position); }
+  if (game.view) { const {at, to, fov} = game.view; camera.position.copy(V(...at)); camera.lookAt(V(...to)); camera.fov = fov; camera.updateProjectionMatrix(); eye.value.copy(camera.position); avatar.root.visible = way?.pose !== 'hidden'; }
   else aim(dt);
   setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z, camera); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
   // Behind the film the ground is shaped in larger slices, and one picture in ten is drawn.
-  mouldOn(me.playing ? .8 : 12); later.some(me.playing ? 4 : 12, me.x, me.y); admit(renderer, camera, clock.value); pour(renderer); const turn = ++tick % 12; if (turn === 0) streamNear(); else DRESS[[2, 4, 6, 8, 10, 11].indexOf(turn)]?.(); if (turn === 0) { lightLamps(); if (me.playing) { discover(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03, wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: steering(me) ? wayOf(me).engine ?? .07 : 0, rev: wayOf(me)?.rev?.(me) ?? 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 180 === 0 && me.playing) store();
+  if (jumped) { jumped = false; streamNear(); for (const f of DRESS) f(); }
+  mouldOn(me.playing ? .8 : 12); later.some(me.playing ? 4 : 12, me.x, me.y); admit(renderer, camera, clock.value); pour(renderer); const turn = ++tick % 12; if (turn === 0) streamNear(); else DRESS[[2, 4, 6, 8, 10, 11].indexOf(turn)]?.(); if (turn === 0) { lightLamps(); if (me.playing) { discover(); visitFoil(me, {scene, floor, say, settle}); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03 + (wayOf(me)?.wash?.() ?? 0), wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: steering(me) ? wayOf(me).engine ?? .07 : 0, rev: wayOf(me)?.rev?.(me) ?? 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 180 === 0 && me.playing) store();
   if (me.playing) { if (tick % 6 === 0) lookAround(me); pointOut(camera); compass(); speed(me); minimap(me, marks()); } hideBehindHills(scene, ground, camera.position); if (me.playing || game.view || tick % 10 === 0) picture.draw(scene, camera);
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (game.paused) return; frame(dt); if (dt < .05) picture.pace(dt); }
@@ -228,9 +235,10 @@ function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - la
 const label = key => { $('#play').dataset.t = key; $('#play').textContent = t(key); };
 onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) drawMap(); });
 async function boot() {
-  const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
+  const island = loadWorld(); makeAhead(island);
+  const [p] = await Promise.all([get('data/places.json').then(r => r.json()), island, loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
-  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say, settle); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
+  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say, settle); tables(me, SERVICE, scene); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
   later.complete(here[0], here[1], later.PLANTED, world.chunk); land(here[0], here[1], here[2], later.AT_BUTTON); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); if (killed) remount(saved); }
   if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
@@ -244,7 +252,7 @@ function endFilm() { film.classList.add('off'); setTimeout(() => { film.pause();
 function play() { watch(); sound.startSound(); me.playing = true; endFilm(); $('#title').classList.add('off'); $('#hud').hidden = false; view.focus?.(); score(); startCommands(touch); if (!me.seen.size) say(t('title'), t('arrive')); }
 $('#play').addEventListener('click', play);
 $('#reset').addEventListener('click', () => { me.seen.clear(); me.rung.clear(); me.hour = 9; take(me, null); giveBack(); sendBack(); me.parked = null; pocket.fill([]); guide(null); land(...places.start); parkNear(); store(); play(); });
-export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, stream, later, ground, discover, goal, openMap, offer, talk, talking, endTalk, deeds, pocket, guide, guided, nearby, ways, remount, take: id => take(me, id), paused: false,
+export const game = {me, keys, stick, camera, scene, renderer, picture, world, chunks, get places() { return places; }, land, frame, floor, shore, blocked, acts, foilHere, stream, later, ground, discover, goal, openMap, offer, talk, talking, endTalk, deeds, pocket, guide, guided, nearby, ways, remount, take: id => take(me, id), paused: false,
   // A fixed camera {at, to, fov} in place of the walker's, to frame a view.
   view: null}; window.game = game;
 boot().catch(e => { console.error(e); label('failed'); });

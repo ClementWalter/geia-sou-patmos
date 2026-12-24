@@ -60,9 +60,11 @@ function front(k, s, a, house) {
     const {u, h, w, H, kind} = o;
     // An arch is a ring of dressed stone about what it holds: goods, glazing or a shut door.
     if (o.arch) k.add('sandstone', rim(w, H, o.arch, o.ring ?? .3, .14), stone, u, h, -.06);
-    if (kind === 'goods') return shop(k, o, {paint, stone: o.arch ? null : hex(s.stone, OCHRE), seed: 700 + i});
+    if (kind === 'goods') return shop(k, o, {paint, stone: o.arch ? null : hex(s.stone, OCHRE), seed: 700 + i, goods: s.goods?.map(c => hex(c)), stock: o.stock ?? s.stock});
     if (kind === 'shut') return door(k, o, {paint: hex(o.tint, paint), stone: null});
     if (o.arch) return sash(k, o, {paint, stone: null});
+    // A glazed door: panes over a wooden foot, a brass handle on each leaf.
+    if (o.glass) { surround(k, u, h, w, H, hex(s.stone, OCHRE)); sash(k, o, {paint, stone: null}); k.add('wood_paint', box(w, .72, .06), paint, u, h + .36, -.16); for (const t of [-1, 1]) k.add('chrome', box(.03, .28, .04), 0xc9a45a, u + t * .1, h + 1.1, -.1, near); return; }
     // The hatch is a window over a panel and a counter; its stone runs to the ground like that of a door.
     const foot = kind === 'hatch' ? 0 : h; surround(k, u, foot, w, h + H - foot, hex(s.stone, OCHRE));
     if (kind === 'door') k.add('plaster', box(w + .5, .07, .34), hex(s.stone, OCHRE), u, h + .02, .17);
@@ -78,10 +80,28 @@ function front(k, s, a, house) {
   for (const [u, h, high, text, ink, out] of s.letters ?? []) write(k, text, ink ?? s.ink, u, h, out ?? .035, high);
   for (const [u, w, text] of s.awning?.spans ?? []) { awning(k, u, w, s.awning); if (text) write(k, text, s.ink, u, s.awning.h - s.awning.drop - .11, s.awning.deep + .03, .2); }
   if (s.plate) { const {u, h, w, high, tint, ink, lines} = s.plate; for (const [q, d, c] of [[1, .1, ink], [.93, .13, tint]]) k.add('paint', tube(.5, .5, d, 40).rotateX(Math.PI / 2).scale(w * q, high * q, 1), hex(c), u, h, d / 2); lines.forEach((t, i) => write(k, t, ink, u, h + high * ((lines.length - 1) / 2 - i) * .3, .14, .34)); }
+  if (s.blade) blade(k, s.blade);
+  (s.wares ?? []).forEach(([kind, u, h, tint], i) => ware(k, kind, u, h, hex(tint), i));
   for (const [u, h] of s.lanterns ?? []) lantern(k, u, h);
   for (const [u, h] of s.boards ?? []) { k.add('wood_paint', box(.5, .95, .04), 0x553826, u, h, .04); k.add('paint', box(.42, .85, .02), 0x121516, u, h, .06); k.add('wood_paint', tube(.2, .2, .03, 16).rotateX(Math.PI / 2).scale(1, .6, 1), 0x553826, u, h + .5, .05, near); }
   if (s.terrace) terrace(k, s.terrace, s.name.split(' ').at(-1));
   if (s.spit) spit(k, ...s.spit);
+}
+// A board hung out over the street, lettered on both faces for who comes along it: lines [text, size, ink].
+function blade(k, {u, h, w, high, tint, ink, lines}) {
+  const d = .14 + w / 2, tall = lines.reduce((sum, [, size]) => sum + size, 0);
+  k.add('paint', box(.04, high, w), hex(tint), u, h, d); k.bar('paint', [u, h + high / 2 + .03, 0], [u, h + high / 2 + .03, d + w / 2], .015, IRON);
+  for (const t of [-1, 1]) k.sub(u + t * .02, h, d, t * Math.PI / 2, () => lines.reduce((top, [text, size, own]) => { write(k, text, own ?? ink, 0, top - size / 2, .01, size); return top - size; }, tall / 2));
+}
+// Goods hung out on the wall about a door, `h` the peg they hang from: a dress on its hanger, a straw hat, a woven bag.
+function ware(k, kind, u, h, tint, i) {
+  const d = .16 + .012 * (i % 3);
+  if (kind === 'dress') {
+    const half = [[.07, 0], [.19, -.06], [.21, -.26], [.14, -.24], [.12, -.5], [.25, -1.12]], s = new THREE.Shape([...half, ...half.map(([x, y]) => [-x, y]).reverse()].map(p => new THREE.Vector2(...p)));
+    k.add('cloth', new THREE.ExtrudeGeometry(s, {depth: .05, bevelEnabled: false}), tint, u, h - .08, d); k.add('paint', box(.36, .02, .02), IRON, u, h - .07, d + .03, near); k.add('paint', box(.015, .1, .015), IRON, u, h - .02, d, near);
+    for (let q = 0; q < 6; q++) k.add('cloth', box(.2 + .035 * q, .03, .006), 0xf1ebdd, u, h - .62 - .09 * q, d + .056, near);
+  } else if (kind === 'hat') { for (const [r, deep, out, c] of [[.19, .018, 0, tint], [.1, .09, .05, tint], [.104, .025, .02, 0x5a3b26]]) k.add('cloth', tube(r, r, deep, 16).rotateX(Math.PI / 2), c, u, h - .2, d + out, out ? near : {}); }
+  else { k.add('cloth', box(.34, .3, .1), tint, u, h - .28, d); k.add('cloth', new THREE.TorusGeometry(.1, .012, 5, 12, Math.PI), 0x6b4a2e, u, h - .13, d); for (let q = 0; q < 4; q++) k.add('cloth', box(.345, .012, .005), 0x8a6a42, u, h - .4 + .07 * q, d + .053, near); }
 }
 // Upright roasting spit behind a counter: meat stacked on a rod, narrow at the foot, before its glowing elements.
 function spit(k, u, h, d) {

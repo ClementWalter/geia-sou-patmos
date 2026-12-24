@@ -13,23 +13,33 @@ export const net = (x, y, z, r, c) => [ball(r, 9, 6).scale(1, .45, .8), c, x, y,
 
 // Finishes: roughness, metalness, share of the instance colour, wear (-2 car paint with road dust, -1 a car window, 0 clean to 1 weathered; 2 caulked planks along x, 3 painted strakes of a wooden hull).
 export const FINISH = {fur: [.95, 0, 1, .9], matte: [.8, 0, 0, .3], enamel: [.26, 0, 0, .06], shell: [.1, .14, 1, -2], hull: [.42, 0, 0, .7], strakes: [.46, 0, 0, 3], planks: [.62, 0, 1, 3], chrome: [.16, 1, 0, 0], steel: [.42, .9, 0, .2], rubber: [.88, 0, 0, .3], glass: [.05, 0, 0, 0], pane: [.06, 0, 0, -1], leather: [.55, 0, 0, .25], cloth: [.95, 0, 0, .4], wood: [.62, 0, 0, .8], deck: [.72, 0, 0, 2], gelcoat: [.22, 0, 0, .08]};
-// Turns the faces of a solid outwards and those of a near flat sheet downwards, so that shadows are cast by the faces away from the sun.
-function orient(g) {
-  const p = g.attributes.position, idx = g.index ? g.index.array : Uint32Array.from({length: p.count}, (_, k) => k), [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()), n = new THREE.Vector3(), sum = new THREE.Vector3(); let area = 0, volume = 0; g.computeBoundingBox(); const mid = g.boundingBox.getCenter(new THREE.Vector3());
-  for (let k = 0; k < idx.length; k += 3) { a.fromBufferAttribute(p, idx[k]).sub(mid); b.fromBufferAttribute(p, idx[k + 1]).sub(mid); c.fromBufferAttribute(p, idx[k + 2]).sub(mid); n.crossVectors(b.sub(a), c.sub(a)); area += n.length(); sum.add(n); volume += n.dot(a); }
-  if (sum.length() > .8 * area && Math.abs(sum.y) > .5 * area ? sum.y <= 0 : volume >= 0) return g;
-  const flip = Array.from(idx); for (let k = 0; k < flip.length; k += 3) [flip[k], flip[k + 1]] = [flip[k + 1], flip[k]]; g.setIndex(flip); const q = g.attributes.normal; for (let k = 0; k < q.count; k++) q.setXYZ(k, -q.getX(k), -q.getY(k), -q.getZ(k)); return g;
+const M3 = new THREE.Matrix3(), point = new THREE.Vector3();
+/* Whether the faces of a solid look inwards, or those of a near flat sheet upwards: they are turned, so that shadows are cast by
+   the faces away from the sun. Its points are the `n` of P from number `at` on, its corners the `m` of I from `to` on. */
+function wrongWay(P, at, n, I, to, m) {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let k = 3 * at; k < 3 * (at + n); k += 3) { const x = P[k], y = P[k + 1], z = P[k + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const X = (x0 + x1) * .5, Y = (y0 + y1) * .5, Z = (z0 + z1) * .5; let area = 0, volume = 0, sx = 0, sy = 0, sz = 0;
+  for (let k = to; k < to + m; k += 3) {
+    const a = 3 * I[k], b = 3 * I[k + 1], c = 3 * I[k + 2], ax = P[a] - X, ay = P[a + 1] - Y, az = P[a + 2] - Z, bx = P[b] - X - ax, by = P[b + 1] - Y - ay, bz = P[b + 2] - Z - az, cx = P[c] - X - ax, cy = P[c + 1] - Y - ay, cz = P[c + 2] - Z - az;
+    const nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx; area += Math.sqrt(nx * nx + ny * ny + nz * nz); sx += nx; sy += ny; sz += nz; volume += nx * ax + ny * ay + nz * az;
+  }
+  return !(Math.sqrt(sx * sx + sy * sy + sz * sz) > .8 * area && Math.abs(sy) > .5 * area ? sy <= 0 : volume >= 0);
 }
 /* One geometry from solids [geometry, colour, finish name, x, y, z, rotation about x, y, z].
    Attributes: position, normal, color, finish. */
 export function cast(parts) {
-  const P = [], N = [], C = [], F = [], I = [], o = new THREE.Object3D(), k = new THREE.Color(); o.rotation.order = 'YXZ';
+  // Sized before they are filled: a list grown number by number is copied over and over.
+  let vertices = 0, corners = 0; for (const [geo] of parts) { const n = geo.attributes.position.count; vertices += n; corners += geo.index ? geo.index.count : n; }
+  const P = new Float32Array(3 * vertices), N = new Float32Array(3 * vertices), C = new Float32Array(3 * vertices), F = new Float32Array(4 * vertices), I = new (vertices > 65535 ? Uint32Array : Uint16Array)(corners); let at = 0, to = 0; const o = new THREE.Object3D(), k = new THREE.Color(); o.rotation.order = 'YXZ';
   for (const [geo, color, finish = 'matte', x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0] of parts) {
-    const g = geo.clone(), at = P.length / 3, n = g.attributes.position.count; o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.updateMatrix(); g.applyMatrix4(o.matrix); orient(g); k.set(color); const f = FINISH[finish];
-    for (const v of g.attributes.position.array) P.push(v); for (const v of g.attributes.normal.array) N.push(v); for (let q = 0; q < n; q++) { C.push(k.r, k.g, k.b); F.push(...f); }
-    if (g.index) for (const v of g.index.array) I.push(at + v); else for (let q = 0; q < n; q++) I.push(at + q);
+    const {position, normal} = geo.attributes, n = position.count, m = geo.index ? geo.index.count : n, f = FINISH[finish]; o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.updateMatrix(); M3.getNormalMatrix(o.matrix); k.set(color);
+    for (let q = 0; q < n; q++) { point.fromBufferAttribute(position, q).applyMatrix4(o.matrix).toArray(P, 3 * (at + q)); point.fromBufferAttribute(normal, q).applyNormalMatrix(M3).toArray(N, 3 * (at + q)); k.toArray(C, 3 * (at + q)); F.set(f, 4 * (at + q)); }
+    if (geo.index) { const from = geo.index.array; for (let q = 0; q < m; q++) I[to + q] = at + from[q]; } else for (let q = 0; q < m; q++) I[to + q] = at + q;
+    if (wrongWay(P, at, n, I, to, m)) { for (let q = to; q < to + m; q += 3) { const first = I[q]; I[q] = I[q + 1]; I[q + 1] = first; } for (let q = 3 * at; q < 3 * (at + n); q++) N[q] = -N[q]; }
+    at += n; to += m;
   }
-  const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['finish', F, 4]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, size)); g.setIndex(I); return g;
+  const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['finish', F, 4]]) g.setAttribute(name, new THREE.BufferAttribute(a, size)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
 }
 // The matter of cast solids: gloss, metal, paint and wear come from the geometry.
 export const coat = new THREE.MeshStandardMaterial({vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide, shadowSide: THREE.BackSide}); coat.name = 'coat';

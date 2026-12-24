@@ -1,5 +1,6 @@
 // Things of the beaches in real matter: furniture, pergolas, tavernas, jetties, low walls, loose stones.
 import * as THREE from 'three';
+import {brick} from './brick.js';
 import {V, ground, shore, addSolid, hash} from './world.js';
 import {matter} from './materials.js';
 
@@ -15,7 +16,7 @@ let glass; const pane = () => glass ||= new THREE.MeshStandardMaterial({color: 0
 const PALE = new THREE.Color(3.31, 4.40, 5.67);
 const O = new THREE.Object3D(); O.rotation.order = 'YXZ';
 const placed = (g, x, y, z, rx, ry, rz) => { O.position.set(x, y, z); O.rotation.set(rx, ry, rz); O.scale.set(1, 1, 1); O.updateMatrix(); return g.applyMatrix4(O.matrix); };
-export const box = (w, h, d, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => placed(new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz);
+export const box = (w, h, d, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => placed(brick(w, h, d), x, y, z, rx, ry, rz);
 export const rod = (r, h, x = 0, y = 0, z = 0, rx = 0, rz = 0, n = 6, r2 = r) => placed(new THREE.CylinderGeometry(r2, r, h, n), x, y, z, rx, 0, rz);
 
 /* Parts of one place, merged by matter. A part is [matter, geometry, colour]; a list of parts stands at x, y, z
@@ -25,11 +26,16 @@ export class Kit {
   // Furniture and chips of stone, a kit of its own since they show only from nearer.
   get small() { return this.little ||= new Kit(this.name + '-small'); }
   put(parts, x = 0, y = 0, z = 0, a = 0, s = 1) {
-    const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a), new THREE.Vector3(s, s, s)), c = new THREE.Color(), p = new THREE.Vector3(), n = new THREE.Vector3();
+    const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a), new THREE.Vector3(s, s, s)), c = new THREE.Color();
+    const e = m.elements;
     for (const [kind, g, color = 0xffffff] of parts) {
       if (!this.by.has(kind)) this.by.set(kind, {p: [], n: [], c: [], i: []});
       const b = this.by.get(kind), P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, at = b.p.length / 3; c.set(color); if (kind === 'wood') c.multiply(PALE);
-      for (let k = 0; k < P.count; k++) { p.fromBufferAttribute(P, k).applyMatrix4(m); n.fromBufferAttribute(N, k).transformDirection(m); b.p.push(p.x, p.y, p.z); b.n.push(n.x, n.y, n.z); const t = C ? C.getX(k) : 1; b.c.push(c.r * t, c.g * t, c.b * t); }
+      const A = P.array, Q = N.array;
+      for (let k = 0; k < P.count; k++) {
+        const o = 3 * k, x = A[o], y = A[o + 1], z = A[o + 2], X = Q[o], Y = Q[o + 1], Z = Q[o + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+        b.p.push((e[0] * x + e[4] * y + e[8] * z + e[12]) * w, (e[1] * x + e[5] * y + e[9] * z + e[13]) * w, (e[2] * x + e[6] * y + e[10] * z + e[14]) * w);
+        const nx = e[0] * X + e[4] * Y + e[8] * Z, ny = e[1] * X + e[5] * Y + e[9] * Z, nz = e[2] * X + e[6] * Y + e[10] * Z, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); b.n.push(nx * l, ny * l, nz * l); const t = C ? C.getX(k) : 1; b.c.push(c.r * t, c.g * t, c.b * t); }
       if (g.index) for (const k of g.index.array) b.i.push(at + k); else for (let k = 0; k < P.count; k++) b.i.push(at + k);
     }
   }

@@ -35,7 +35,11 @@ const material = (name, world, great) => { if (OWN[name]) return OWN[name]; cons
 // A long list of numbers in half the room of a plain one; it is only added to and measured.
 export class Row {
   constructor() { this.held = new Float32Array(3072); this.length = 0; }
-  push(...v) { if (this.length + v.length > this.held.length) { const more = new Float32Array(Math.ceil(1.5 * this.held.length)); more.set(this.held); this.held = more; } for (const x of v) this.held[this.length++] = x; }
+  // Two numbers or three.
+  push(a, b, c) {
+    if (this.length + 3 > this.held.length) { const more = new Float32Array(Math.max(3072, Math.ceil(1.5 * this.held.length))); more.set(this.held); this.held = more; }
+    this.held[this.length++] = a; this.held[this.length++] = b; if (c !== undefined) this.held[this.length++] = c;
+  }
   // The numbers in an array of their own; the list is empty after that.
   take() { const out = this.held.slice(0, this.length); this.held = new Float32Array(0); this.length = 0; return out; }
 }
@@ -45,15 +49,15 @@ export class Kit {
   get triangles() { let t = 0; for (const s of this.sheets.values()) t += s.i.length / 3; return t; }
   // One vertex; uv in metres on the axis plane the normal faces most.
   vertex(s, x, y, z, n, col) {
-    const [a, b, c] = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])]; s.p.push(x, z, -y); s.n.push(n[0], n[2], -n[1]); s.c.push(col[0], col[1], col[2]);
+    const a = Math.abs(n[0]), b = Math.abs(n[1]), c = Math.abs(n[2]); s.p.push(x, z, -y); s.n.push(n[0], n[2], -n[1]); s.c.push(col[0], col[1], col[2]);
     s.uv.push(c > a && c > b ? x : a > b ? y : x, c > a && c > b ? y : z);
   }
   // Flat polygon, counter-clockwise from outside, in one colour or one per corner; `tris` when it is not convex.
   poly(name, pts, col = WHITE, tris) {
     const s = this.sheet(name), at = s.p.length / 3, n = [0, 0, 0];
-    pts.forEach((p, k) => { const q = pts[(k + 1) % pts.length]; n[0] += (p[1] - q[1]) * (p[2] + q[2]); n[1] += (p[2] - q[2]) * (p[0] + q[0]); n[2] += (p[0] - q[0]) * (p[1] + q[1]); });
+    for (let k = 0; k < pts.length; k++) { const p = pts[k], q = pts[(k + 1) % pts.length]; n[0] += (p[1] - q[1]) * (p[2] + q[2]); n[1] += (p[2] - q[2]) * (p[0] + q[0]); n[2] += (p[0] - q[0]) * (p[1] + q[1]); }
     const l = Math.hypot(...n); if (l < 1e-7) return; for (let k = 0; k < 3; k++) n[k] /= l;
-    const each = Array.isArray(col[0]); pts.forEach((p, k) => this.vertex(s, ...p, n, each ? col[k] : col));
+    const each = Array.isArray(col[0]); for (let k = 0; k < pts.length; k++) { const p = pts[k]; this.vertex(s, p[0], p[1], p[2], n, each ? col[k] : col); }
     if (tris) for (const t of tris) s.i.push(at + t[0], at + t[1], at + t[2]); else for (let k = 2; k < pts.length; k++) s.i.push(at, at + k - 1, at + k);
   }
   // Level surface on an outline, seen from above, or from below.
@@ -76,8 +80,12 @@ export class Kit {
   }
   // Any three.js geometry (y up), turned then placed.
   geo(name, g, col = WHITE, x = 0, y = 0, z = 0, {rx = 0, ry = 0, rz = 0, s = 1} = {}) {
-    const S = this.sheet(name), at = S.p.length / 3, k = Array.isArray(s) ? s : [s, s, s], m = new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(...k)), nm = new THREE.Matrix3().getNormalMatrix(m), p = new THREE.Vector3(), n = new THREE.Vector3(), P = g.attributes.position, N = g.attributes.normal;
-    for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(m); n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); this.vertex(S, p.x, -p.z, p.y, [n.x, -n.z, n.y], col); }
+    const S = this.sheet(name), at = S.p.length / 3, k = Array.isArray(s) ? s : [s, s, s], m = new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(...k)), nm = new THREE.Matrix3().getNormalMatrix(m), e = m.elements, f = nm.elements, P = g.attributes.position, A = P.array, Q = g.attributes.normal.array;
+    for (let i = 0; i < P.count; i++) {
+      const o = 3 * i, px = A[o], py = A[o + 1], pz = A[o + 2], X = Q[o], Y = Q[o + 1], Z = Q[o + 2], w = 1 / (e[3] * px + e[7] * py + e[11] * pz + e[15]);
+      const nx = f[0] * X + f[3] * Y + f[6] * Z, ny = f[1] * X + f[4] * Y + f[7] * Z, nz = f[2] * X + f[5] * Y + f[8] * Z, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      this.vertex(S, (e[0] * px + e[4] * py + e[8] * pz + e[12]) * w, -((e[2] * px + e[6] * py + e[10] * pz + e[14]) * w), (e[1] * px + e[5] * py + e[9] * pz + e[13]) * w, [nx * l, -(nz * l), ny * l], col);
+    }
     if (g.index) for (const i of g.index.array) S.i.push(at + i); else for (let i = 0; i < P.count; i++) S.i.push(at + i);
   }
   // Drum or shaft between two radii.

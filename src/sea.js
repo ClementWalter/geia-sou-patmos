@@ -6,17 +6,16 @@ import {uSun, uSunLight, uNight, uLut, SKY} from './sky.js';
 import {behind, depthDefines, DEPTH, HAZE} from './render.js';
 import {buildWakes} from './wake.js';
 import {once} from './spare.js';
+import {plan, take} from './ahead.js';
 import {waveTile, swell, broad, lined, MEADOW, FIELDS, FALL} from './waves.js';
 
 const CELL = 50;
 // Coast by grid node: distance out from the shore and height of the ground, metres.
 function coast() {
   const {nx, ny, step} = world, [x0, x1, y0, y1] = world.bounds, data = new Uint16Array(nx * ny * 2), half = THREE.DataUtils.toHalfFloat, open = half(127), low = half(-3);
-  for (let k = 0; k < nx * ny; k++) {
-    // Deep water and dry land have no detail to carry.
-    const s = world.shore[k] / 10; if (s <= -127) { data[2 * k] = open; data[2 * k + 1] = low; continue; }
-    data[2 * k] = half(-s); data[2 * k + 1] = half(Math.max(-6, Math.min(12, world.h[k] / 100)));
-  }
+  // Six million nodes of whole numbers, decimetres and centimetres: their halves are looked up. Deep water and dry land have no detail to carry.
+  const away = new Uint16Array(65536), high = new Uint16Array(65536); for (let v = -32768; v < 32768; v++) { away[v & 65535] = half(-v / 10); high[v & 65535] = half(Math.max(-6, Math.min(12, v / 100))); }
+  const {shore: S, h} = world; for (let k = 0; k < nx * ny; k++) { const s = S[k]; if (s <= -1270) { data[2 * k] = open; data[2 * k + 1] = low; } else { data[2 * k] = away[s & 65535]; data[2 * k + 1] = high[h[k] & 65535]; } }
   const map = once(new THREE.DataTexture(data, nx, ny, THREE.RGFormat, THREE.HalfFloatType)); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
   return {map, box: new THREE.Vector4(x0 - step / 2, y0 - step / 2, x1 - x0 + step, y1 - y0 + step)};
 }
@@ -168,8 +167,9 @@ void main() {
   gl_FragColor = vec4(haze(col, cameraPosition, -E, dist), smoothstep(0.0, 0.035, depth));
 }`;
 
+const waves = () => Uint16Array.from(waveTile(256), THREE.DataUtils.toHalfFloat); plan('waves', waves);
 export function buildSea(scene) {
-  const c = coast(), v = coves(), n = 256, tile = waveTile(n), half = Uint16Array.from(tile, THREE.DataUtils.toHalfFloat), tWaves = new THREE.DataTexture(half, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+  const c = coast(), v = coves(), n = 256, half = take('waves', waves), tWaves = new THREE.DataTexture(half, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
   Object.assign(tWaves, {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true});
   const uniforms = {...behind, tCoast: {value: c.map}, uCoast: {value: c.box}, tCove: {value: v.map}, uCove: {value: v.box}, tWaves: {value: tWaves}, tSand: {value: photo('sand')}, tPebbles: {value: photo('pebbles')}, tRock: {value: photo('coast_rock')}, uTime: clock, uSun, uSunLight, uNight, uLut};
   const sea = new THREE.Mesh(rings(), new THREE.ShaderMaterial({transparent: true, depthTest: false, depthWrite: false, defines: depthDefines, uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT})); sea.frustumCulled = false; sea.name = 'sea'; scene.add(sea); buildWakes(scene, uniforms.tWaves); return sea;

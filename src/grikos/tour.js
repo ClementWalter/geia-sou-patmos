@@ -55,8 +55,8 @@ export const clearOf = (x, y) => course.reduce((m, p) => Math.min(m, Math.hypot(
 
 // Half beam at the rail, u metres ahead of the middle: a curve to a point at each end.
 export const half = u => { const s = u / 12 + .5; return 2 * (1 - Math.abs(s < .48 ? (.48 - s) / .48 : (s - .48) / .52) ** 2.25); };
-// The open deck, in metres ahead of the middle of the boat and to port: what stands on it, and where the trip begins, beside the cushion and clear of the wheel.
-export const DECK = {u: [-5.3, 4.8], stands: [[-4.8, -4.5, .3], [-3.95, -2.2, 1.11], [-1.65, 2.5, 1.11]], start: [-1.9, 1.3]};
+// The open deck, in metres ahead of the middle of the boat and to port: what stands on it, and where the trip begins, to starboard, near the seat and clear of the wheel.
+export const DECK = {u: [-5.3, 4.8], stands: [[-4.8, -4.5, .3], [-3.95, -2.2, 1.11], [-1.65, 2.5, 1.11]], start: [-1.9, -1.3]};
 // Metres kept from the rail, whose foot the deck does not reach: legs stay inboard. Beside the wheelhouse that leaves no way aft.
 const INBOARD = .36;
 const onDeck = (u, v) => u > DECK.u[0] && u < DECK.u[1] && Math.abs(v) < half(u) - INBOARD && !DECK.stands.some(([a, b, w]) => u > a && u < b && Math.abs(v) < w);

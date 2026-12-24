@@ -1,6 +1,6 @@
 // Roads, lanes, steps and the walls along them, laid on the relief. Local metres, x east, y north, z up.
 import * as THREE from 'three';
-import {world, ground, shore, beach, town, blocked, addSolid, segDist, inPoly, hash, ramp} from './world.js';
+import {cellKey, nearSeg, world, ground, shore, beach, town, blocked, addSolid, segDist, inPoly, hash, ramp} from './world.js';
 import {matter} from './materials.js';
 import {reindex} from './spare.js';
 
@@ -37,7 +37,7 @@ const width = r => r.cover === 'kalderimi' ? Math.max(2.6, r.w) : r.cover === 's
 const closed = r => r.k === 'pedestrian' && r.p.length > 7 && Math.hypot(r.p[0] - r.p.at(-2), r.p[1] - r.p.at(-1)) < .5;
 
 // Segments of every road by 20 m cell: [a, b, half width, road].
-let cells;
+let cells; const NONE = [];
 function near(x, y) {
   if (!cells) {
     cells = new Map();
@@ -46,17 +46,17 @@ function near(x, y) {
       for (let k = 2; k < r.p.length; k += 2) {
         const a = [r.p[k - 2], r.p[k - 1]], b = [r.p[k], r.p[k + 1]], w = r.width / 2 + 4;
         for (let i = Math.floor((Math.min(a[0], b[0]) - w) / CELL); i <= Math.floor((Math.max(a[0], b[0]) + w) / CELL); i++) for (let j = Math.floor((Math.min(a[1], b[1]) - w) / CELL); j <= Math.floor((Math.max(a[1], b[1]) + w) / CELL); j++) {
-          const q = i + '_' + j; if (!cells.has(q)) cells.set(q, []); cells.get(q).push([a, b, r.width / 2, r]);
+          const q = cellKey(i, j); if (!cells.has(q)) cells.set(q, []); cells.get(q).push([a, b, r.width / 2, r]);
         }
       }
     }
   }
-  return cells.get(Math.floor(x / CELL) + '_' + Math.floor(y / CELL)) || [];
+  return cells.get(cellKey(Math.floor(x / CELL), Math.floor(y / CELL))) || NONE;
 }
 // Forgets the segments by cell, for a road laid anew.
 export const relaid = () => { cells = undefined; };
 // Is a point on a road, or within `pad` metres of its edge?
-export const onRoad = (x, y, pad = .6) => near(x, y).some(([a, b, w]) => segDist(x, y, a, b) < w + pad);
+export function onRoad(x, y, pad = .6) { const some = near(x, y); for (let k = 0; k < some.length; k++) { const s = some[k]; if (nearSeg(x, y, s[0], s[1], s[2] + pad)) return true; } return false; }
 // Metres from a point to the edge of the nearest road with this covering, positive on it.
 const inside = (x, y, cover) => near(x, y).reduce((m, [a, b, w, r]) => r.cover === cover ? Math.max(m, w - segDist(x, y, a, b)) : m, -9);
 

@@ -1,6 +1,6 @@
 // Low plants near the eye: open twiggy domes of thorn, burnet and thyme in ragged clumps along the slope, dry grass at their hem, thistles in the gaps.
 import * as THREE from 'three';
-import {world, ground, hash, ramp, steep, inPoly, eye, town} from './world.js';
+import {ground, hash, ramp, steep, onSand, eye, town} from './world.js';
 import {TILE, sheaf, crowd, LOWLAND} from './foliage.js';
 import {band, bandEach} from './fade.js';
 
@@ -127,7 +127,7 @@ export const fades = (k, tight = 0) => DOMES[k] ? FULL.map((v, n) => v + (SMALL[
 /* Models that need a flat view: every dome, one tuft and one thistle for all. */
 export const flatShapes = Object.fromEntries(Object.keys(shapes).map(k => [k, () => DOMES[k] ? variants(k) : variants(k).slice(0, 1)]));
 /* The plants that stand in the cell (i, j), near and far alike; `free(x, y, z)` tells where one may grow. */
-export const growing = (i, j, free) => patch(i, j).filter(([, X, Y]) => !world.sands.some(([line]) => inPoly(X, Y, line))).map(stood).filter(t => free(t.x, t.y, t.z));
+export const growing = (i, j, free) => patch(i, j).filter(p => !onSand(p[1], p[2])).map(stood).filter(t => free(t.x, t.y, t.z));
 /* Sets the models of the low plants around the eye. */
 export function dressShrubs(scene, free) {
   const ex = eye.value.x, ey = -eye.value.z; const step = at ? Math.hypot(ex - at[0], ey - at[1]) : STRIDE; if (step < STRIDE) return; at = [ex, ey]; const more = spare(step), reach = LOWLAND[1] + more;

@@ -4,12 +4,15 @@ import {scooterParts} from './scooter.js';
 import {scooter} from './figure.js';
 import {stands} from './cars.js';
 import {deeds, pocket, guide, guided} from './actions.js';
+import {SCOOTERS} from './grikos/plan.js';
 
-// Speeds in m/s: `ride`, and `rush` with the throttle wide open. cc of the engine; paint; place before the rental: [x, y, angle of the front, 0 east].
+// Speeds in m/s: `ride`, and `rush` with the throttle wide open. cc of the engine; paint; place before the rental: [x, y, angle of the front, 0 east]; `away`: of another rental than Skala's, asked by its name.
 export const FOR_HIRE = {
   cream: {cc: 50, paint: 0xe4dcc4, ride: 10, rush: 12.5, at: [-1679.6, -35.4, 1.25]},
   blue: {cc: 125, paint: 0x2f5876, ride: 19, rush: 25, at: [-1681.0, -35.4, 1.25]},
   red: {cc: 125, paint: 0x7c211c, ride: 19, rush: 25, at: [-1682.4, -35.4, 1.25]},
+  sand: {cc: 50, paint: 0xd9c49a, ride: 10, rush: 12.5, at: SCOOTERS[0], away: true},
+  olive: {cc: 125, paint: 0x6d7648, ride: 19, rush: 25, at: SCOOTERS[1], away: true},
 };
 // The scooter of whoever never asked for one.
 const OWN = {paint: 0x7fa9a4, ride: 25, rush: 36}, AWAY = 1e7, rows = {};
@@ -28,7 +31,7 @@ export const engine = () => FOR_HIRE[mine] ?? OWN;
 function wear(id) { if (mine) home(mine); mine = id; if (id) rows[id][0] = AWAY; paint(engine().paint); }
 // Hires a scooter by its name, or the first other one of an engine ('50', '125'): it waits in its place, the former one goes back to the row.
 export function rent(what) {
-  const id = FOR_HIRE[what] ? what : Object.keys(FOR_HIRE).find(k => k !== mine && FOR_HIRE[k].cc === +what) ?? mine; if (!id) return;
+  const id = FOR_HIRE[what] ? what : Object.keys(FOR_HIRE).find(k => k !== mine && !FOR_HIRE[k].away && FOR_HIRE[k].cc === +what) ?? mine; if (!id) return;
   wear(id); const [x, y, a] = FOR_HIRE[id].at; me.parked = {x, y, z: floorAt(x, y), face: a - Math.PI / 2}; if (!pocket.has('keys')) pocket.add('keys'); guide(Object.assign(MARK, {x, y}));
 }
 export function giveBack() { if (!mine) return; if (guided() === MARK) guide(null); wear(null); me.parked = null; if (me.scooter) me.scooter = false; pocket.take('keys'); }

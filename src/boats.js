@@ -5,11 +5,13 @@ import {B3, CY, lamps, shade} from './parts.js';
 import {ball, cast, coat, Crowd, pipe, watch} from './solids.js';
 import {FLEET, skiff, body, deck, draw, house, line, lines} from './hulls.js';
 import {buildCars, park, showCars, PAINT} from './cars.js';
+import * as ahead from './ahead.js';
 import {BERTH as QUAY, clearOf} from './voyage.js';
 import {ferryTrips, sailFerry, FOOT} from './ferry.js';
 import {buildLaertis} from './grikos/laertis.js';
 import {sailLaertis, laertisTrips} from './grikos/trip.js';
 import {clearOf as clearOfTour} from './grikos/tour.js';
+import {clearOf as clearOfFoil} from './foil/course.js';
 import {SKIFF, launch, sail, float, way, ashore as landing} from './helm.js';
 import {Wake} from './wake.js';
 import {avatar} from './figure.js';
@@ -21,10 +23,13 @@ export const claims = () => false, clear = [];
 
 const crews = {}, boats = [];
 export {boats as fleet};
+// What of each kind is solid, for the board and for the eye: height of the hull, then its cabins as [from, to ahead of the middle, half width, top]; metres above the water.
+const caique = [1.7, [-2.85, -.95, .95, 2.7]], yacht = k => [1.25 * k, [-1.8 * k, 3.4 * k, 1.15 * k, 1.65 * k]], launched = k => [2.1 * k, [-5.7 * k, 4.7 * k, 2.05 * k, 3.5 * k], [-4.3 * k, 1.4 * k, 1.85 * k, 4.6 * k]];
+const BULK = {trawler: caique, navy: caique, red: caique, sloop: yacht(1), cutter: yacht(1.14), ketch: yacht(1.25), tender: launched(.5), launch: launched(1), excursion: launched(1.5), superyacht: launched(1.84), gulet: [2.6, [-4.6, 3.3, 1.75, 3.1]]};
 // A boat of the fleet at x, y with its bow at angle a.
 export function moor(kind, x, y, a, quay = false) {
   const [, l, w] = FLEET[kind]; if (boats.some(b => Math.hypot(b.x - x, b.y - y) < (b.w + w) * .95)) return false;
-  boats.push({x, y, a, l, w, kind, quay, k: hash(boats.length, 7) * 6, slow: 5 / (l + 4)}); addSolid(boats.at(-1).pts = outline(boats.at(-1)), 1); return true;
+  boats.push({x, y, a, l, w, kind, quay, k: hash(boats.length, 7) * 6, slow: 5 / (l + 4)}); const b = boats.at(-1), [hull, ...cabins] = BULK[kind] ?? [1], c = Math.cos(a), s = Math.sin(a); b.pts = outline(b); b.solids = [b.pts, ...cabins.map(([u, v, half]) => [[u, -half], [v, -half], [v, half], [u, half]].map(([p, q]) => [x + p * c - q * s, y + p * s + q * c]))]; b.solids.forEach((pts, k) => addSolid(pts, k ? cabins[k - 1][3] : hull)); return true;
 }
 const outline = ({x, y, a, l, w}) => [[-l, -w], [l, -w], [l, w], [-l, w]].map(([u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)]);
 const ashore = [];
@@ -58,20 +63,20 @@ export function rockBoats(t, x, y, camera) {
 // Boats riding at anchor, clear of the `quays`.
 export function anchorFleet(quays) {
   // No berth where another quay already stands.
-  const decks = quays.filter(q => !q.thin).map(q => q.poly), dry = b => [-1, 0, 1].some(k => decks.some(p => inPoly(b.x + k * b.l * Math.cos(b.a), b.y + k * b.l * Math.sin(b.a), p))); for (let k = boats.length - 1; k >= 0; k--) if (dry(boats[k])) boats.splice(k, 1);
+  const decks = quays.filter(q => !q.thin).map(q => q.poly), dry = b => [-1, 0, 1].some(k => decks.some(p => inPoly(b.x + k * b.l * Math.cos(b.a), b.y + k * b.l * Math.sin(b.a), p))); for (let k = boats.length - 1; k >= 0; k--) if (dry(boats[k])) boats.splice(k, 1)[0].solids.forEach(lift);
   // Boats known at their place: Grikos, Meloi, Agriolivado, Kampos, Vagia.
   if (moor('blue', ...BERTH)) own = boats.at(-1);
   for (const b of KNOWN) moor(...b);
   // At anchor in the bays, 22 to 95 m off the shore, all heading to the wind.
   let n = 0;
-  for (const [bx, cy, count, rad] of [[-1640, 330, 20, 330], [-120, -2310, 16, 210], [-640, 960, 10, 170], [-620, 2100, 8, 150], [-1390, -4960, 3, 130], [200, 3010, 9, 200], [-60, -3130, 4, 130], [130, -2330, 6, 120]]) for (let k = 0, got = 0; k < 400 && got < count; k++) {
-    const x = bx + (hash(k, bx) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, d = -shore(x, y), t = hash(k, 3); if (d < (t < .5 ? 34 : 18) || d > 110 || Math.hypot(x - FERRY[0], y - FERRY[1]) < 80 || quays.some(q => q.poly.some(p => Math.hypot(p[0] - x, p[1] - y) < 22)) || boats.some(b => Math.hypot(b.x - x, b.y - y) < 18) || clearOf(x, y) < 28 || clearOfTour(x, y) < 22) continue;
+  for (const [bx, cy, count, rad] of [[-1640, 330, 20, 330], [-120, -2310, 16, 210], [-640, 960, 10, 170], [-620, 2100, 8, 150], [-1390, -4960, 3, 130], [200, 3010, 9, 200], [-150, -3400, 4, 115], [130, -2330, 6, 120]]) for (let k = 0, got = 0; k < 400 && got < count; k++) {
+    const x = bx + (hash(k, bx) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, d = -shore(x, y), t = hash(k, 3); if (d < (t < .5 ? 34 : 18) || d > 110 || Math.hypot(x - FERRY[0], y - FERRY[1]) < 80 || quays.some(q => q.poly.some(p => Math.hypot(p[0] - x, p[1] - y) < 22)) || boats.some(b => Math.hypot(b.x - x, b.y - y) < 18) || clearOf(x, y) < 28 || clearOfTour(x, y) < 22 || clearOfFoil(x, y) < 12) continue;
     got++; n++; moor(t < .34 ? ['sloop', 'cutter', 'ketch'][n % 3] : t < .5 ? ['trawler', 'navy', 'red'][n % 3] : ['blue', 'white', 'speed', 'aqua', 'yellow', 'blue'][n % 6], x, y, 1.2 + (hash(k, 6) - .5) * .5);
   }
   moor('blue', -110, -2219, 2.2); moor('white', -93, -2214, -1.1); moor('speed', -66, -2211, -1.2);
 }
 // The ferry of the Piraeus line, at the quay of Skala: tall blue hull, white decks behind long windows, boats in their davits, a yellow funnel.
-export function buildFerry(scene) {
+function ferryModel() {
   const W = 0xf4f3ee, NAVY = 0x163a7c, DIM = 0x23303a, GREEN = 0x5f7a6c, YELLOW = 0xe9b52a, STEEL = 0xc4c9cc, H = lines({L: 96, B: 15.6, draft: 3, mid: 6.6, bow: 9.4, aft: 6.6, rake: 7, tail: -1, transom: .95, full: .14, c: .42, flare: .5}), floor = u => H.sheer(u) - .4;
   const tier = (x0, x1, w, y, h, nose, panes, more = {}) => house({x0, x1, w, y, h, nose, r: .5, rake: .25, lean: 0, color: W, finish: 'enamel', panes, blind: w / 2 - .5, roof: GREEN, eave: .5, ...more});
   const parts = [...body(H, {paint: NAVY, band: W, strake: NAVY, foul: 0x7c2f22, floor, cap: W, high: .9, boot: .5, finish: 'enamel'}), deck(H, floor, GREEN, 'matte'),
@@ -97,8 +102,10 @@ export function buildFerry(scene) {
   // Gangway from the pier to the door in the side: planks, battens, rails.
   const rise = [2.95 - 1.24 + WATER, FOOT[1] - 7.7], span = Math.hypot(...rise), lean = Math.atan2(rise[0], rise[1]), planks = [[B3(1.3, .1, span), 0x8d9296, 'steel', 0, 0, 0], ...Array.from({length: 11}, (_, k) => [B3(1.2, .03, .05), 0x4a4f53, 'steel', 0, .06, -span / 2 + .3 + k * (span - .6) / 10]), ...[-.64, .64].flatMap(x => [.5, 1.0].map(h => line([[x, h, -span / 2], [x, h, span / 2]], .025, W, 'enamel')).concat([-1, -.33, .33, 1].map(k => line([[x, 0, k * span * .48], [x, 1, k * span * .48]], .025, W, 'enamel'))))];
   const plank = new THREE.Mesh(cast(planks), coat); plank.name = 'gangway'; plank.position.set(FOOT[0], (2.95 + 1.24 - WATER) / 2, -(FOOT[1] + 7.7) / 2); plank.rotation.x = -lean; plank.castShadow = plank.receiveShadow = true; g.add(plank);
-  g.position.copy(V(...FERRY, WATER)); g.rotation.y = FERRY_YAW; scene.add(g); g.name = 'ferry'; lamps.push(glass); return g;
+  g.userData.glass = glass; return g;
 }
+ahead.plan('ferry', ferryModel);
+export function buildFerry(scene) { const g = ahead.take('ferry', ferryModel); g.position.copy(V(...FERRY, WATER)); g.rotation.y = FERRY_YAW; scene.add(g); g.name = 'ferry'; lamps.push(g.userData.glass); delete g.userData.glass; return g; }
 // Plain white capitals, spaced, on nothing.
 let NAMED = null;
 function lettering(word) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1024; c.height = 128; g.fillStyle = '#f4f3ee'; g.font = '600 118px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '60px'; g.fillText(word, 542, 68); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return new THREE.MeshStandardMaterial({map, transparent: true, roughness: .4, polygonOffset: true, polygonOffsetFactor: -1}); }
@@ -120,8 +127,10 @@ export function build(scene) {
   BEACH.forEach(([x, y, a], k) => { const z = ground(x, y); if (shore(x, y) > 3 && steep(x, y) < .12 && !blocked(x, y, z, 2)) park('car', x, y, z, a, PAINT[k % PAINT.length]); });
   if (ashore.length) hauled = new Crowd(scene, 'fleet-skiff', [40, 400].map((reach, level) => [draw(skiff, level), reach]), ashore.length, true);
   ferry = buildFerry(scene); buildLaertis(scene); buildCars(scene); moorings(scene);
-  for (const kind in FLEET) { const n = boats.filter(b => b.kind === kind).length; if (n) crews[kind] = new Crowd(scene, 'fleet-' + kind, [70, 320, 2600].map((reach, level) => [draw(FLEET[kind][0], level), reach]), n); }
+  for (const kind in FLEET) { const n = boats.filter(b => b.kind === kind).length; if (n) crews[kind] = new Crowd(scene, 'fleet-' + kind, [70, 320, 2600].map((reach, level) => [ahead.take(`${kind} ${level}`, () => draw(FLEET[kind][0], level)), reach]), n); }
 }
+// From the hills first, the quickest made.
+for (const level of [2, 1, 0]) for (const kind in FLEET) ahead.plan(`${kind} ${level}`, () => draw(FLEET[kind][0], level));
 
 // --- The small boat one steers ------------------------------------------------------
 // Off the shingle of the south cove, stern to the strand, bow to the open bay.

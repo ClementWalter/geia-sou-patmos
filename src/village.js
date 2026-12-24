@@ -1,6 +1,6 @@
 // Houses of every village: volumes, terraces, stairs and courts on the true footprints, in fine matter near the eye and as one light mesh per cell beyond.
 import * as THREE from 'three';
-import {world, ground, addSolid, blocked, hash, inPoly, segDist, ramp, town, onRoad, eye} from './world.js';
+import {cellKey, world, ground, addSolid, blocked, hash, inPoly, nearLine, segDist, ramp, town, onRoad, eye} from './world.js';
 import {deck} from './roads.js';
 import {Kit, Row, along, grow, rect, signed, facade, lit} from './kit.js';
 import tex from '../assets/tex/index.js';
@@ -136,10 +136,10 @@ export function settleHouses(claims = claimed) {
   wallLanes();
 }
 // Top of what stands at a spot under `below`: a roof or the ground.
-const roofs = new Map(), place = (x, y) => Math.floor(x / 20) + '_' + Math.floor(y / 20);
-function addRoof(b) { const xs = b.pts.map(p => p[0]), ys = b.pts.map(p => p[1]); b.box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; for (let x = Math.floor(Math.min(...xs) / 20); x <= Math.max(...xs) / 20; x++) for (let y = Math.floor(Math.min(...ys) / 20); y <= Math.max(...ys) / 20; y++) { const k = x + '_' + y; if (!roofs.has(k)) roofs.set(k, []); roofs.get(k).push(b); } }
+const roofs = new Map(), place = (x, y) => cellKey(Math.floor(x / 20), Math.floor(y / 20));
+function addRoof(b) { const xs = b.pts.map(p => p[0]), ys = b.pts.map(p => p[1]); b.box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; for (let x = Math.floor(Math.min(...xs) / 20); x <= Math.max(...xs) / 20; x++) for (let y = Math.floor(Math.min(...ys) / 20); y <= Math.max(...ys) / 20; y++) { const k = cellKey(x, y); if (!roofs.has(k)) roofs.set(k, []); roofs.get(k).push(b); } }
 function floorAt(x, y, below, self) {
-  let z = ground(x, y); for (const b of roofs.get(place(x, y)) || []) if (b.pts !== self && b.roof > z && (!b.arch || b.base < below) && x >= b.box[0] && x <= b.box[1] && y >= b.box[2] && y <= b.box[3] && inPoly(x, y, b.pts)) z = b.roof; return z;
+  let z = ground(x, y); const some = roofs.get(place(x, y)); if (some) for (const b of some) if (b.pts !== self && b.roof > z && (!b.arch || b.base < below) && x >= b.box[0] && x <= b.box[1] && y >= b.box[2] && y <= b.box[3] && inPoly(x, y, b.pts)) z = b.roof; return z;
 }
 // Outside stair to a terrace, along a wall with room before it.
 function climb(b, s) {
@@ -213,7 +213,11 @@ const CREAM = [0xd9cdb6, 0xe0d3ba, 0xd3c4ab].map(c => lin(c));
 // Balconies and upper storeys carried over a lane, of the square being drawn: its own windows heed them, those of other squares do not,
 // so that a house is the same in whatever order the squares come. They turn solid when the last square is drawn.
 let loose = []; const hung = [];
-const stands = (x, y, z, r, tall) => blocked(x, y, z, r, tall) || loose.some(({pts, z: top, base, box: b}) => x >= b[0] - r && x <= b[1] + r && y >= b[2] - r && y <= b[3] + r && z < top - .05 && z + tall > base && (inPoly(x, y, pts) || pts.some((p, i) => segDist(x, y, p, pts[(i + 1) % pts.length]) < r)));
+function stands(x, y, z, r, tall) {
+  if (blocked(x, y, z, r, tall)) return true;
+  for (let k = 0; k < loose.length; k++) { const {pts, z: top, base, box: b} = loose[k]; if (x >= b[0] - r && x <= b[1] + r && y >= b[2] - r && y <= b[3] + r && z < top - .05 && z + tall > base && (inPoly(x, y, pts) || nearLine(x, y, pts, r))) return true; }
+  return false;
+}
 // Light left at the foot of a wall seen from afar: little where another wall stands close before it.
 export const shade = (at, l, z, top) => { const near = [1, 2.2, 3.6].find(o => [.25, .5, .75].filter(f => stands(...at(l * f, o), (z + top) / 2, .1, .3)).length > 1); return near ? .42 + .1 * near : 1; };
 
@@ -239,7 +243,7 @@ function drawBlock(kit, b, s, fine, found) {
   const hip = !!b.front?.tiles || !b.church && !(b.front && !b.front.keep) && !b.under && !b.arch && b.pts.length === 4 && size > 30 && b.cover === 't' && hash(seed, 60) < (b.grand ? 1 : .6), PAR = b.church || hip ? .12 : b.under ? .55 + .35 * hash(seed, 61) : (chora ? .22 : .4) + .5 * hash(seed, 61), top = roof + PAR, storeys = Math.max(1, Math.round((roof - low) / STOREY - .15)), H = (roof - low) / storeys;
   const N = b.pts.length, E = b.pts.map((p, k) => along(p, b.pts[(k + 1) % N])), at = (k, t, o = 0) => [b.pts[k][0] + E[k].d[0] * t + E[k].n[0] * o, b.pts[k][1] + E[k].d[1] * t + E[k].n[1] * o];
   // What each wall stands on at its lowest, sampled all along: ground, or the roof of a lower neighbour that carries the whole of it; walls hidden by a taller one are left out.
-  const foot = E.map(({l}, k) => Math.min(...Array.from({length: Math.max(3, Math.ceil(l / .4)) + 1}, (_, i, n = Math.max(3, Math.ceil(l / .4))) => floorAt(...at(k, .05 + (l - .1) * i / n, .3), 1e9, b.pts)))), hidden = foot.map(z => z > top - .05), zs = b.pts.map(p => ground(...p));
+  const foot = E.map(({l}, k) => { const n = Math.max(3, Math.ceil(l / .4)); let low = Infinity; for (let i = 0; i <= n; i++) { const q = at(k, .05 + (l - .1) * i / n, .3); low = Math.min(low, floorAt(q[0], q[1], 1e9, b.pts)); } return low; }), hidden = foot.map(z => z > top - .05), zs = b.pts.map(p => ground(...p));
   const free = (x, y, z) => !stands(x, y, z, .1, .6), front = E.reduce((m, {l}, k) => { const q = at(k, l / 2, .6), v = l * (onRoad(...at(k, l / 2, 1.2), 1) ? 2 : 1); return !hidden[k] && l > 1.6 && v > m[1] && free(...q, ground(...q) + .5) ? [k, v] : m; }, [-1, 1.7])[0];
   // Convex corners in the open are rounded by hand and lime; one that a neighbour touches stays square, so that no slit opens.
   const touched = p => ring10(p, .12).some(q => floorAt(...q, 1e9, b.pts) > ground(...q) + .5);

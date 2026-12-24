@@ -56,7 +56,7 @@ const holds = c => !c || (c[0] === '!' ? !holds(c.slice(1)) : c.startsWith('has:
 // Named conditions an answer may ask for with `if`.
 export const tests = {};
 // A person is {who, start: [{has, node}], nodes: {node: {line, answers: [{text, to, do, if}]}}}, as in data/people.json; the first start whose thing is carried opens the talk.
-export function talk(id, person) { talk1 = {id, person}; look({x: 0, y: 0, z: 0, face: 0}); $('#talk').hidden = false; $('#hud').classList.add('talking'); say(person.start.find(s => !s.has || pocket.has(s.has)).node); }
+export function talk(id, person) { talk1 = {id, person}; near = []; chosen = null; list(); $('#talk').hidden = false; $('#hud').classList.add('talking'); say(person.start.find(s => !s.has || pocket.has(s.has)).node); }
 export function endTalk() { if (!talk1) return; talk1 = null; $('#talk').hidden = true; $('#hud').classList.remove('talking'); }
 function say(key) {
   const {person} = talk1, l = person.nodes[key]; talk1.key = key; talk1.answers = (l.answers ?? []).filter(a => holds(a.if)); if (!talk1.answers.length) talk1.answers = [{text: null, to: null}];

@@ -39,6 +39,7 @@
 <link rel="modulepreload" href="src/boats.js">
 <link rel="modulepreload" href="src/helm.js">
 <link rel="modulepreload" href="src/ferry.js">
+<link rel="modulepreload" href="src/veil.js">
 <link rel="modulepreload" href="src/grikos/laertis.js">
 <link rel="modulepreload" href="src/grikos/tour.js">
 <link rel="modulepreload" href="src/wake.js">
@@ -118,6 +119,7 @@
   <source src="assets/title/flight.av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'>
   <source src="assets/title/flight.mp4" type="video/mp4">
 </video>
+<div id="veil"></div>
 <div id="hud" hidden>
   <div id="compass"><div id="ticks"></div><i></i></div>
   <p id="goal"></p>
@@ -131,12 +133,13 @@
   <ul id="commands" hidden>
     <li class="foot keyed"><kbd data-t="kMove"></kbd> <span data-t="walk"></span></li>
     <li class="foot keyed"><kbd data-t="kShift"></kbd> <span data-t="run"></span></li>
-    <li class="foot keyed"><kbd data-t="kSpace"></kbd> <span data-t="jump"></span></li>
+    <li class="foot free keyed"><kbd data-t="kSpace"></kbd> <span data-t="jump"></span></li>
     <li class="ride keyed"><kbd data-t="kGo"></kbd> <span data-t="go"></span></li>
     <li class="ride keyed"><kbd data-t="kTurn"></kbd> <span data-t="turn"></span></li>
     <li class="ride keyed"><kbd data-t="kShift"></kbd> <span data-t="faster"></span></li>
-    <li class="foot keyed"><kbd>F</kbd> <span data-t="mount"></span></li>
+    <li class="foot free keyed"><kbd>F</kbd> <span data-t="mount"></span></li>
     <li class="ride keyed"><kbd>F</kbd> <span data-t="dismount"></span></li>
+    <li class="board keyed"><kbd>F</kbd> <span data-t="dismount"></span></li>
     <li class="keyed"><kbd data-t="kMouse"></kbd> <span data-t="look"></span></li>
     <li class="keyed"><kbd data-t="kWheel"></kbd> <span data-t="zoom"></span></li>
     <li class="foot keyed"><kbd>E</kbd> <span data-t="deal"></span></li>

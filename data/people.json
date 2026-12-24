@@ -921,7 +921,8 @@
        "en": "Thank you!",
        "el": "Ευχαριστώ!"
       },
-      "to": null
+      "to": null,
+      "do": "boardFerry"
      },
      {
       "text": {
@@ -946,7 +947,8 @@
        "en": "Perfect",
        "el": "Τέλεια"
       },
-      "to": null
+      "to": null,
+      "do": "boardFerry"
      },
      {
       "text": {
@@ -954,7 +956,8 @@
        "en": "Thank you!",
        "el": "Ευχαριστώ!"
       },
-      "to": null
+      "to": null,
+      "do": "boardFerry"
      }
     ]
    }

@@ -13,6 +13,7 @@ import {SKIFF, launch, sail, float, way, ashore as landing} from './helm.js';
 import {Wake} from './wake.js';
 import {avatar} from './figure.js';
 import {offer} from './actions.js';
+import {t} from './language.js';
 import {ways, take} from './ways.js';
 
 export const claims = () => false, clear = [];
@@ -132,9 +133,9 @@ function lay(b, t) { const f = float(b.helm, t, .35); O.position.set(b.x, WATER 
 function side(b, me) { const c = Math.cos(b.a), s = Math.sin(b.a), dx = me.x - b.x, dy = me.y - b.y, u = Math.max(-b.l, Math.min(b.l, dx * c + dy * s)), v = Math.max(-b.w, Math.min(b.w, dy * c - dx * s)); return [b.x + u * c - v * s, b.y + u * s + v * c, WATER + .5]; }
 // A boat under way is no obstacle to itself, nor to the camera behind it.
 function lift(pts) { for (const list of world.solids.values()) { const k = list.findIndex(s => s.pts === pts); if (k >= 0) list.splice(k, 1); } }
-/* Lets `me` board the small boat, steer it and step ashore, and take the ferry; `floor(x, y)` is the height a walker stands at, `say(title, text)` shows a word. */
-export function embark(me, floor, say) {
-  ferryTrips(me, floor, ferry, lift, say); laertisTrips(me, floor, say).catch(e => console.error(e));
+/* Lets `me` board the small boat, steer it and step ashore, and take the ferry; `floor(x, y)` is the height a walker stands at, `say(title, text)` shows a word, `settle(x, y)` builds at once what stands around a spot. */
+export function embark(me, floor, say, settle) {
+  ferryTrips(me, floor, ferry, lift, say, settle); laertisTrips(me, floor, say).catch(e => console.error(e));
   if (!own) return; const b = own, sea = {
     open: (x, y) => floor(x, y) < WATER - .3 && !blocked(x, y, WATER, .15, 1.5),
     stand(x, y) { const z = floor(x, y); return z > WATER - .4 && z < WATER + 1.7 && !blocked(x, y, z, .35) ? z : null; }};
@@ -151,6 +152,8 @@ export function embark(me, floor, say) {
     get leave() { return spot && (() => {
       const [x, y, z] = spot; b.helm = null; addSolid(b.pts = outline(b), 1); take(me, null); Object.assign(me, {x, y, z, swim: 0}); spot = null; return true;
     }); },
+    // Asked to get off where there is no ground near, or with way on.
+    stuck: () => say(t('boatShore'), ''),
     home: () => last,
     // Back at its berth, nobody aboard.
     moor() { lift(b.pts); b.helm = spot = null; [b.x, b.y, b.a] = BERTH; addSolid(b.pts = outline(b), 1); },

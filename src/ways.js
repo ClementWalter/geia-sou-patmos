@@ -6,6 +6,7 @@
 //   pose: 'ride' | 'stand' | 'hidden', seat: [right, up, back] of the body from me.x, me.y, me.z,
 //   steer: true when it has a speed to show and is driven,
 //   leave(me): gets off, true when done; out: key of the words of the prompt, slow: speed under which one may get off,
+//   stuck(): says why one cannot get off here, when `leave` is not there,
 //   draw(me, dt): places its own model, home(me) -> {x, y, yaw}: where a saved game starts again on foot
 // }
 export const ways = {};

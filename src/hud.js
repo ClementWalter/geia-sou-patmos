@@ -2,6 +2,7 @@
 import {world, arrived} from './world.js';
 import {picture} from './get.js';
 import {steering} from './ways.js';
+import {t} from './language.js';
 import {PHONE} from './spare.js';
 
 const $ = q => document.querySelector(q), TAU = 2 * Math.PI, KEPT = 'patmos-commandes';
@@ -39,9 +40,9 @@ export function minimap(me, marks) {
   const n = $('#mini i'), R = c.clientWidth / 2; n.style.transform = `translate(${Math.sin(me.yaw) * R}px,${-Math.cos(me.yaw) * R}px)`;
 }
 
-// Speed in km/h while driving, and the commands that then apply.
+// Speed in km/h while driving, and the commands that apply on foot, driving, or as a passenger.
 export function speed(me) {
-  $('#hud').classList.toggle('riding', steering(me)); $('#hud').dataset.way = me.way ?? 'foot'; if (steering(me)) { const v = String(Math.round(Math.abs(me.speed) * 3.6)), b = $('#speed b'); if (b.textContent !== v) b.textContent = v; }
+  $('#hud').classList.toggle('riding', steering(me)); $('#hud').classList.toggle('aboard', !!me.way && !steering(me)); const off = $('#pads [data-act=scooter]'), word = !me.way ? 'bScooter' : me.way === 'sit' ? 'do_stand' : 'bOff'; if (off.dataset.t !== word) { off.dataset.t = word; off.textContent = t(word); } $('#hud').dataset.way = me.way ?? 'foot'; if (steering(me)) { const v = String(Math.round(Math.abs(me.speed) * 3.6)), b = $('#speed b'); if (b.textContent !== v) b.textContent = v; }
 }
 
 // Opens or folds the list of commands, and remembers it for the next visit.

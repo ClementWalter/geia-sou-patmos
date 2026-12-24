@@ -177,7 +177,7 @@ $('#map').addEventListener('click', ev => {
 });
 
 // --- Controls ----------------------------------------------------------------
-const acts = {jump() { if (!me.air && !me.way && !me.held && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air || talking() || me.held) return; if (me.way) wayOf(me).leave?.(me); else rideScooter(); }, use: act, next, hand: () => pocket.use(), map: () => openMap(), help: () => commands(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
+const acts = {jump() { if (!me.air && !me.way && !me.held && me.swim < .3) { me.air = true; me.vz = 5.2; } }, scooter() { if (me.swim > .3 || me.air || talking() || me.held) return; const way = wayOf(me); if (way) (way.leave ?? way.stuck)?.(me); else rideScooter(); }, use: act, next, hand: () => pocket.use(), map: () => openMap(), help: () => commands(), hour() { me.hour = (me.hour + 1) % 24; score(); }};
 const BIND = {Space: 'jump', KeyF: 'scooter', KeyE: 'use', Tab: 'next', KeyG: 'hand', KeyM: 'map', Semicolon: 'map', KeyT: 'hour', KeyH: 'help'};
 addEventListener('keydown', ev => { if (!me.playing || ev.ctrlKey || ev.metaKey || ev.altKey) return; if (talking() && $('#map').hidden) { ev.preventDefault(); if (!ev.repeat) talkKey(ev.code); return; } if (ev.code === 'Escape') return openMap(false); const letter = ev.key.toLowerCase(), act = letter === 'm' || letter === 'μ' ? 'map' : BIND[ev.code]; if (act && !(act === 'map' && !'mμ'.includes(letter))) { ev.preventDefault(); if (!ev.repeat || act === 'hour') acts[act](); return; } if (!$('#map').hidden) return; if (/^(Key[WASD]|Arrow|Shift)/.test(ev.code)) { ev.preventDefault(); keys.add(ev.code); } });
 addEventListener('keyup', ev => keys.delete(ev.code)); addEventListener('blur', () => keys.clear());
@@ -200,6 +200,8 @@ function lightLamps() { const near = light.night > .05 ? lights.map(p => [Math.h
 let last = 0, tick = 0; const facing = new THREE.Vector3();
 // Chunks around the walker, then what is dressed around the eye: each part in a frame of its own while walking, all at once by `stream`.
 function streamNear() { refresh(); for (const c of chunks.values()) if (c.fine) c.fine.visible = Math.hypot(Math.max(0, Math.abs(me.x - c.x) - 500), Math.max(0, Math.abs(me.y - c.y) - 500)) < 300; streamChunks(me.x, me.y, c => { c.parts = new THREE.Group(); for (const m of buildRoads(c)) c.parts.add(m); town.add(c.parts); const p = c.parts; /* Walls and plants join later, softly. */ p.addEventListener('childadded', e => arrive(e.child)); later.settled(c.x, c.y, 500).then(() => c.parts === p && layStones(c, p)).then(() => c.parts === p && plantChunk(c, p)).then(() => dressTrees(scene, chunks)).catch(e => console.warn(e)); }, c => { /* Each has a geometry of its own, the copies' buffers besides. */ c.parts.traverse(m => { if (m.isInstancedMesh) m.dispose(); m.geometry?.dispose(); }); town.remove(c.parts); c.parts = c.wood = c.trees = c.rocks = c.walls = c.wallsFar = null; }); }
+// What stands around a spot, at once.
+const settle = (x, y) => { later.finish(x, y); streamNear(); };
 const DRESS = [() => dressRoads(town, chunks, me.x, me.y), () => dressTrees(scene, chunks, me.x, me.y), () => dressRocks(scene, chunks, me.x, me.y), () => dressGround(scene, me.x, me.y), () => dressShingle(scene), () => dressLitter(scene)];
 function stream() { later.finish(0, 0, Infinity); admitAll(); streamNear(); for (const f of DRESS) f(); }
 export function frame(dt) {
@@ -226,7 +228,7 @@ onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('o
 async function boot() {
   const [p] = await Promise.all([get('data/places.json').then(r => r.json()), loadWorld(), loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
-  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
+  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say, settle); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
   later.complete(here[0], here[1], later.PLANTED, world.chunk); land(here[0], here[1], here[2], later.AT_BUTTON); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); if (killed) remount(saved); }
   if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);

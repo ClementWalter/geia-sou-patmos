@@ -19,17 +19,22 @@ export function look(me) {
     if (o.in !== null && !(o.in ?? [null]).includes(me.way) || o.when && !o.when()) continue; const p = o.at(); if (!p) continue; const dx = p[0] - me.x, dy = p[1] - me.y, d = Math.hypot(dx, dy); if (d > (o.reach ?? 2.5) || Math.abs(p[2] - me.z) > HIGH) continue;
     o.spot = p; o.far = d * (1.4 - .6 * (d < .01 ? 1 : (-Math.sin(me.face) * dx + Math.cos(me.face) * dy) / d)) + (o.last?.() ? 1e3 : 0); near.push(o);
   }
-  near.sort((a, b) => a.far - b.far); if (!near.includes(chosen)) chosen = null; list();
+  near.sort((a, b) => a.far - b.far);
+  // Of those that say the same, such as two chairs, the one faced stands for all.
+  const said = new Set(); near = near.filter(o => { const w = words(o).join(); return !said.has(w) && said.add(w); });
+  if (!near.includes(chosen)) chosen = null; list();
 }
 const first = () => chosen ?? near[0];
 export function next() { if (near.length > 1) { chosen = near[(near.indexOf(first()) + 1) % near.length]; list(); } }
 // What is within reach is looked for again at once: an act may take one off a boat, or change what is offered.
 export function act() { const o = first(); if (o) { o.act(); drawn = ''; look(walker); } return !!o; }
 
+// Verb and name of an offer, as they stand now.
+const words = o => [typeof o.verb === 'function' ? o.verb() : o.verb, o.name?.() ?? ''];
 const line = (key, verb, n) => [el('kbd', {textContent: key, className: 'keyed'}), t(verb, {n})];
 function list() {
-  const one = first(), rows = one ? [one, ...near.filter(o => o !== one)].slice(0, SHOWN) : [], used = pocket.ready(), words = rows.map(o => [typeof o.verb === 'function' ? o.verb() : o.verb, o.name?.() ?? '']), now = JSON.stringify([words, used, document.documentElement.lang]); if (now === drawn) return; drawn = now;
-  $('#actions').replaceChildren(...rows.map((o, i) => { const b = el('button', {className: i ? 'other' : 'first'}, ...line(i ? 'Tab' : 'E', ...words[i])); b.addEventListener('click', () => { b.blur(); chosen = o; act(); }); return b; }),
+  const one = first(), rows = one ? [one, ...near.filter(o => o !== one)].slice(0, SHOWN) : [], used = pocket.ready(), said = rows.map(words), now = JSON.stringify([said, used, document.documentElement.lang]); if (now === drawn) return; drawn = now;
+  $('#actions').replaceChildren(...rows.map((o, i) => { const b = el('button', {className: i ? 'other' : 'first'}, ...line(i ? 'Tab' : 'E', ...said[i])); b.addEventListener('click', () => { b.blur(); chosen = o; act(); }); return b; }),
     ...(used ? [(() => { const b = el('button', {className: 'other'}, ...line('G', pocket.uses[used].verb)); b.addEventListener('click', () => { b.blur(); pocket.use(); }); return b; })()] : []));
   crowd();
 }

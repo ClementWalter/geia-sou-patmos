@@ -32,9 +32,11 @@ function assemble(body, cloth, keep = () => true) {
     if (!keep(name)) continue;
     let of = index.subarray(start, start + count);
     // On a body with shoes and no hat, only the hair of the bare parts shows.
-    if (body !== avatar && name === 'bare') { const y = shared.position; of = of.filter((_, k) => y.getY(of[k - k % 3]) > 1); }
+    const whole = of; if (body !== avatar && name === 'bare') { const y = shared.position; of = of.filter((_, k) => y.getY(of[k - k % 3]) > 1); }
     const g = new THREE.BufferGeometry(); for (const k in shared) g.setAttribute(k, shared[k]); g.setIndex(new THREE.BufferAttribute(of, 1));
     const m = body.parts[name] = new THREE.SkinnedMesh(g, cloth); m.name = (body === avatar ? 'walker-' : 'person-') + name; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.7); m.boundingBox = new THREE.Box3(new THREE.Vector3(-1.2, -.6, -1.4), new THREE.Vector3(1.2, 2.2, 1.4)); m.castShadow = m.receiveShadow = true; root.add(m); m.bind(skeleton, new THREE.Matrix4());
+    // Shoes off: the whole of the bare parts, feet included, shows in their place.
+    if (body !== avatar && name === 'bare') body.barefoot = () => { g.setIndex(new THREE.BufferAttribute(whole, 1)); if (body.parts.shoes) body.parts.shoes.visible = false; };
   }
   body.limbs = limbs(Object.fromEntries(head.joints.map((j, i) => [j.name, rest[i]]))); return body;
 }

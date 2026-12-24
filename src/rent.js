@@ -6,11 +6,12 @@ import {stands} from './cars.js';
 import {deeds, pocket, guide, guided} from './actions.js';
 import {SCOOTERS} from './grikos/plan.js';
 
+// Those of Skala stand to the left of the door, before the open lane to the port: nothing straight ahead of them.
 // Speeds in m/s: `ride`, and `rush` with the throttle wide open. cc of the engine; paint; place before the rental: [x, y, angle of the front, 0 east]; `away`: of another rental than Skala's, asked by its name.
 export const FOR_HIRE = {
-  cream: {cc: 50, paint: 0xe4dcc4, ride: 10, rush: 12.5, at: [-1679.6, -35.4, 1.25]},
-  blue: {cc: 125, paint: 0x2f5876, ride: 19, rush: 25, at: [-1681.0, -35.4, 1.25]},
-  red: {cc: 125, paint: 0x7c211c, ride: 19, rush: 25, at: [-1682.4, -35.4, 1.25]},
+  cream: {cc: 50, paint: 0xe4dcc4, ride: 10, rush: 12.5, at: [-1683.6, -35.4, 1.6]},
+  blue: {cc: 125, paint: 0x2f5876, ride: 19, rush: 25, at: [-1685.0, -35.4, 1.6]},
+  red: {cc: 125, paint: 0x7c211c, ride: 19, rush: 25, at: [-1686.4, -35.4, 1.6]},
   sand: {cc: 50, paint: 0xd9c49a, ride: 10, rush: 12.5, at: SCOOTERS[0], away: true},
   olive: {cc: 125, paint: 0x6d7648, ride: 19, rush: 25, at: SCOOTERS[1], away: true},
 };

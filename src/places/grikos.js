@@ -4,13 +4,14 @@ import {buildSigns} from '../shops.js';
 import * as THREE from 'three';
 import {world, ground, addSolid, blocked, onRoad, inPoly, hash, shore, ramp, segDist, WATER} from '../world.js';
 import {Kit, cut, area, wall, sash, door, railing, balcony, house, roofTop, rect, box, tube, slabOf, LIME, IRON} from '../build.js';
-import {Kit as Shore, walk, snap, seaward, within, table, parasol, lounger, rocks, rect as spread} from '../beach.js';
+import {Kit as Shore, walk, snap, seaward, within, table, parasol, lounger, rect as spread} from '../beach.js';
 import {lights} from '../parts.js';
 import {buildTufts, buildFlowers} from '../plants.js';
 import {moor, berth} from '../boats.js';
 import {crust} from '../litter.js';
 import {fading, band} from '../fade.js';
 import {staged} from '../stage.js';
+import {PETRA_CLEAR, dressPetra} from '../grikos/petra.js';
 import {camel, overhung, CLEAR as CAMEL, FLOOR} from '../grikos/camel.js';
 
 const BLUE = 0x1f6fc4, LILAC = 0x7f86c8, WOOD = 0x4a2f1e, PINK = 0xd2476a, NAVY = 0x2450a8, VIOLET = 0x6d4a9c, STONE = 0xf0dcb8, near = {fine: true};
@@ -39,7 +40,7 @@ export const MOLE = [strip([-83.3, -2194.2], [-74.5, -2211.2], 2.2), strip([-79.
 // Beach line from the first houses to the end of the tamarisks, west of the jetty.
 const STRAND = [[-92, -2192], [-110, -2199], [-130, -2210], [-150, -2222], [-170, -2240], [-190, -2262], [-205, -2288], [-216, -2315]];
 const terrace = spread(-83, -2181, .265, 0, 11.4, 0, 4.2), pergolaAt = spread(-35.3, -2175.2, -.1, 0, 10.6, 0, 3.4);
-export const clear = [...Object.values(PLANS), ...QUAYS, terrace, pergolaAt, CAMEL, [[-92, -2197], [-40, -2186], [-40, -2170], [-90, -2178]]];
+export const clear = [...Object.values(PLANS), ...QUAYS, terrace, pergolaAt, CAMEL, [[-92, -2197], [-40, -2186], [-40, -2170], [-90, -2178]], ...PETRA_CLEAR];
 const floors = [FLOOR], WET = 0x8a826c;
 // Height of a quay or terrace over a point, or null.
 export function top(x, y) { let m = null; for (let k = 0; k < floors.length; k++) { const f = floors[k]; if ((m === null || f.z > m) && inPoly(x, y, f.pts)) m = f.z; } return m; }
@@ -279,10 +280,20 @@ export function clods() {
   }
   return out;
 }
-function crusts() {
-  const list = clods(), group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), lump = new THREE.OctahedronGeometry(1, 0).scale(1, .5, .75);
+// Tones of the stones of the flat, dust on all of them.
+const CLODS = [0xb3a288, 0x9c8b73, 0xc4b49a, 0x8a7760, 0xa89c8a, 0x9a7f62];
+// A rounded stone of unit half length, its rim under the ground.
+function pebble() {
+  const pos = [0, 1, 0], idx = [], rings = [.7, -.35];
+  rings.forEach((a, r) => { for (let k = 0; k < 6; k++) { const t = 2 * Math.PI * (k + .5 * r) / 6, w = Math.cos(a) * (1 + .12 * Math.sin(3 * t + r)); pos.push(w * Math.cos(t), Math.sin(a), w * Math.sin(t)); } });
+  for (let k = 0; k < 6; k++) { const q = (k + 1) % 6; idx.push(0, 1 + q, 1 + k, 1 + k, 1 + q, 7 + k, 1 + q, 7 + q, 7 + k); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+export function crusts() {
+  const list = clods(), group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), lump = pebble();
   const m = new THREE.InstancedMesh(lump, new THREE.MeshStandardMaterial({roughness: 1}), list.length);
-  list.forEach(([x, y, q, turn, shade], n) => { o.position.set(x, ground(x, y) + .1 * q, -y); o.rotation.set(.4 * (hash(n, 81) - .5), turn, .4 * (hash(n, 82) - .5)); o.scale.setScalar(q); o.updateMatrix(); m.setMatrixAt(n, o.matrix); m.setColorAt(n, c.set([0x5e4630, 0x4a3522, 0x75593e][n % 3]).multiplyScalar(shade)); });
+  // Stones of every size bedded in the flat: most small, a few large, the lower part out of sight.
+  list.forEach(([x, y, q, turn, shade], n) => { const r = q * (.55 + 1.3 * hash(n, 85) ** 3), flat = .3 + .3 * hash(n, 86); o.position.set(x, ground(x, y) - .1 * r * flat, -y); o.rotation.set(.3 * (hash(n, 81) - .5), turn, .3 * (hash(n, 82) - .5)); o.scale.set(r, r * flat, r * (.6 + .35 * hash(n, 87))); o.updateMatrix(); m.setMatrixAt(n, o.matrix); m.setColorAt(n, c.set(CLODS[Math.floor(hash(n, 88) * CLODS.length)]).multiplyScalar(shade)); });
   // Damp stain under them: soft discs that join along the line.
   const N = 32, px = new Uint8Array(4 * N * N); for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) { const d = Math.hypot(u - 15.5, v - 15.5) / 15.5; px.set([255, 255, 255, 255 * Math.min(1, ramp(1, .2, d) * (.6 + .8 * hash(u, v, 9)))], 4 * (v * N + u)); }
   const soft = new THREE.DataTexture(px, N, N); soft.magFilter = soft.minFilter = THREE.LinearFilter; soft.needsUpdate = true;
@@ -290,12 +301,6 @@ function crusts() {
   under.forEach(([x, y, , turn], n) => { o.position.set(x, ground(x, y) + .05, -y); o.rotation.set(0, turn, 0); o.scale.set(.6 + .7 * hash(n, 83), 1, .22 + .2 * hash(n, 84)); o.updateMatrix(); t.setMatrixAt(n, o.matrix); }); t.renderOrder = 2;
   for (const q of [m, t]) { q.name = 'grikos-crusts'; q.receiveShadow = true; q.computeBoundingSphere(); fading(q.material); band(q, [0, 0], [160, 200]); group.add(q); } return group;
 }
-// Shore of Petra: loose stones, sun beds near the kiosks.
-function petra(s) {
-  rocks(s, [[-18, -2928], [-9, -2920], [0, -2917]], 1.3, .8, 4); rocks(s, [[-29, -2949], [-24, -2938]], 3.2, .45, 6);
-  const line = [[-88, -3064], [-104, -3082], [-122, -3098]]; for (const d of [7, 11]) walk(line, 5, d).forEach(([x, y], k) => { const z = ground(x, y), a = seaward(x, y) + Math.PI / 2; if (z < .4 || blocked(x, y, z, 1)) return; s.put(parasol(k + 9), x, y, z, a); addSolid(rect(x, y, .14, .14, a), z + 2.1); for (const q of [-1, 1]) { const [[X, Y]] = spread(x, y, a, q * .85, q * .85, .3, .3); s.put(lounger(0xb98a5a, 0xf0ead8), X, Y, ground(X, Y), a); } });
-}
-
 // Lumps of ochre rock on the shingle south of Petra: [x, y, radius], thinly strewn above the water's edge.
 export function lumps() {
   return walk([[-262, -3368], [-242, -3335], [-225, -3300], [-212, -3265], [-196, -3230], [-176, -3195]], 5.5).map(([x, y], k) => [...snap(x, y, 2.5 + 5.5 * hash(k, 91)), .1 + .2 * hash(k, 92) ** 1.5]).filter(([x, y], k) => hash(k, 93) < .8 && ground(x, y) > .15);
@@ -328,8 +333,8 @@ function* settlement(scene) {
   for (const [x, y, r, kind] of grove()) world.planted.push([x, y, r, 60, 80, 40, kind, /tamarisk/.test(kind) ? GOLDEN : undefined]); world.planted = world.planted.filter(p => !overhung(p)); strand(front); yield; yield* k.pieces(scene, 'grikos'); buildSigns(scene); scene.add(within(front.group(), -110, -2210, 420));
 }
 function* beaches(scene) {
-  world.planted ||= []; const sand = new Shore('petra'), south = new Shore('petra-south'); strew(south); yield; petra(sand); yield; for (const [x, y, q, kind] of plain()) world.planted.push([x, y, q, 90, 80, 50, kind]); yield;
+  world.planted ||= []; const south = new Shore('petra-south'); strew(south); yield; yield* dressPetra(scene); for (const [x, y, q, kind] of plain()) world.planted.push([x, y, q, 90, 80, 50, kind]); yield;
   // The switch of a group lies past the band of its farthest piece.
   const strewn = south.group(); strewn.traverse(o => { if (o.isMesh) { fading(o.material); band(o, [0, 0], [200, 250]); } });
-  scene.add(within(sand.group(), -60, -2990, 380)); yield; scene.add(within(strewn, -220, -3285, 360)); yield; scene.add(within(crusts(), POOL[0], POOL[1], 280));
+  scene.add(within(strewn, -220, -3285, 360)); yield; scene.add(within(crusts(), POOL[0], POOL[1], 280));
 }

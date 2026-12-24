@@ -5,6 +5,7 @@ import {buildTufts} from '../plants.js';
 import {matter} from '../materials.js';
 import {get} from '../get.js';
 import {enter} from '../stage.js';
+import {weathered} from '../grikos/petra_stone.js';
 
 // Middle of the rock, and distance (m) beyond which its coarse shape is enough.
 const MIDDLE = new THREE.Vector3(-14, 6, 2893), FAR = 420;
@@ -12,7 +13,7 @@ export const claims = () => false;
 export const clear = [[[-32, -2906], [-24, -2914], [-2, -2925], [20, -2923], [48, -2923], [48, -2907], [24, -2900], [22, -2874], [0, -2862], [-22, -2856], [-52, -2852], [-54, -2872], [-38, -2876], [-37, -2890]]];
 
 // Mottled stone; the colours of the rock are relative to this bright one, since the photo of the stone is dark.
-function stone() { const base = matter('boulder', {world: true, vertexColors: true, scale: 5}), m = base.clone(); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; m.onBeforeRender = base.onBeforeRender; m.color.setRGB(2, 1.95, 1.85); return m; }
+function stone() { const base = matter('boulder', {world: true, vertexColors: true, scale: 5}), m = base.clone(); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; m.onBeforeRender = base.onBeforeRender; m.color.setRGB(2, 1.95, 1.85); return weathered(m, 1.4); }
 // Levels of detail and outlines from the bytes of the carved rock.
 export function unpack(buffer) {
   const size = new Uint32Array(buffer, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size))), {low, high} = head;

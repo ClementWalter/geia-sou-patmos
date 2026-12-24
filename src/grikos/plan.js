@@ -5,5 +5,6 @@ export const at = (u, d) => [YARD.x + u * Math.cos(YARD.a) + d * Math.sin(YARD.a
 // Angle of a front turned to the lane, 0 east.
 const OUT = YARD.a + Math.PI / 2;
 export const MOKE = [...at(5.9, 5), OUT - .35];
-export const SCOOTERS = [[...at(8.6, 6.6), OUT], [...at(9.9, 6.6), OUT]];
+// Turned a little east: the way out passes between the post of the shelter and the two of the sign.
+export const SCOOTERS = [[...at(8.75, 6.6), OUT - .2], [...at(9.95, 6.6), OUT - .2]];
 export const CLERK = at(2.6, 4.2);

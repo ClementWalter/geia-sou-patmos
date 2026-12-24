@@ -4,7 +4,7 @@ import {V, ground, addSolid} from '../world.js';
 import {buildBoard, buildWing, DECK} from './model.js';
 
 // Middle of the stand, the way it faces (the sea), and where the instructor stands: x east, y north; `face` as src/people.js reads it.
-export const SPOT = {x: -88, y: -3040}, INSTRUCTOR = {x: -86.6, y: -3040.8, face: -2.2};
+export const SPOT = {x: -88, y: -3040}, INSTRUCTOR = {x: -86.1, y: -3040.1, face: -2.2};
 
 function lettering(text) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 200; const g = c.getContext('2d');

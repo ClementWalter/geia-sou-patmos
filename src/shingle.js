@@ -5,7 +5,7 @@ import {V, ground, shore, beach, town, onRoad, hash, ramp, eye, NOISE} from './w
 // Side of a cell and reach of the stones, metres; stones in a full cell; cells laid by one call, so that no frame waits.
 export const CELL = 3, REACH = 24, FULL = matchMedia('(pointer: coarse)').matches ? 900 : 2900; const BUDGET = 6;
 // Beaches with stones of their own: centre, radius, half length of the stones (m) from the least to the largest, colours, the common ones repeated; `wide` and `lift` where the shingle lies on a built bed.
-const PETRA = {name: 'petra', size: [.016, .038], tones: [0xcdb596, 0xcdb596, 0xd6c0a4, 0xd6c0a4, 0xe0cdb4, 0xe0cdb4, 0xb89f84, 0x9c968e, 0x8d8984, 0xc29a62, 0xa67a62]};
+const PETRA = {name: 'petra', size: [.011, .042], tones: [0xe2cca6, 0xe2cca6, 0xead8b6, 0xd2a96a, 0xc7954f, 0xf0e4ca, 0xbfa283, 0x99948d, 0x7e7a76, 0xb98560], edge: [0xa4633c, 0x8f4f33, 0xb57a46, 0x7a4532, 0xc08d55, 0x9a5a3a]};
 const VAGIA = {name: 'vagia', size: [.014, .036], tones: [0xf9eed8, 0xf9eed8, 0xe2d2b8, 0xe2d2b8, 0xecdbc0, 0xcbbda9, 0xfffcee, 0xd6b999, 0xb5a897], bare: true};
 // South of Petra: cream stones, and ochre to red-brown ones along the water.
 const CREAM = {name: 'cream', size: [.016, .038], tones: [0xe6d5b8, 0xe6d5b8, 0xf0e2c8, 0xf0e2c8, 0xdcc7a4, 0xdcc7a4, 0xf8eedb, 0xcbb594, 0xb9a78d, 0xd0a878], edge: [0xbb9068, 0xa97a58, 0xcaa57c, 0x9a6a4e, 0xbd9a74, 0x957359]};

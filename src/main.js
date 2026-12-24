@@ -88,7 +88,7 @@ function move(dt) {
   if (me.scooter) {
     const ahead = floor(me.x - Math.sin(me.face) * 3, me.y + Math.cos(me.face) * 3), slope = (ahead - here) / 3, quick = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(stick.x, stick.y) > .97, top = (quick ? engine().rush : engine().ride) * (1 - .45 * ramp(.1, .5, slope));
     me.speed += (fw > 0 ? Math.max(-14, Math.min(10, (top * fw - me.speed) * .9)) : fw < 0 ? -(me.speed > .3 ? 14 : 2.5) : -me.speed * .5) * dt; me.speed = Math.max(-2.5, me.speed);
-    const turn = -sd * Math.min(1.7, 13 / (Math.abs(me.speed) + 2.2)) * Math.min(1, Math.abs(me.speed) / 2) * Math.sign(me.speed) * dt; me.face += turn; me.yaw += turn; me.lean = (me.lean || 0) + (sd * Math.min(1, me.speed / 12) * .3 - (me.lean || 0)) * 6 * dt;
+    /* Pushed with the feet it turns on the spot too, so that nothing ahead holds one. */ const bite = Math.max(Math.min(1, Math.abs(me.speed) / 2), fw ? .5 : 0), turn = -sd * Math.min(1.7, 13 / (Math.abs(me.speed) + 2.2)) * bite * (me.speed < -.2 ? -1 : 1) * dt; me.face += turn; me.yaw += turn; me.lean = (me.lean || 0) + (sd * Math.min(1, me.speed / 12) * .3 - (me.lean || 0)) * 6 * dt;
     const n = Math.max(1, Math.ceil(Math.abs(me.speed) * dt / .4)); for (let k = 0; k < n; k++) if (!step(-Math.sin(me.face) * me.speed * dt / n, Math.cos(me.face) * me.speed * dt / n)) { me.speed *= .82; }
     pace = 0;
   } else {

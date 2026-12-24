@@ -67,6 +67,12 @@ export function buildWing() {
   const strut = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([0, .25, .5, .75, 1].map(t => cloth(0, t, 1).add(new THREE.Vector3(0, -.05, 0)))), 16, .065, 8);
   wing.add(mesh(strut, tube, 'strut'));
   for (const [name, at] of Object.entries(HANDLES)) { const loop = mesh(new THREE.TorusGeometry(.075, .014, 6, 12, Math.PI), black, 'handle-' + name); loop.position.copy(at).y += .05; loop.rotation.set(Math.PI, Math.PI / 2, 0); wing.add(loop); }
+  // A boom under the strut carries the two after handles; posts tie it, and the front handle, to the strut.
+  const under = t => cloth(0, t, 1).add(new THREE.Vector3(0, -.1, 0)), along = z => (z - lead(0).z) / (trail(0).z - lead(0).z), high = HANDLES.back.y + .05;
+  const boom = [new THREE.Vector3(0, high, HANDLES.back.z - .12), new THREE.Vector3(0, high, HANDLES.aft.z + .12)];
+  wing.add(bar(boom[0], boom[1], .018, black, 'handle-boom'));
+  for (const at of boom) wing.add(bar(at, under(along(at.z)), .018, black, 'handle-post'));
+  wing.add(bar(new THREE.Vector3(0, HANDLES.front.y + .05, HANDLES.front.z), under(along(HANDLES.front.z)), .018, black, 'handle-post'));
   wing.userData.billow = full => { if (Math.abs(full - wing.userData.full) < .02) return; wing.userData.full = full; billow(panels, full); }; wing.userData.full = 1;
   return wing;
 }
@@ -142,13 +148,13 @@ export function poseRider(body, {stance, q = 1, from = q, pass = 0, shift, crouc
   // The body faces the wing: its left is forward when the wing is on the right. The feet change places in a pass.
   const lead = from > 0 ? 'L' : 'R', step = ease(pass, .15, .85);
   // Place k of the stance (front, back), the wing on side `w`.
-  const place = (k, w) => { const [across, up, along] = S.feet[k]; return V().set(kneel ? (k ? across : -across) : w * across, DECK + .03 + up - (kneel ? .03 : 0), along); };
+  const place = (k, w) => { const [across, up, along] = S.feet[k]; return V().set(kneel ? w * (k ? across : -across) : w * across, DECK + .03 + up - (kneel ? .03 : 0), along); };
   for (const side of ['L', 'R']) {
     const k = side === lead ? 0 : 1, at = place(k, from).lerp(place(1 - k, -from), step);
     // Each foot goes round on its own side of the board, lifted.
-    at.x += (side === 'L' ? -from : from) * .14 * Math.sin(Math.PI * step); at.y += .06 * Math.sin(Math.PI * step);
+    at.x += (side === 'L' ? -.14 : .14) * Math.sin(Math.PI * step); at.y += .06 * Math.sin(Math.PI * step);
     const knee = THREE.MathUtils.lerp(k ? 1 : -1, k ? -1 : 1, step);
-    reach(body, [`thigh.${side}`, `shin.${side}`, `foot.${side}`], own(at), dir(V().set(q * S.knee[0] + (kneel ? knee * .1 : 0), S.knee[1], S.knee[2])));
+    reach(body, [`thigh.${side}`, `shin.${side}`, `foot.${side}`], own(at), dir(V().set(q * S.knee[0] + (kneel ? q * knee * .1 : 0), S.knee[1], S.knee[2])));
     // Soles on the deck, toes towards the wing.
     const foot = J[`foot.${side}`], above = root.getWorldQuaternion(Q()).invert().multiply(foot.parent.getWorldQuaternion(Q()));
     foot.quaternion.copy(above.invert()); if (kneel) foot.quaternion.multiply(Q().setFromAxisAngle(V().set(1, 0, 0), -1.2));
@@ -168,7 +174,8 @@ export function poseRider(body, {stance, q = 1, from = q, pass = 0, shift, crouc
 export function buildFoil() {
   const root = new THREE.Group(), board = buildBoard(), wing = buildWing(); root.name = 'wingfoil'; board.add(wing); root.add(board);
   const foil = {root, board, wing, rider: null};
-  foil.mount = body => { foil.rider = body; board.add(body.root); return foil; };
+  // One rides barefoot.
+  foil.mount = body => { foil.rider = body; body.barefoot?.(); board.add(body.root); return foil; };
   foil.pose = ({stance = 'stand', wingSide = 1, sheet = 1, pass = 0, crouch = 0, fall = 0, t = 0} = {}) => {
     // In a tack or a gybe the wing rolls over the head, nearly flat, to the other side, and the hands change one after the other.
     // `q` runs from -1 to 1 without a jump; the body turns with its sign.
@@ -188,7 +195,7 @@ export function buildFoil() {
     if (foil.rider) {
       // The hand that led goes from the front handle to the back one, the other the opposite way, the latter first; they
       // take turns, and the one that arrives holds beside the front handle until it is free.
-      const lead = wingSide > 0 ? 'L' : 'R', trail = wingSide > 0 ? 'R' : 'L', aft = flat > .7 ? HANDLES.front.clone().setX(.08) : HANDLES.back;
+      const lead = wingSide > 0 ? 'L' : 'R', trail = wingSide > 0 ? 'R' : 'L', aft = flat > .7 ? HANDLES.front.clone().setX(wingSide * .08) : HANDLES.back;
       const beside = new THREE.Vector3((trail === 'L' ? -1 : 1) * 0.07, -0.1, 0.02).lerp(HANDLES.front, ease(pass, .8, 1));
       const come = ease(pass, .08, .4), go = ease(pass, .46, .78), at = {[lead]: V().lerpVectors(HANDLES.front, aft, go), [trail]: V().lerpVectors(aft, beside, come)};
       if (pass >= 1) at[trail].copy(HANDLES.front);

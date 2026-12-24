@@ -583,7 +583,7 @@ function* square(q, late) {
   const levels = {plaster: [], lit: []}; for (const name of ['plaster', 'lit']) for (const n of [0, 1]) { const at = [], index = []; for (const [a, z] of ranges) { const from = index.length; for (const i of name === 'lit' ? kit.sheet(name).i.slice(a[1], z[1]) : kit.level(n, a[0], z[0])) index.push(i); at.push([from, index.length]); yield; } levels[name].push({index: new Uint32Array(index), at}); yield; }
   const g = new THREE.Group(); g.userData.houses = 'far'; kit.meshes(g); for (const m of g.children) m.geometry.index.setUsage(THREE.DynamicDrawUsage); yield;
   const f = {x: q.x, y: q.y, level: 0, cells: q.cells, parts: g.children.map(m => ({m, levels: levels[m.name]}))}; mask(f); farCells.push(f); for (const c of q.cells) c.far = f;
-  for (const m of g.children) { fading(m.material); if (late) arrive(m); } houses.add(g); buildFlowers(flowers); hung.push(...own); loose = []; jobs.delete(q); if (!jobs.size) for (const s of hung.splice(0)) addSolid(s.pts, s.z, s.base);
+  for (const m of g.children) { fading(m.material); if (late) arrive(m); } panes(f); houses.add(g); buildFlowers(flowers); hung.push(...own); loose = []; jobs.delete(q); if (!jobs.size) for (const s of hung.splice(0)) addSolid(s.pts, s.z, s.base);
 }
 // All far squares of a chunk at once.
 export function buildHouses(c) { const X = c.cx * world.chunk, Y = c.cy * world.chunk; c.flowers = []; for (const q of farJobs()) if (q.x > X && q.x < X + world.chunk && q.y > Y && q.y < Y + world.chunk) for (const _ of q.work()); return houses; }
@@ -591,7 +591,10 @@ export function buildHouses(c) { const X = c.cx * world.chunk, Y = c.cy * world.
 function mask(f) { for (const {m, levels} of f.parts) { const I = m.geometry.index, {index, at} = levels[f.level]; let n = 0; f.cells.forEach((c, i) => { if (c.group) return; const [a, z] = at[i]; I.array.set(index.subarray(a, z), n); n += z - a; }); I.needsUpdate = true; m.geometry.setDrawRange(0, n); } }
 // Metres beyond which a far mesh shows its lighter level, and under which it comes back.
 export const LIGHT = [520, 460];
-function setLevels(x, y) { for (const f of farCells) { const d = Math.hypot(Math.max(0, Math.abs(x - f.x) - FAR / 2), Math.max(0, Math.abs(y - f.y) - FAR / 2)), n = d > LIGHT[0] ? 1 : d < LIGHT[1] ? 0 : f.level; if (n !== f.level) { f.level = n; mask(f); } } }
+function setLevels(x, y) { for (const f of farCells) { const d = Math.hypot(Math.max(0, Math.abs(x - f.x) - FAR / 2), Math.max(0, Math.abs(y - f.y) - FAR / 2)), n = d > LIGHT[0] ? 1 : d < LIGHT[1] ? 0 : f.level; if (n !== f.level) { f.level = n; mask(f); panes(f); } } }
+// Panes of the light level are under a pixel: by day their draw is spared, at night they shine from afar.
+let dusk = false;
+function panes(f) { for (const {m} of f.parts) if (m.name === 'lit') m.visible = dusk || f.level === 0; }
 const gap = (c, x, y) => Math.hypot(Math.max(0, Math.abs(x - c.x) - CELL / 2), Math.max(0, Math.abs(y - c.y) - CELL / 2));
 // Builds the nearest missing cell around a spot, gives back those left behind; true when something changed.
 export function streamHouses(x, y, all = false) {
@@ -603,7 +606,7 @@ export function streamHouses(x, y, all = false) {
 let tick = 0;
 // Per frame: lamps behind the panes at night, and the houses near the eye.
 export function nightWindows() {
-  const on = ramp(.25, .8, light.night); lit.emissiveIntensity = 1.6 * on; for (const m of lamps) m.emissiveIntensity = 1.4 * on; glow.emissiveIntensity = 3 * ramp(.1, .6, light.night);
+  const on = ramp(.25, .8, light.night); lit.emissiveIntensity = 1.6 * on; if (dusk !== on > 0) { dusk = on > 0; farCells.forEach(panes); } for (const m of lamps) m.emissiveIntensity = 1.4 * on; glow.emissiveIntensity = 3 * ramp(.1, .6, light.night);
   if (++tick % 3 === 0) streamHouses(eye.value.x, -eye.value.z);
 }
 // Distance of each climbing plant to the nearest opening of its wall.

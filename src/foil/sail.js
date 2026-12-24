@@ -10,8 +10,8 @@ const PLOUGH = 6.4, FLIGHT = 12, RISE = 5, SINK = 3.8, STAND = 1.6;
 // Height of the flight, seconds in the water after a fall, seconds the wing takes from hand to hand.
 export const HIGH = .6, SPLASH = 2, PASS = .8;
 const PUMP = {gain: 1.3, rest: .7}, HOP = 3.4, FALLING = 7;
-// Seconds of a full turn at speed before the board slips away, longer than a gybe; seconds of it in the air that spoil a landing.
-const EDGE = 3.2, TWIST = .6;
+// Seconds of a full turn at speed before the board skids, longer than a gybe; how fast a skid eats the speed (m/s2), and the seconds of it that throw a rider who began the turn faster than FAST (m/s); seconds of a turn in the air that spoil a landing.
+const EDGE = 3.2, SCRUB = 2.4, LATE = 1.2, FAST = 11, TWIST = .6;
 // Seconds too close to the wind, the wing open and slower than SLACK (m/s), before the board bears away by itself; how fast it turns (rad/s), and the pull it turns to.
 const LUFF = .5, AWAY = .7, DRAWS = .9, SLACK = 2.6;
 const TICK = 1 / 60, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), bend = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -23,13 +23,13 @@ export function pull(off) {
   const d = Math.abs(off); if (d <= CLOSE) return 0; const s = clamp((d - CLOSE) / (Math.PI / 2 - CLOSE), 0, 1);
   return d < Math.PI / 2 ? s * (2 - s) : 1 - .4 * ((d - Math.PI / 2) / (Math.PI / 2)) ** 2;
 }
-export const launch = (x, y, a) => { const side = toWind(a) > 0 ? -1 : 1; return {x, y, a: bend(a), v: 0, sheet: 0, lean: 0, high: 0, hop: 0, rise: 0, flying: false, side, from: side, pass: 1, down: 0, tired: 0, carve: 0, twist: 0, back: null, rest: 0, luff: 0, bear: false, why: null}; };
+export const launch = (x, y, a) => { const side = toWind(a) > 0 ? -1 : 1; return {x, y, a: bend(a), v: 0, sheet: 0, lean: 0, high: 0, hop: 0, rise: 0, flying: false, side, from: side, pass: 1, down: 0, tired: 0, carve: 0, twist: 0, back: null, rest: 0, luff: 0, bear: false, skid: false, entry: 0, why: null}; };
 // What the rider is doing: 'fall', 'fly', 'stand' or 'kneel'.
 export const stance = b => b.down > 0 ? 'fall' : b.flying || b.hop > 0 ? 'fly' : b.v > STAND ? 'stand' : 'kneel';
 // Side of the wing, -1 left to 1 right of the way, moving over while it passes from hand to hand.
 export const wingAt = b => b.from + (b.side - b.from) * b.pass * b.pass * (3 - 2 * b.pass);
 // `why`: what threw the rider: 'turn', 'landing' or 'struck'.
-const fall = (b, why) => { Object.assign(b, {why, luff: 0, bear: false, down: SPLASH, v: 0, hop: 0, rise: 0, flying: false, carve: 0, twist: 0, back: null}); };
+const fall = (b, why) => { Object.assign(b, {why, luff: 0, bear: false, skid: false, down: SPLASH, v: 0, hop: 0, rise: 0, flying: false, carve: 0, twist: 0, back: null}); };
 // Metres of water the board and its wing need on every side, and how fast one is thrown back (m/s).
 const ROOM = 2.5, THROWN = 7, ROUND = Array.from({length: 24}, (_, k) => k * Math.PI / 12);
 const roomy = (sea, x, y) => sea.open(x, y) && ROUND.every(a => sea.open(x + ROOM * Math.cos(a), y + ROOM * Math.sin(a)));
@@ -70,12 +70,13 @@ function tick(b, open, helm, sea, wind) {
     const force = wind.force / WIND.force, want = Math.max(0, b.sheet) * pull(off) * (b.flying ? FLIGHT : PLOUGH) * force * (b.pass < 1 ? .75 : 1), brake = open < 0 ? 2.2 : 0;
     // It gathers way faster than it loses it: a turn through the wind is made on what is left.
     b.v += ((want - b.v) * (want > b.v ? .55 : b.flying ? .3 : .6) - (b.v > 0 ? brake : 0)) * dt; b.v = Math.max(0, b.v);
+    if (b.skid) b.v = Math.max(Math.min(b.v, PLOUGH / 2), b.v - SCRUB * dt);
     if (!b.flying && b.v > RISE) b.flying = true; else if (b.flying && b.v < SINK) b.flying = false;
   }
   // Even at rest the wing turns the board, so that one always gets out of the wind.
   const rate = up ? .5 : b.flying ? 1.15 : .9; b.a = bend(b.a - helm * rate * dt); luff(b, open, helm, off, dt); b.lean += (helm * (b.flying ? .42 : .16) * clamp(b.v / 6, .2, 1) - b.lean) * Math.min(1, 4 * dt);
-  // Leant over at full speed for too long, or turning hard through most of a jump, one goes in.
-  b.carve = b.flying && !up && b.v > 8 && Math.abs(helm) > .9 ? b.carve + dt : 0; if (b.carve > EDGE) return fall(b, 'turn');
+  // Leant over for too long the board skids, until the hand lets go: it slows down to the water and turns on there. Thrown is only who holds on at the highest speed, or turns hard through most of a jump.
+  const hard = !up && Math.abs(helm) > .9; b.carve = hard && (b.skid || b.flying && b.v > 8) ? b.carve + dt : 0; b.skid = b.carve > EDGE; if (b.carve <= dt) b.entry = b.v; if (b.carve > EDGE + LATE && b.entry > FAST) return fall(b, 'turn');
   b.twist = up && Math.abs(helm) > .9 ? b.twist + dt : up ? b.twist : 0;
   if (up) { b.hop += b.rise * dt; b.rise -= FALLING * dt; if (b.hop <= 0) { b.hop = 0; if (b.twist > TWIST) return fall(b, 'landing'); } }
   b.high += ((b.flying ? HIGH : 0) - b.high) * Math.min(1, (b.flying ? 1.8 : 1.3) * dt);

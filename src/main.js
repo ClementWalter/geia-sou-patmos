@@ -116,12 +116,14 @@ ways.scooter = {eye: 1.35, back: () => 1.6 + me.speed * .07, pose: 'ride', seat:
 offer({at: () => [me.x, me.y, me.z], mark: false, in: null, last: () => !steering(me), verb: () => wayOf(me).out ?? 'do_scooterOff', when: () => wayOf(me)?.leave && Math.abs(me.speed) < (wayOf(me).slow ?? 3), act: () => wayOf(me).leave(me)});
 offer({at: () => me.parked && [me.parked.x, me.parked.y, me.parked.z], reach: 2.6, high: 1.35, verb: 'do_scooterOn', when: () => me.swim < .3 && !me.air, act: rideScooter});
 
+// Metres behind the head the eye comes to when one's back is to a wall; nearer than LOOK it keeps the direction it has from there.
+const NEAREST = .08, LOOK = .7;
 const cam = {x: 0, y: 0, z: 0, d: 4};
 function aim(dt) {
   const way = wayOf(me), h = (me.z + (way?.eye ?? EYE - .1)) * (1 - me.swim) + (WATER + .5) * me.swim, want = me.dist + (way?.back?.(me) ?? 0), cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dy = -Math.cos(me.yaw) * cp, dz = -Math.sin(me.pitch); let d = want;
-  for (let t = .4; t <= want; t += .25) { const x = me.x + dx * t, y = me.y + dy * t, z = h + dz * t; if (z < Math.max(ground(x, y), WATER) + .3 || blocked(x, y, z, .25, .25) || way?.bars?.(x, y)) { d = Math.max(.7, t - .35); break; } }
+  for (let t = .4; t <= want; t += .25) { const x = me.x + dx * t, y = me.y + dy * t, z = h + dz * t; if (z < Math.max(ground(x, y), WATER) + .3 || blocked(x, y, z, .25, .25) || way?.bars?.(x, y)) { d = Math.max(NEAREST, t - .35); break; } }
   cam.d += (d - cam.d) * (d < cam.d ? 1 : Math.min(1, 3 * dt)); const X = me.x + dx * cam.d, Y = me.y + dy * cam.d, Z = Math.max(h + dz * cam.d, Math.max(ground(X, Y), WATER) + .28);
-  camera.position.copy(V(X, Y, Z)); camera.lookAt(V(me.x, me.y, h + .15 - .06 * (4 - Math.min(4, cam.d)))); talkView(camera, me, dt); eye.value.copy(camera.position); avatar.root.visible = cam.d > .95 && way?.pose !== 'hidden';
+  const on = Math.max(0, LOOK - cam.d); camera.position.copy(V(X, Y, Z)); camera.lookAt(V(me.x - dx * on, me.y - dy * on, h - dz * on + .15 - .06 * (4 - Math.min(4, Math.max(LOOK, cam.d))))); talkView(camera, me, dt); eye.value.copy(camera.position); avatar.root.visible = cam.d > .95 && way?.pose !== 'hidden';
 }
 
 // --- Discoveries -------------------------------------------------------------
@@ -222,8 +224,9 @@ export function frame(dt) {
   const way = wayOf(me); if (way && !me.scooter) { if (way.seat) { A.translateX(way.seat[0]); A.translateY(way.seat[1]); A.translateZ(way.seat[2]); } way.draw?.(me, dt); }
   foilFrame(dt); livePeople(clock.value, dt, me); drawHeld(me);
   const stood = !me.scooter && me.parked; scooter.visible = me.scooter || !!stood && Math.hypot(stood.x - me.x, stood.y - me.y) < 250;
-  if (stood && scooter.visible) { scooter.position.copy(V(stood.x, stood.y, stood.z)); scooter.rotation.order = 'YXZ'; scooter.rotation.set(0, stood.face, .12); scooter.lamp.intensity = 0; }
-  if (me.scooter) { scooter.position.copy(A.position); const f = [-Math.sin(me.face), Math.cos(me.face)], tilt = Math.atan2(floor(me.x + f[0] * .7, me.y + f[1] * .7) - floor(me.x - f[0] * .7, me.y - f[1] * .7), 1.4); for (const o of [scooter, A]) { o.rotation.order = 'YXZ'; o.rotation.set(tilt, me.face, -(me.lean || 0)); } A.translateZ(.33); A.translateY(.27); scooter.wheels.forEach(w => { w.rotation.x -= me.speed * dt / .25; }); scooter.lamp.intensity = 60 * light.night; }
+  if (stood && scooter.visible) { scooter.position.copy(V(stood.x, stood.y, stood.z)); scooter.rotation.order = 'YXZ'; scooter.rotation.set(0, stood.face, .12); }
+  if (me.scooter) { scooter.position.copy(A.position); const f = [-Math.sin(me.face), Math.cos(me.face)], tilt = Math.atan2(floor(me.x + f[0] * .7, me.y + f[1] * .7) - floor(me.x - f[0] * .7, me.y - f[1] * .7), 1.4); for (const o of [scooter, A]) { o.rotation.order = 'YXZ'; o.rotation.set(tilt, me.face, -(me.lean || 0)); } A.translateZ(.33); A.translateY(.27); scooter.wheels.forEach(w => { w.rotation.x -= me.speed * dt / .25; }); }
+  scooter.beam.position.copy(scooter.position); scooter.beam.quaternion.copy(scooter.quaternion); scooter.lamp.intensity = me.scooter ? 60 * light.night : 0;
   if (game.view) { const {at, to, fov} = game.view; camera.position.copy(V(...at)); camera.lookAt(V(...to)); camera.fov = fov; camera.updateProjectionMatrix(); eye.value.copy(camera.position); avatar.root.visible = way?.pose !== 'hidden'; }
   else aim(dt);
   setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z, camera); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
@@ -241,7 +244,7 @@ async function boot() {
   const island = loadWorld(); makeAhead(island);
   const [p] = await Promise.all([get('data/places.json').then(r => r.json()), island, loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
-  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say, settle); tables(me, SERVICE, scene); scene.add(avatar.root, scooter, ...lamps); avatar.root.visible = true;
+  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say, settle); tables(me, SERVICE, scene); scene.add(avatar.root, scooter, scooter.beam, ...lamps); avatar.root.visible = true;
   later.complete(here[0], here[1], later.PLANTED, world.chunk); land(here[0], here[1], here[2], later.AT_BUTTON); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); if (killed) remount(saved); }
   if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);

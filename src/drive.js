@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {addSolid, blocked, shore, world, WATER} from './world.js';
 import {onRoad} from './roads.js';
 import {roll} from './roll.js';
+import {glide, turned} from './glide.js';
 import {avatar} from './figure.js';
 import {stands} from './cars.js';
 import {offer, deeds, guide, guided, pocket} from './actions.js';
@@ -33,8 +34,10 @@ const room = (x, y, z, a) => car.body.every(d => { const [u, v] = spot(x, y, a, 
 
 function step(me, dt, wish) {
   const here = floorAt(me.x, me.y), slope = (floorAt(...spot(me.x, me.y, me.face, 3)) - here) / 3, next = roll({speed: me.speed, wheel}, dt, wish, slope); wheel = next.wheel; me.speed = next.speed;
-  if (room(me.x, me.y, me.z, me.face + next.turn)) { me.face += next.turn; me.yaw += next.turn; }
-  const n = Math.max(1, Math.ceil(Math.abs(me.speed) * dt / .3)), d = me.speed * dt / n; for (let k = 0; k < n; k++) { const [x, y] = spot(me.x, me.y, me.face, d); if (!room(x, y, me.z, me.face)) { me.speed = 0; break; } me.x = x; me.y = y; me.z = floorAt(x, y); }
+  // Farther off the ground may have risen or sunk with the lane, at most by CLIMB a metre.
+  const fits = (x, y, a) => { const h = floorAt(x, y); return Math.abs(h - me.z) < CLIMB * (1 + Math.hypot(x - me.x, y - me.y)) && room(x, y, h, a); }, put = c => { me.yaw += c.face - me.face; Object.assign(me, c); me.z = floorAt(me.x, me.y); }, now = () => ({x: me.x, y: me.y, face: me.face, speed: me.speed});
+  put(turned(now(), next.turn, fits));
+  const n = Math.max(1, Math.ceil(Math.abs(me.speed) * dt / .3)), d = me.speed * dt / n; for (let k = 0; k < n; k++) { const [x, y] = spot(me.x, me.y, me.face, d); if (!room(x, y, me.z, me.face)) { if (d <= 0) { me.speed = 0; break; } put(glide(now(), d, dt / n, fits)); if (!me.speed) break; continue; } me.x = x; me.y = y; me.z = floorAt(x, y); }
   return 0;
 }
 // The body lies along the ground under its wheels; the driver with it.

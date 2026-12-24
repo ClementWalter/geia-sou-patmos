@@ -42,5 +42,6 @@ export const wheelsInPlace = () => WHEELS.flatMap(at => wheelParts().map(([g, c,
 export function buildScooter() {
   const g = new THREE.Group(), w = cast(wheelParts()), body = new THREE.Mesh(cast(scooterParts()), coat); g.add(body);
   g.wheels = WHEELS.map(p => { const m = new THREE.Mesh(w, coat); m.position.set(...p); g.add(m); return m; }); g.traverse(m => { m.castShadow = m.receiveShadow = !!m.isMesh; });
-  g.visible = false; g.lamp = new THREE.SpotLight(0xffe2b0, 0, 45, .62, 1, 1.2); g.lamp.position.set(0, 1, -.6); g.lamp.target.position.set(0, -.6, -10); g.add(g.lamp, g.lamp.target); return g;
+  // The lamp hangs in a group of its own, never hidden: with one light fewer the card would need another program for every lit thing.
+  g.visible = false; g.beam = new THREE.Group(); g.lamp = new THREE.SpotLight(0xffe2b0, 0, 45, .62, 1, 1.2); g.lamp.position.set(0, 1, -.6); g.lamp.target.position.set(0, -.6, -10); g.beam.add(g.lamp, g.lamp.target); return g;
 }

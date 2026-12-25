@@ -160,13 +160,32 @@ const boulders = detail => large[detail] ||= rocks(detail).map((rock, s) => {
   for (let i = 0; i < p.count; i++) { v.copy(sum.get(key(i))).normalize().multiplyScalar(.75).addScaledVector(own.fromBufferAttribute(n, i), .25).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
   return g;
 });
+/* The same broken into crags, with as many faces: sharp ridges and clefts, dark in the clefts, blotched with ochre and
+   grey-green lichen. */
+const broken = {};
+const crags = detail => broken[detail] ||= boulders(detail).map((rock, s) => {
+  const g = rock.clone(), p = g.attributes.position, v = new THREE.Vector3(), col = [];
+  const ridge = (a, b) => 1 - Math.abs(Math.sin(a) * Math.cos(b));
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); const l = v.length(), d = v.clone().divideScalar(l), sharp = ridge(3.1 * d.x + 1.7 * d.y + s, 2.3 * d.z) ** 3, fine = ridge(7.3 * d.y - 2.9 * d.z, 6.1 * d.x + s) ** 2;
+    v.multiplyScalar(.86 + .22 * sharp + .09 * fine); p.setXYZ(i, v.x, v.y, v.z);
+    const patch = Math.sin(9 * d.x + 4 * d.y + s) * Math.sin(8 * d.z - 5 * d.y) + .5 * Math.sin(17 * d.y + 13 * d.x), cleft = .62 + .42 * Math.min(1, sharp + .7 * fine);
+    col.push(...(patch > .6 ? [1.6, 1.42, .95] : patch < -.5 ? [1.35, 1.5, 1.12] : [1, 1, 1]).map(c => c * cleft));
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  // Faces meet half softly: edges stay, facets do not.
+  const n = g.attributes.normal, sum = new Map(), own = new THREE.Vector3(), key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(q => Math.round(q * 500)).join('_');
+  for (let i = 0; i < p.count; i++) { const k = key(i); if (!sum.has(k)) sum.set(k, new THREE.Vector3()); sum.get(k).add(own.fromBufferAttribute(n, i)); }
+  for (let i = 0; i < p.count; i++) { v.copy(sum.get(key(i))).normalize().multiplyScalar(.55).addScaledVector(own.fromBufferAttribute(n, i), .45).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+  return g;
+});
 // Outcrops: `list` of [x, y, size, height over width]; each sits two fifths in the ground. Plainer from 260 m on, left out from 1200 m, where they are a few pixels wide.
-export function outcrop(scene, name, list, m = 'boulder', tint = 0xffffff) {
+export function outcrop(scene, name, list, m = 'boulder', tint = 0xffffff, craggy = false) {
   if (!list.length) return; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), mean = k => list.reduce((n, p) => n + p[k], 0) / list.length, mid = [mean(0), mean(1)];
   const drawn = detail => {
     const all = new THREE.Group();
-    boulders(detail).forEach((g, s) => {
-      const mine = list.filter((_, i) => i % 3 === s); if (!mine.length) return; const mesh = new THREE.InstancedMesh(g, matter(m, {world: true, tint}), mine.length);
+    (craggy ? crags : boulders)(detail).forEach((g, s) => {
+      const mine = list.filter((_, i) => i % 3 === s); if (!mine.length) return; const mesh = new THREE.InstancedMesh(g, matter(m, {world: true, tint, ...(craggy ? {vertexColors: true, relief: 1.8} : {})}), mine.length);
       mine.forEach(([x, y, r, tall = .8], k) => { E.set(.5 * (hash(k, s, 1) - .5), 6.28 * hash(k, s, 2), .5 * (hash(k, s, 3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, ground(x, y) + r * tall * .1), Q.setFromEuler(E), new THREE.Vector3(r * (1 + .4 * hash(k, s, 4)), r * tall, r))); });
       mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); all.add(mesh);
     });

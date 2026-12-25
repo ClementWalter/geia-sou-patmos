@@ -7,16 +7,36 @@ import {cast, coat} from './solids.js';
 import {scooterParts, wheelsInPlace} from './scooter.js';
 import {B3, CY, lights} from './parts.js';
 import {fading, arrive} from './fade.js';
+import {indoors} from './indoors.js';
+import {get} from './get.js';
+import {stand} from './people.js';
+import {opening} from './shops.js';
+import {furnishCafe} from './petrino.js';
 import {buildTufts} from './plants.js';
-import {RENTAL, footing, roomAt} from './roomplan.js';
+import {RENTAL, PLANS, footing, petrino, roomAt} from './roomplan.js';
 
 export {roomAt};
 export const rooms = {rental: {door: RENTAL.door, clerk: RENTAL.clerk, wait: RENTAL.wait}};
+
+// The cafe's room stands once its house does: walls, ceiling and furniture, and the places of the waiter and the chairs in `rooms.petrino`.
+function cafe(scene, shop) {
+  const door = opening('petrino'), flat = petrino(door); if (!flat) return null;
+  // The paving of the square runs under the house: the floor lies above its highest point.
+  const [a, b, c, e] = flat.room, level = Math.max(...[0, .25, .5, .75, 1].flatMap(i => [0, .25, .5, .75, 1].map(j => ground(...flat.at(a + (b - a) * i, c + (e - c) * j)) + .17))), P = petrino(door, level);
+  PLANS.petrino = P; rooms.petrino = {door: P.door, waiter: P.waiter, seats: P.seats}; for (const [pts, z, base] of P.solids) addSolid(pts, z, base);
+  const [u0, u1, v0, v1] = P.room; for (const u of [u0 + 1.1, u0 + 2.6]) lights.push([...P.at(u, v1 - 2.1), P.floor + 2.2]); lights.push([...P.at((u0 + u1) / 2, (v0 + v1) / 2), P.floor + 2.6]);
+  stand(scene, 'waiter', {x: P.waiter[0], y: P.waiter[1], face: P.waiter[3]});
+  return indoors(furnishCafe(P, shop.stones));
+}
+
+// The cafe's waiter and its six chairs, for the service of src/table.js.
+export const CAFE = {id: 'waiter', count: 6, plan: () => PLANS.petrino ?? null};
 
 // The house of the map that stands for the rental and its neighbours.
 export const claims = b => b.p?.[0] === -1678.8 && b.p[1] === -37.8;
 export const clear = [RENTAL.outline, RENTAL.yard];
 export function top(x, y) {
+  if (PLANS.petrino && roomAt(x, y) === 'petrino') return PLANS.petrino.floor;
   return Math.abs(x + 1677) < 9 && Math.abs(y + 41) < 8 ? footing(x, y, ground) : null;
 }
 
@@ -67,17 +87,17 @@ function furnish() {
   const pane = new THREE.PlaneGeometry(1.5, .8).rotateX(Math.PI / 2), white = fading(new THREE.MeshBasicMaterial({color: 0xfff6e2})); for (const z of [-2.2, -4.9]) { const m = new THREE.Mesh(pane, white); m.position.set(-.7, P.ceiling - P.floor - .015, z); g.add(m); }
   // Scooters in two rows on the left, their noses to the door.
   [0xe4e3de, 0x4d443d].forEach((paint, i) => { const one = cast([...scooterParts(paint), ...wheelsInPlace()]); for (const [x, z, turn] of [[[-2.72, -2.15, .1], [-1.85, -4.2, -.08]], [[-1.88, -2.2, -.06], [-2.7, -4.25, .07]]][i]) { const m = new THREE.Mesh(one, soft); m.position.set(x, .005, z); m.rotation.y = Math.PI + turn; m.receiveShadow = true; g.add(m); } });
-  g.position.copy(V(...P.door, P.floor)); g.rotation.y = Math.atan2(P.d[1], P.d[0]); return g;
+  g.position.copy(V(...P.door, P.floor)); g.rotation.y = Math.atan2(P.d[1], P.d[0]); return indoors(g);
 }
 
 // Walls seen from within, floor and ceiling.
 function lining(kit) {
-  const P = RENTAL, [u0, u1, v0, v1] = P.room, F = P.floor, C = P.ceiling, h = P.half, at = (u, v, z) => [...P.at(u, v), z], LIME = [.93, .9, .83], FLOOR = [.36, .33, .32];
+  const P = RENTAL, [u0, u1, v0, v1] = P.room, F = P.floor, C = P.ceiling, h = P.half, at = (u, v, z) => [...P.at(u, v), z], LIME = [.93, .9, .83], FLOOR = [.55, .54, .52];
   const face = (a, b, z0 = F, z1 = C) => kit.poly('plaster', [at(...a, z0), at(...b, z0), at(...b, z1), at(...a, z1)], LIME);
   face([-h, v0], [u0, v0]); face([u0, v0], [u0, v1]); face([u0, v1], [u1, v1]); face([u1, v1], [u1, v0]); face([u1, v0], [h, v0]); face([h, v0], [-h, v0], P.head, C);
   // Cheeks and lintel of the opening, and its sill.
-  face([h, v0], [h, 0], F, P.head); face([-h, 0], [-h, v0], F, P.head); kit.poly('plaster', [at(-h, 0, P.head), at(-h, v0, P.head), at(h, v0, P.head), at(h, 0, P.head)], LIME); kit.poly('concrete', [at(-h, 0, F), at(h, 0, F), at(h, v0, F), at(-h, v0, F)], [.72, .68, .6]);
-  kit.poly('concrete', [at(u0, v0, F), at(u1, v0, F), at(u1, v1, F), at(u0, v1, F)], FLOOR); kit.poly('plaster', [at(u0, v0, C), at(u0, v1, C), at(u1, v1, C), at(u1, v0, C)], LIME);
+  face([h, v0], [h, 0], F, P.head); face([-h, 0], [-h, v0], F, P.head); kit.poly('plaster', [at(-h, 0, P.head), at(-h, v0, P.head), at(h, v0, P.head), at(h, 0, P.head)], LIME); kit.poly('plaster', [at(-h, 0, F), at(h, 0, F), at(h, v0, F), at(-h, v0, F)], [.72, .68, .6]);
+  kit.poly('plaster', [at(u0, v0, F), at(u1, v0, F), at(u1, v1, F), at(u0, v1, F)], FLOOR); kit.poly('plaster', [at(u0, v0, C), at(u0, v1, C), at(u1, v1, C), at(u1, v0, C)], LIME);
 }
 
 // Street side of the rental: blue surround, folded leaf, ramp, pot, balcony, sign on its posts under the trees.
@@ -93,7 +113,9 @@ function front(kit, group) {
     for (let k = 0; k <= 18; k++) slab('wood', u - W / 2 + .04 + k * (W - .08) / 18, -D + .05, z + .1, .035, .03, .9, wood); for (const e of [-1, 1]) for (let k = 0; k < 7; k++) slab('wood', u + e * (W / 2 - .04), -D + .15 + k * .125, z + .1, .03, .035, .9, wood); }
   const mat = signs(); group.add(plate(mat, 'over', 2.35, 1.12, 0, -.09, P.head + .82), plate(mat, 'tall', .36, 2.7, h + .44, -.03, F + 1.35, true), plate(mat, 'jamb', .46, 1.7, -h - .5, -.03, F + 1.3));
   // The sign one sees from the road, on two steel posts.
-  { const v = -7.2, g = ground(...P.at(0, v)); for (const u of [-1.45, 1.45]) { const [x, y] = P.at(u, v); kit.drum('metal', x, y, g - .3, .04, .04, 4.75, [.75, .77, .78], 10); addSolid([[x - .07, y - .07], [x + .07, y - .07], [x + .07, y + .07], [x - .07, y + .07]], g + 4.4); } slab('metal', 0, v, g + 2.55, 2.84, .06, 1.9, [.8, .8, .78]); group.add(plate(mat, 'over', 2.8, 1.4, 0, v - .04, g + 3.72), plate(mat, 'strip', 2.8, .4, 0, v - .04, g + 2.8)); }
+  { const v = -7.2, g = ground(...P.at(0, v)); for (const u of [-1.45, 1.45]) { const [x, y] = P.at(u, v); kit.drum('metal', x, y, g - .3, .04, .04, 4.75, [.75, .77, .78], 10); addSolid([[x - .07, y - .07], [x + .07, y - .07], [x + .07, y + .07], [x - .07, y + .07]], g + 4.4); } slab('metal', 0, v, g + 2.55, 2.84, .06, 1.9, [.8, .8, .78]); group.add(plate(mat, 'over', 2.8, 1.4, 0, v - .04, g + 3.72), plate(mat, 'strip', 2.8, .4, 0, v - .04, g + 2.8));
+    // The same board on the side of the house.
+    for (const [name, h, z] of [['over', 1.4, 3.72], ['strip', .4, 2.8]]) { const m = plate(mat, name, 2.8, h, 0, v + .04, g + z); m.rotation.y += Math.PI; group.add(m); } }
 }
 
 // Built after the start button, as far places are.
@@ -106,12 +128,14 @@ function build(scene) {
     {...vol(P.low.east), roof: P.lowRoof, open: {W: [door(4.5, F - .2, {col: [.86, .86, .82]}), window(6.2, F + .75)], S: null}}, {...vol(P.low.west), roof: P.lowRoof, open: {W: [door(-3.4, F - .2, {col: GREY, frame: .06}), door(-4.6, F - .2, {col: GREY, frame: .06}), window(-6.5, F + .8, {col: GREY, frame: .06})], N: null}},
     {...vol(P.low.back), roof: P.lowRoof, top: [.86, .5, .36]},
   ], {wall: 'limewash', col: [.95, .95, .94], stone: 'plaster', win: {pitch: 3.4, frame: .1}});
-  for (const [pts, z, base] of P.solids) addSolid(pts, z, base); lining(kit); front(kit, group);
+  for (const [pts, z, base] of P.solids) addSolid(pts, z, base); const inner = new Kit(); lining(inner); group.add(indoors(inner.meshes(new THREE.Group()))); front(kit, group);
   // White wall round the yards behind.
   for (const [a, b] of [[[7.4, 7.5], [6.2, 26]], [[6.2, 26], [-6.2, 27.2]], [[-6.2, 27.2], [-7, 18.7]]]) { const p = P.at(...a), q = P.at(...b), l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = [(q[1] - p[1]) / l * .15, (p[0] - q[0]) / l * .15], pts = [[p[0] + n[0], p[1] + n[1]], [q[0] + n[0], q[1] + n[1]], [q[0] - n[0], q[1] - n[1]], [p[0] - n[0], p[1] - n[1]]]; kit.prism('limewash', pts, F - 1.2, F + 1.9, [.95, .95, .94]); addSolid(pts, F + 1.9); }
   // The two big trees that shade the forecourt.
   for (const [u, v, r] of [[-4.3, -5.6, 3], [4.6, -8.4, 3.2]]) { const [x, y] = P.at(u, v), z = ground(x, y); buildTufts([[x, y, z, r, 'ficus']]); addSolid([[x - .25, y - .25], [x + .25, y - .25], [x + .25, y + .25], [x - .25, y + .25]], z + 2.4); }
   kit.meshes(group); { const [x, y] = P.at(-.7, 3.5); lights.push([x, y, P.ceiling - .3]); }
   group.add(new Furnished([...P.at(-.7, 4), P.floor + 1], 45, furnish)); scene.add(group);
+  // The cafe's room is made where data/shops.json opens its house.
+  get('data/shops.json').then(r => r.json()).then(({shops}) => { const shop = shops.find(s => s.id === 'petrino'); if (shop?.room) group.add(new Furnished([-1796.5, -8, 3], 45, () => cafe(scene, shop))); }, e => console.warn('no cafe', e.message));
   return group;
 }

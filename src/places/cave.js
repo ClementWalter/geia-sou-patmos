@@ -70,17 +70,26 @@ function rubble(kit) {
   for (let k = 0; k < 46; k++) { const a = 13.1 + 1.9 * hash(k, 1, 87), b = -15.5 + 13 * hash(k, 2, 87), [x, y] = L(a, b), r = .09 + .34 * hash(k, 3, 87) ** 2, t = .75 + .4 * hash(k, 4, 87); if (onRoad(x, y, r + .1)) continue; kit.geo('boulder', fieldstone(r, k), [t * 1.1, t, t * .88], x, y, ground(x, y) + r * .2, {ry: 6 * hash(k, 5, 87), s: [1.25, .8, 1]}); }
 }
 
-// Mosaic over the door: Saint John dictating to Prochoros among blue rocks, on gold, in small tesserae.
+// Mosaic over the door: Saint John standing before the dark of the cave, Prochoros seated at his desk, on gold, in small tesserae.
 export function mosaic() {
-  const W = 512, H = 272, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), shape = (col, ...P) => { g.fillStyle = col; g.beginPath(); P.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.fill(); }, disc = (col, x, y, r, q = r) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, r, q, 0, 0, 7); g.fill(); };
-  g.fillStyle = '#c08a35'; g.fillRect(0, 0, W, H);
-  shape('#6f6f92', [0, 272], [0, 190], [60, 120], [95, 150], [140, 70], [185, 130], [215, 272]); shape('#8f8fb0', [140, 70], [185, 130], [160, 200], [120, 120]); shape('#77779a', [330, 272], [350, 140], [400, 95], [440, 150], [470, 130], [512, 200], [512, 272]); shape('#a5a3bd', [400, 95], [440, 150], [420, 220], [380, 150]); shape('#7a5b36', [0, 272], [0, 236], [512, 226], [512, 272]);
-  disc('#e8c670', 190, 118, 27); disc('#6d4427', 190, 118, 16); disc('#b98058', 192, 122, 11); shape('#b5552c', [160, 238], [165, 150], [188, 134], [214, 152], [232, 200], [226, 240]); shape('#7d3520', [180, 238], [186, 165], [204, 238]); shape('#e9dfc4', [216, 186], [262, 178], [264, 192], [218, 202]); shape('#5a3a20', [226, 200], [286, 194], [286, 240], [230, 240]);
-  disc('#e8c670', 338, 58, 26); disc('#9a938a', 338, 58, 15); disc('#b98058', 336, 62, 11); shape('#35507c', [310, 236], [316, 100], [338, 78], [362, 100], [368, 236]); shape('#a8642f', [330, 236], [326, 110], [350, 90], [374, 130], [372, 236]); shape('#c98a4e', [316, 112], [282, 132], [286, 142], [322, 130]);
-  // Tesserae: small squares of uneven tone.
-  const d = g.getImageData(0, 0, W, H), D = d.data; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = 4 * (y * W + x), t = (hash(x / 4 | 0, y / 4 | 0, 5) - .5) * 46 - (x % 4 === 0 || y % 4 === 0 ? 26 : 0); for (let e = 0; e < 3; e++) D[k + e] += t; } g.putImageData(d, 0, 0);
+  const W = 512, H = 342, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), shape = (col, ...P) => { g.fillStyle = col; g.beginPath(); P.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.fill(); }, disc = (col, x, y, r, q = r) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, r, q, 0, 0, 7); g.fill(); };
+  g.fillStyle = '#cf9a3c'; g.fillRect(0, 0, W, H);
+  // Rocks in two lights, the mouth of the cave between them.
+  shape('#7b6f8e', [0, 342], [0, 215], [50, 150], [80, 175], [130, 80], [180, 130], [215, 105], [262, 190], [270, 342]); shape('#b7a6b4', [130, 80], [180, 130], [150, 215], [105, 160]); shape('#d8c3bd', [215, 105], [262, 190], [222, 180]); shape('#86758c', [290, 342], [330, 190], [375, 130], [420, 172], [455, 140], [512, 215], [512, 342]); shape('#c2adb0', [375, 130], [420, 172], [400, 260], [350, 190]); shape('#3c2c33', [45, 342], [55, 232], [100, 192], [145, 232], [152, 342]); shape('#8a6a3c', [0, 342], [0, 306], [512, 292], [512, 342]);
+  // Prochoros on his stool, writing at the desk.
+  disc('#f0d27e', 148, 164, 34); disc('#4a2c1c', 144, 163, 21); disc('#c58c62', 153, 170, 14, 16); shape('#a63f2c', [100, 306], [104, 214], [130, 186], [165, 192], [192, 244], [240, 262], [236, 306]); shape('#6f2a22', [118, 306], [132, 214], [150, 306]); shape('#d8a15c', [158, 212], [226, 236], [220, 250], [150, 232]); shape('#f1e8cf', [202, 236], [252, 222], [262, 244], [212, 258]); shape('#5c3b1f', [222, 258], [282, 246], [286, 306], [234, 306]); shape('#3f2a18', [92, 290], [180, 290], [180, 306], [92, 306]);
+  // John, tall, turned back towards the light, a hand held out over the writer.
+  disc('#f0d27e', 352, 82, 40); disc('#d9d2c4', 354, 80, 23); disc('#c58c62', 350, 88, 15, 18); shape('#e4ddcb', [336, 100], [366, 100], [352, 134]); shape('#27507e', [322, 304], [320, 136], [338, 108], [372, 108], [390, 140], [400, 304]); shape('#c4793f', [352, 112], [386, 130], [404, 304], [366, 304], [340, 186]); shape('#e0a35a', [362, 140], [378, 154], [388, 300], [374, 300]); shape('#27507e', [328, 130], [268, 176], [276, 192], [338, 164]); disc('#c58c62', 266, 188, 10);
+  // Rays from the upper corner.
+  g.strokeStyle = '#fff0c0'; g.lineWidth = 7; for (const [x, y] of [[424, 96], [452, 126], [470, 70]]) { g.beginPath(); g.moveTo(512, 10); g.lineTo(x, y); g.stroke(); }
+  // Band of dark red with gold squares along the foot.
+  g.fillStyle = '#6e2a22'; g.fillRect(0, 314, W, 28); g.fillStyle = '#e3b85a'; for (let x = 8; x < W; x += 34) g.fillRect(x, 322, 14, 12);
+  // Tesserae: small squares of uneven tone, each row set half a piece aside.
+  const d = g.getImageData(0, 0, W, H), D = d.data; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = 4 * (y * W + x), u = x + 3 * (y / 6 & 1), t = (hash(u / 6 | 0, y / 6 | 0, 5) - .5) * 44 - (u % 6 === 0 || y % 6 === 0 ? 30 : 0); for (let e = 0; e < 3; e++) D[k + e] += t; } g.putImageData(d, 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+// Half width and height of the lunette.
+export const LUNETTE = [.88, 1.16];
 ahead.plan('mosaic', mosaic);
 
 // Height of the hand-laid crest above the wall, along `t` metres.
@@ -99,8 +108,9 @@ function drift(x, y, z, k) {
 }
 // Coats of lime of many years at [x, y, z]: fresh patches, thin grey ones, warm damp near the ground.
 export function lime([x, y, z]) {
-  const t = .6 * drift(x / 3.1, y / 3.1, z / 2.3, 83) + .4 * drift(x / 1.1, y / 1.1, z / 1.3, 84), v = .62 + .38 * ramp(.2, .66, t), damp = ramp(1.9, .1, z - ground(x, y)) * (.4 + .6 * drift(x / 1.7, y / 1.7, z / 2, 85));
-  return [v * (1 - .16 * damp), v * (1 - .2 * damp), v * (1 - .27 * damp)];
+  const t = .6 * drift(x / 3.1, y / 3.1, z / 2.3, 83) + .4 * drift(x / 1.1, y / 1.1, z / 1.3, 84), v = .74 + .3 * ramp(.2, .66, t), damp = ramp(1.9, .1, z - ground(x, y)) * (.4 + .6 * drift(x / 1.7, y / 1.7, z / 2, 85));
+  // Full white at most: beyond it the sun would burn the relief away.
+  return [[1.04, .16], [1.01, .2], [.95, .27]].map(([tone, lost]) => Math.min(1, tone * v * (1 - lost * damp)));
 }
 // Rain stains under the crest: [a, width, length], clear of the openings, the lantern and the plaque.
 export const STAINS = [[1.8, .4, 1.5], [2.35, .16, 2.3], [3.3, .5, .8], [4.0, .2, 1.3], [6.9, .22, .7], [7.9, .5, 1.1], [8.6, .18, 1.9], [10.05, .3, 1.7], [10.6, .4, 1], [11.6, .5, 1.3], [12.5, .25, 1.9], [13.3, .45, 1], [14.7, .4, 1.2], [15.9, .3, 1.6], [17.3, .4, .9], [19.7, .4, 1.2]];
@@ -123,9 +133,9 @@ export function build(scene) {
     inside('limewash', W, P(l, .24, f), P(l, 5, f), P(l, 5, c), P(l, .24, c)); inside('limewash', W, P(r, .24, f), P(r, 5, f), P(r, 5, c), P(r, .24, c)); inside('paving', [1, 1, 1], P(l, -.05, f), P(r, -.05, f), P(r, 5, f), P(l, 5, f)); inside('limewash', W, P(l, .2, c), P(l, 5, c), P(r, 5, c), P(r, .2, c)); inside('wood', [.9, .8, .7], P(l, 5, f), P(r, 5, f), P(r, 5, c), P(l, 5, c));
     kit.box('wood', ...L(l - .06, .8), f, .06, 1, 1.9, TURN, [.8, .5, .35]); }
   // Lunette, its frame, the steps, the marble plaque, the notice and the lantern.
-  const R = .74, foot = SILL + 1.95 + .24, disc = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape().absarc(0, 0, R, 0, Math.PI), 24), new THREE.MeshStandardMaterial({map: ahead.take('mosaic', mosaic), roughness: .45})), uv = disc.geometry.attributes.uv, q = disc.geometry.attributes.position;
-  for (let k = 0; k < uv.count; k++) uv.setXY(k, (q.getX(k) + R) / 2 / R, q.getY(k) / R); { const [x, y] = L(5.3, -.03); disc.position.set(x, foot, -y); disc.rotation.y = Math.atan2(-.929, .37); } disc.receiveShadow = true; group.add(disc);
-  for (let k = 0; k < 16; k++) { const t0 = k * Math.PI / 16, t1 = t0 + Math.PI / 16, P = (t, r, o) => wall(5.3 - r * Math.cos(t), o, foot + r * Math.sin(t)); kit.poly('concrete', [P(t0, R, .05), P(t0, R + .06, .05), P(t1, R + .06, .05), P(t1, R, .05)], [.5, .36, .26]); kit.poly('concrete', [P(t0, R + .06, .05), P(t0, R + .06, 0), P(t1, R + .06, 0), P(t1, R + .06, .05)], [.5, .36, .26]); }
+  const [R, Q] = LUNETTE, foot = SILL + 1.95 + .24, disc = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape().absellipse(0, 0, R, Q, 0, Math.PI), 24), new THREE.MeshStandardMaterial({map: ahead.take('mosaic', mosaic), roughness: .45})), uv = disc.geometry.attributes.uv, q = disc.geometry.attributes.position;
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, (q.getX(k) + R) / 2 / R, q.getY(k) / Q); { const [x, y] = L(5.3, -.03); disc.position.set(x, foot, -y); disc.rotation.y = Math.atan2(-.929, .37); } disc.receiveShadow = true; group.add(disc);
+  for (let k = 0; k < 16; k++) { const t0 = k * Math.PI / 16, t1 = t0 + Math.PI / 16, P = (t, r, o) => wall(5.3 - (R + r) * Math.cos(t), o, foot + (Q + r) * Math.sin(t)); kit.poly('concrete', [P(t0, 0, .05), P(t0, .07, .05), P(t1, .07, .05), P(t1, 0, .05)], [.5, .36, .26]); kit.poly('concrete', [P(t0, .07, .05), P(t0, .07, 0), P(t1, .07, 0), P(t1, .07, .05)], [.5, .36, .26]); }
   slab(kit, 'concrete', 5.3, 1.7, SILL - .3, .27, 0, .5, [.5, .5, .52]); slab(kit, 'concrete', 8.6, 3.4, SILL - .5, .42, 0, .3, [.42, .42, .44]); slab(kit, 'sandstone', 5.3, 2.1, foot - .06, .07, 0, .1, [.6, .58, .55]);
   slab(kit, 'boulder', 7.9, .82, SILL + .1, 1.45, 0, .06, [1.7, 1.45, 1.15]); slab(near, 'metal', 7.9, .56, SILL + 1, .38, .06, .015, [.75, .52, .16]); slab(near, 'wood', 6.85, .34, SILL + 1.2, .42, 0, .03, [.5, .4, .3]); slab(near, 'plaster', 6.85, .27, SILL + 1.235, .35, .03, .008, [.9, .9, .85]);
   { const [x, y] = L(6.5, -.22), z = SILL + 2.75; near.box('metal', ...L(6.5, -.1), z + .3, .03, .22, .03, TURN, [.05, .05, .05]); near.drum('metal', x, y, z + .22, .13, .02, .1, [.05, .05, .05], 6); near.drum('glass', x, y, z, .06, .1, .22, [1, 1, 1], 6); near.drum('metal', x, y, z - .03, .03, .07, .03, [.05, .05, .05], 6); }

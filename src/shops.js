@@ -11,7 +11,7 @@ const PAVED = .13;
 const near = {fine: true}, hex = (s, or) => s ? parseInt(s.slice(1), 16) : or;
 // Tint that brings the grain of sandstone to a colour on the whole.
 const sand = s => { const c = new THREE.Color(s), m = index.sandstone.mean; return new THREE.Color(c.r / m[0], c.g / m[1], c.b / m[2]); };
-let list = []; const doors = new Map(), words = [];
+let list = []; const doors = new Map(), words = [], flights = new Map();
 /* Reads the shops; without them the houses keep their plain ground floors. */
 export async function loadShops() { try { list = (await (await get('data/shops.json')).json()).shops; } catch (e) { console.warn('no shops', e.message); } }
 
@@ -23,6 +23,16 @@ export function meets(s, p, l, a) {
 /* Doorway of a shop, once its house stands: its middle on the outer face at the pavement, heading of the wall, clear width and height, the house {pts, base} it opens into
    and, for a serving counter, {x, y, z, h, w}: its middle on the wall at the pavement, its sill and width. */
 export const opening = id => doors.get(id) ?? null;
+// Metres of a tread, of its riser, and by which a body stands on the edge of a step: the wall keeps its middle off the highest one.
+const TREAD = .3, RISER = .15, EDGE = .12;
+/* Height of the step before a shop underfoot, or null away from them. */
+export function shopStep(x, y) {
+  for (const {at, c, s, w, n} of flights.values()) {
+    const X = x - at[0], Y = y - at[1]; if (Math.abs(X) > 9 || Math.abs(Y) > 9) continue; const u = X * c + Y * s, d = X * s - Y * c;
+    if (Math.abs(u) < w / 2 + EDGE && d > -TREAD && d < n * TREAD + EDGE) return at[2] + RISER * (n - Math.max(0, Math.floor((d - EDGE) / TREAD)));
+  }
+  return null;
+}
 const doorway = s => s.openings.find(o => o.kind === 'door') ?? s.openings.find(o => o.h < .3) ?? s.openings[0];
 /* Capitals as signs have them: Greek ones without accents. */
 export const capitals = s => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/g, '').normalize('NFC');
@@ -55,7 +65,7 @@ function front(k, s, a, house) {
   const paint = hex(s.joinery, BROWN), stone = sand(s.stone ?? OCHRE), way = doorway(s), [x, y, z] = k.spot(way.u, 0, 0), over = s.openings.find(o => o.kind === 'goods' && o.h > .5);
   doors.set(s.id, {x, y, z, a, w: way.w, h: way.H, house, counter: over && {...Object.fromEntries(['x', 'y', 'z'].map((key, i) => [key, k.spot(over.u, 0, 0)[i]])), h: over.h, w: over.w}});
   // Rubble to the cornice, clear of the frames about the openings.
-  if (s.stones) rubble(k, {width: s.width, tall: 7.5, tints: s.stones, holes: s.openings.map(o => { const foot = o.kind === 'hatch' ? 0 : o.h; return [o.u - o.w / 2 - .24, o.u + o.w / 2 + .24, foot, o.h + o.H + .24]; })});
+  if (s.stones) rubble(k, {width: s.width, tall: 7.5, tints: s.stones, apart: s.apart, holes: s.openings.map(o => { const foot = o.kind === 'hatch' ? 0 : o.h; return [o.u - o.w / 2 - .24, o.u + o.w / 2 + .24, foot, o.h + o.H + .24]; })});
   s.openings.forEach((o, i) => {
     const {u, h, w, H, kind} = o;
     // An arch is a ring of dressed stone about what it holds: goods, glazing or a shut door.
@@ -74,8 +84,8 @@ function front(k, s, a, house) {
   });
   if (s.balcony) gallery(k, s.balcony, stone);
   for (const [u, h, w, H, deep, tint] of s.panels ?? []) k.add('paint', box(w, H, deep), hex(tint), u, h, deep / 2 - .025);
-  // Steps up to a raised doorway: [u, width, how many], each a riser of 15 cm.
-  if (s.steps) { const [u, w, n] = s.steps; for (let i = 0; i < n; i++) k.add('concrete', box(w, .15 * (n - i), .3), hex(s.stepTint, 0x8f99a4), u, .075 * (n - i), .15 + .3 * i); }
+  // Steps up to a raised doorway: [u, width, how many].
+  if (s.steps) { const [u, w, n] = s.steps; flights.set(s.id, {at: k.spot(u, 0, 0), c: Math.cos(a), s: Math.sin(a), w, n}); for (let i = 0; i < n; i++) k.add('concrete', box(w, RISER * (n - i), TREAD), hex(s.stepTint, 0x8f99a4), u, RISER / 2 * (n - i), TREAD * (i + .5)); }
   // Letters stand before the deepest panel they are written on: [u, h, size, text, ink, out].
   for (const [u, h, high, text, ink, out] of s.letters ?? []) write(k, text, ink ?? s.ink, u, h, out ?? .035, high);
   for (const [u, w, text] of s.awning?.spans ?? []) { awning(k, u, w, s.awning); if (text) write(k, text, s.ink, u, s.awning.h - s.awning.drop - .11, s.awning.deep + .03, .2); }
@@ -85,7 +95,8 @@ function front(k, s, a, house) {
   if (s.scarves) scarves(k, ...s.scarves);
   if (s.poles) poles(k, ...s.poles);
   for (const [u, h] of s.lanterns ?? []) lantern(k, u, h);
-  for (const [u, h] of s.boards ?? []) { k.add('wood_paint', box(.5, .95, .04), 0x553826, u, h, .04); k.add('paint', box(.42, .85, .02), 0x121516, u, h, .06); k.add('wood_paint', tube(.2, .2, .03, 16).rotateX(Math.PI / 2).scale(1, .6, 1), 0x553826, u, h + .5, .05, near); }
+  for (const [u, h, chalk = []] of s.boards ?? []) {
+    chalk.forEach((t, i) => write(k, t, '#e8e6df', u, h + ((chalk.length - 1) / 2 - i) * .12, .078, i ? .085 : .11)); k.add('wood_paint', box(.5, .95, .04), 0x553826, u, h, .04); k.add('paint', box(.42, .85, .02), 0x121516, u, h, .06); k.add('wood_paint', tube(.2, .2, .03, 16).rotateX(Math.PI / 2).scale(1, .6, 1), 0x553826, u, h + .5, .05, near); }
   if (s.terrace) terrace(k, s.terrace, s.name.split(' ').at(-1));
   if (s.spit) spit(k, ...s.spit);
 }
@@ -157,16 +168,21 @@ function dusk(k, {u, h, w, H}, paint) {
   k.solid(u - w / 2, u + w / 2, -.3, -.2, undefined, H);
 }
 // Warm off-white of the mortar between the stones.
-const MORTAR = 0xdbcfb6;
+const MORTAR = 0xdbcfb6, LIMEWASH = 0xece8de;
 /* Rubble in mortar on a wall of the frame, u from 0 to `width`, h from 0 to `tall`: angular stones from a fist to half a metre, close set, none in a row.
-   `holes`: [u0, u1, h0, h1] left clear. `tints`: colours of the stones. */
-export function rubble(k, {width, tall, holes = [], tints, seed = 71}) {
+   `holes`: [u0, u1, h0, h1] left clear. `tints`: colours of the stones.
+   `apart`: single stones set wide apart in white plaster instead. */
+export function rubble(k, {width, tall, holes = [], tints, seed = 71, apart = false}) {
   // Laid out in a space taller than the wall, so that stones come out longer than high.
   const GAP = .036, FLAT = 1.35, H = tall * FLAT, gaps = holes.map(([a, b, c, d]) => [a, b, c * FLAT, d * FLAT]), stones = [], cell = new Map(), key = (u, h) => Math.floor(u * 2) + '_' + Math.floor(h * 2);
   const around = (u, h) => { const out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...cell.get((Math.floor(u * 2) + i) + '_' + (Math.floor(h * 2) + j)) ?? []); return out; };
   const inside = (u, h) => gaps.some(([a, b, c, d]) => u > a - .04 && u < b + .04 && h > c - .04 && h < d + .04);
+  // A pier too narrow for rubble is one dressed stone, as wide as what the frames leave.
+  const sides = gaps.filter(g => g[2] < 1.2 * FLAT).sort((a, b) => a[0] - b[0]);
+  sides.slice(1).forEach((g, i) => { const from = sides[i][1], wide = g[0] - from, top = Math.min(g[3], sides[i][3]) / FLAT; if (wide <= 0 || wide > .6) return;
+    k.add('sandstone', box(wide, top, .03), sand(tints[0]), from + wide / 2, top / 2, .015); gaps.push([from, g[0], 0, top * FLAT]); });
   // Centres thrown large first, the small ones fill what is left.
-  [.29, .18, .115, .075].forEach((r, pass) => { for (let n = 0, tries = Math.ceil(width * H / (r * r) * [.5, 1.2, 2, 3][pass]); n < tries; n++) {
+  if (!apart) [.29, .18, .115, .075].forEach((r, pass) => { for (let n = 0, tries = Math.ceil(width * H / (r * r) * [.5, 1.2, 2, 3][pass]); n < tries; n++) {
     const u = width * hash(n, pass, seed), h = H * hash(n, pass + 9, seed), size = r * (.75 + .5 * hash(n, pass + 17, seed));
     if (inside(u, h) || around(u, h).some(q => Math.hypot(q.u - u, q.h - h) < .82 * (q.r + size))) continue;
     const q = {u, h, r: size}, at = key(u, h); stones.push(q); (cell.get(at) ?? cell.set(at, []).get(at)).push(q);
@@ -186,10 +202,36 @@ export function rubble(k, {width, tall, holes = [], tints, seed = 71}) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals(); flat.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(flat.attributes.position.count * 2), 2));
     k.add('sandstone', flat, sand(tints[Math.floor(hash(i, 4, seed) * tints.length)]));
   });
+  if (apart) bedded(k, {width, tall, gaps: holes, tints, seed});
   // The mortar behind them, open where the openings are.
   const sheet = new THREE.Shape([[0, 0], [width, 0], [width, tall], [0, tall]].map(p => new THREE.Vector2(...p)));
   for (const [a, b, c, d] of holes) sheet.holes.push(new THREE.Path([[a, c], [a, d], [b, d], [b, c]].map(([u, h]) => new THREE.Vector2(Math.min(width - .01, Math.max(.01, u)), Math.min(tall - .01, Math.max(.01, h))))));
-  k.add('plaster', new THREE.ShapeGeometry(sheet), MORTAR, 0, 0, .004);
+  k.add('plaster', new THREE.ShapeGeometry(sheet), apart ? LIMEWASH : MORTAR, 0, 0, .004);
+}
+// Single stones bedded in white plaster: rounded, flat, wider than high, of very different sizes, close beside each other near the floor,
+// some thinly limed over.
+function bedded(k, {width, tall, gaps, tints, seed}) {
+  const stones = [], white = new THREE.Color(LIMEWASH);
+  [.19, .13, .085, .055].forEach((r, pass) => { for (let n = 0, tries = Math.ceil(width * tall * [2, 5, 9, 9][pass]); n < tries; n++) {
+    const u = width * hash(n, pass, seed), h = tall * hash(n, pass + 9, seed), a = r * (.75 + .5 * hash(n, pass + 17, seed)), b = a * (.48 + .28 * hash(n, pass + 23, seed)), joint = h < .7 ? .025 : .075;
+    if (gaps.some(([x0, x1, y0, y1]) => u > x0 - a * .5 && u < x1 + a * .5 && h > y0 - b * .5 && h < y1 + b * .5)) continue;
+    if (stones.some(q => Math.hypot((q.u - u) / (q.a + a + joint), (q.h - h) / (q.b + b + joint)) < 1)) continue;
+    stones.push({u, h, a, b});
+  } });
+  stones.forEach((q, i) => {
+    let P = Array.from({length: 12}, (_, v) => { const t = (v + .4 * hash(i, v, seed + 1)) * Math.PI / 6, c = Math.cos(t), s = Math.sin(t), R = .85 + .3 * hash(i, v, seed + 2);
+      return [q.u + q.a * R * Math.sign(c) * Math.abs(c) ** .7, q.h + q.b * R * Math.sign(s) * Math.abs(s) ** .7]; });
+    P = cut(cut(cut(cut(P, [-1, 0], 0), [1, 0], width), [0, -1], 0), [0, 1], tall);
+    for (const [a, b, c, d] of gaps) { const off = [a - q.u, q.u - b, c - q.h, q.h - d], side = off.indexOf(Math.max(...off)); if (off[side] < q.a * 1.3) P = cut(P, ...[[[1, 0], a], [[-1, 0], -b], [[0, 1], c], [[0, -1], -d]][side]); }
+    if (P.length < 3 || Math.abs(area(P)) < .002) return;
+    const c = P.reduce((m, p) => [m[0] + p[0] / P.length, m[1] + p[1] / P.length], [0, 0]), N = P.length, pos = [], idx = [];
+    for (const [f, d] of [[1, .0045], [.82, .011]]) for (const p of P) pos.push(c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f, d);
+    pos.push(c[0], c[1], .012);
+    for (let v = 0; v < N; v++) { const a = v, b = (v + 1) % N; idx.push(a, b, a + N, b, b + N, a + N, a + N, b + N, 2 * N); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const flat = g.toNonIndexed(); flat.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(flat.attributes.position.count * 2), 2));
+    const limed = hash(i, 5, seed) < .35 ? .25 + .3 * hash(i, 6, seed) : 0;
+    k.add('sandstone', flat, sand(new THREE.Color(tints[Math.floor(hash(i, 4, seed) * tints.length)]).lerp(white, limed)));
+  });
 }
 // Wooden gallery: a white slab on stone brackets, turned posts, a board with a zigzag along its foot.
 function gallery(k, {u, h, w, deep, tint}, stone) {

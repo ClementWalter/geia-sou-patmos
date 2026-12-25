@@ -294,19 +294,21 @@ function fishing(k) {
   // Tavern terrace above the scrap of beach: cream parasols over blue chairs.
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const x = -1607 - 3.9 * i + 1.6 * j, y = -72 - 1.5 * i - 4.2 * j; if (shore(x, y) > 4 && !onRoad(x, y, 1.4) && !blocked(x, y, ground(x, y), 1.4)) k.at(x, y, ground(x, y) + (LOT.some(q => inPoly(x, y, q)) ? .13 : 0), .4, () => { canopy(k, 0, 0, 3); table(k, 1.15, 0, {seat: 0x2b64b8}); }); }
   k.at(-1674, -9.5, LEVEL, -.5, () => { k.add('plaster', box(29, .75, .3), LIME, 14.5, .3, 0); k.solid(0, 29, -.15, .15, undefined, .8); });
-  for (const [x, y, r, kind = 'palm'] of [[-1675, -5, 2.4], [-1676.5, 2, 2.2], [-1668, -9.5, 2.5], [-1660, -14, 2.3], [-1652, -18.5, 2.5], [-1628, -24, 2.3], [-1617, -31, 2.4], [-1610.5, -36, 2.2], [-1602, -27, 2.4], [-1733, -2, 3.6, 'ficus'], [-1724, -2.5, 2.8, 'carob'], [-1716, -5, 2.9, 'carob'], [-1708, -6.5, 2.4, 'carob'], [-1685, -26, 3.6, 'ficus'], [-1613, -64, 3.4, 'ficus'], [-1757, 50, 2.1], [-1725, 47, 2.1]]) world.planted.push([x, y, r, 0, 0, 0, kind]);
+  for (const [x, y, r, kind = 'palm'] of [[-1675, -5, 3.5], [-1676.5, 2, 3.2], [-1668, -9.5, 3.7], [-1660, -14, 3.4], [-1652, -18.5, 3.7], [-1628, -24, 3.4], [-1617, -31, 3.6], [-1610.5, -36, 3.3], [-1602, -27, 3.6], [-1733, -2, 3.6, 'ficus'], [-1724, -2.5, 2.8, 'carob'], [-1716, -5, 2.9, 'carob'], [-1708, -6.5, 2.4, 'carob'], [-1685, -26, 3.6, 'ficus'], [-1613, -64, 3.4, 'ficus'], [-1757, 50, 2.1], [-1725, 47, 2.1]]) world.planted.push([x, y, r, 0, 0, 0, kind]);
 }
 // The square: planter round its tamarisk, white pergola, cafe tables, racks of postcards.
 // Square cream parasol on its foot, as the cafes have them.
 // Cloth of it: four panels hanging in a curve between the ribs, a short scalloped valance round the edge.
-const sails = {};
+// How far the canvas hangs between two ribs (m); ribs run to the corners and to the middle of each side.
+const sails = {}, SAG = .17;
 const sail = w => sails[w] ||= (() => {
-  const pos = [], idx = [], N = 6, C = [[-1, -1], [1, -1], [1, 1], [-1, 1]], hang = a => .07 * 4 * a * (1 - a);
-  for (let q = 0; q < 4; q++) { const [A, B] = [C[q], C[(q + 1) % 4]], base = pos.length / 3; for (let r = 0; r <= N + 1; r++) for (let c = 0; c <= N * 2; c++) { const a = c / (N * 2), t = Math.min(1, r / N), out = t * w / 2; pos.push((A[0] + (B[0] - A[0]) * a) * out, .62 * Math.pow(1 - t, 1.35) - hang(a) * t - (r > N ? .13 + .035 * Math.abs(Math.sin(a * Math.PI * 6)) : 0), (A[1] + (B[1] - A[1]) * a) * out); }
-    for (let r = 0; r <= N; r++) for (let c = 0; c < N * 2; c++) { const o = base + r * (N * 2 + 1) + c, n = o + N * 2 + 1; idx.push(o, n, o + 1, o + 1, n, n + 1); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx.reverse()); g.computeVertexNormals(); return g;
+  const N = 6, C = [[-1, -1], [1, -1], [1, 1], [-1, 1]], hang = a => SAG * Math.abs(Math.sin(2 * Math.PI * a));
+  return [0, 1, 2, 3].map(q => { const pos = [], idx = [], [A, B] = [C[q], C[(q + 1) % 4]]; for (let r = 0; r <= N + 1; r++) for (let c = 0; c <= N * 2; c++) { const a = c / (N * 2), t = Math.min(1, r / N), out = t * w / 2; pos.push((A[0] + (B[0] - A[0]) * a) * out, .62 * Math.pow(1 - t, 1.35) - hang(a) * t - (r > N ? .13 + .035 * Math.abs(Math.sin(a * Math.PI * 6)) : 0), (A[1] + (B[1] - A[1]) * a) * out); }
+    for (let r = 0; r <= N; r++) for (let c = 0; c < N * 2; c++) { const o = r * (N * 2 + 1) + c, n = o + N * 2 + 1; idx.push(o, n, o + 1, o + 1, n, n + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx.reverse()); g.computeVertexNormals(); return g; });
 })();
-const canopy = (k, u, d, w = 2.6, tint = CREAM) => { k.bar('wood_paint', [u, 0, d], [u, 2.95, d], .028, 0x9a7648); k.add('cloth', sail(w).clone(), tint, u, 2.25, d); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.bar('wood_paint', [u, 2.84, d], [u + x * w * .49, 2.23, d + y * w * .49], .012, 0x9a7648, near); k.add('concrete', box(.5, .08, .5), 0xffffff, u, .04, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.2); };
+const canopy = (k, u, d, w = 2.6, tint = CREAM) => { k.bar('wood_paint', [u, 0, d], [u, 2.95, d], .028, 0x9a7648); // Each side of the canvas takes the light its own way.
+  sail(w).forEach((side, q) => k.add('cloth', side.clone(), new THREE.Color(tint).multiplyScalar([.52, .34, .64, .42][q]).getHex(), u, 2.25, d)); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]]) { const at = t => [u + x * w / 2 * t, 2.232 + .62 * Math.pow(1 - t, 1.35), d + y * w / 2 * t]; k.bar('wood_paint', at(0), at(.5), .022, 0x6a563a, near); k.bar('wood_paint', at(.5), at(1), .022, 0x6a563a, near); } k.add('concrete', box(.5, .08, .5), 0xffffff, u, .04, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.2); };
 // The same folded round its pole, so that the names behind stay in sight.
 const furled = (k, u, d) => { k.bar('wood_paint', [u, 0, d], [u, 2.55, d], .028, 0x9a7648); k.add('cloth', tube(.04, .17, 1.35, 8), CREAM, u, 1.75, d); k.add('concrete', box(.5, .08, .5), 0xffffff, u, .04, d); k.solid(u - .1, u + .1, d - .1, d + .1, undefined, 2.2); };
 // Turning rack of postcards, rail of hanging clothes, crate of hats: what shops put out.

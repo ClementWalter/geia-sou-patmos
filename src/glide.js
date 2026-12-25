@@ -29,3 +29,8 @@ export function glide(c, d, dt, room) {
   // Held for this step, but for the turn of its nose.
   return to === c ? {...c, speed: 0} : {...to, speed};
 }
+/* The way along a slanted wall for one on foot who pushes dx, dy into it: the nearest direction that is free, shortened as it turns; null square to the wall. */
+export function slide(dx, dy, free) {
+  for (const a of [.2, .4, .6, .8, 1, 1.15]) for (const t of [a, -a]) { const c = Math.cos(t), s = Math.sin(t), x = (dx * c - dy * s) * c, y = (dx * s + dy * c) * c; if (free(x, y)) return [x, y]; }
+  return null;
+}

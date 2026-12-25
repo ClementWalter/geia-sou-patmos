@@ -5,6 +5,8 @@ import {relaid} from '../roads.js';
 import {Heap, house, rect, limedWall, barrier, outcrop, rubble, strew, resample} from './shape.js';
 
 const LIME = 0xfcfaf4;
+// The dark weathered rock of the summit, and the tone of the walls beside the path: lime gone grey.
+const ROCK = 0x8a8781, GREY_LIME = 0xaaa293, GREY_STONE = [.56, .52, .46];
 // Level of the court, a step above the highest ground under it.
 let COURT = 0;
 // Feet of the two walls of the stair, from the car park to the door of the court.
@@ -50,7 +52,7 @@ export function build(scene) {
   });
   [at(OUTER, 0, .82), at(INNER, 0, .78)].forEach((L, i) => { limedWall(h, L, .62, i + 1, {stones}); for (const b of barrier(L, .6)) addSolid(b.pts, b.z); }); rubble(scene, 'ilias', stones, {tone: [.98, .94, .88]});
   // The same limed walls lead up to it from the last bend of the path; the slope below them lies open to the view of Chora.
-  [[1.75, 3], [-1.75, 5]].forEach(([k, from], i) => { const L = beside(k).slice(from).map(([x, y]) => [x, y, ground(x, y) + .72]); limedWall(h, L, .6, 11 + i, {stones: way, faces: [Math.sign(k)]}); for (const b of barrier(L, .6)) addSolid(b.pts, b.z); }); rubble(scene, 'ilias', way, {tone: [.98, .94, .88]});
+  [[1.75, 3], [-1.75, 5]].forEach(([k, from], i) => { const L = beside(k).slice(from).map(([x, y]) => [x, y, ground(x, y) + .72]); limedWall(h, L, .6, 11 + i, {stones: way, faces: [Math.sign(k)], coat: ['plaster_old', GREY_LIME]}); for (const b of barrier(L, .6)) addSolid(b.pts, b.z); }); rubble(scene, 'ilias', way, {tone: GREY_STONE});
   // Thorn cushions crowd the slope inside the bend of the stair: [x, y, radius, , , , kind].
   const bend = [...INNER, [-2005, -2561]]; world.planted ||= [];
   for (let i = 0; i < 34; i++) for (let j = 0; j < 28; j++) { const x = -2034 + .98 * (i + .9 * hash(i, j, 21)), y = -2586 + .98 * (j + .9 * hash(i, j, 22)), q = hash(i, j, 23); if (q < .74 && inPoly(x, y, bend) && !treads.some(t => inPoly(x, y, t.pts))) world.planted.push([x, y, .35 + .5 * q, 0, 0, 0, q < .4 ? 'spurge' : q < .54 ? 'twigs' : 'thyme']); }
@@ -67,7 +69,7 @@ export function build(scene) {
   house(h, {pts: ROOMS, foot, roof: COURT + 2.9, par: .25, tint: LIME, holes: {0: [open(4.6, .95, 2, .02, 'door'), open(6.6, .7, .8, 1.1, 'window'), open(9.6, .95, 2, .02, 'door'), open(15.6, .95, 2, .02, 'door'), open(17.4, .7, .8, 1.1, 'window')], 2: [open(4, .6, .7, 1.2, 'window'), open(10, .6, .7, 1.2, 'window'), open(15, .6, .7, 1.2, 'window')]}}); addSolid(ROOMS, COURT + 3.1);
   chapel(h, wood); addSolid(NAVE, COURT + 4); h.build(scene);
   const around = [...strew(-1992, -2549, 11, 20, 2.1, 21), ...strew(-1976, -2550, 9, 14, 1.8, 22), ...strew(-2010, -2570, 6, 9, 1.1, 23), ...strew(-2027, -2590, 5, 8, 1.7, 24), ...strew(-2016, -2595, 6, 9, 1.9, 25), ...strew(-1990, -2592, 9, 12, 1.5, 26), ...strew(-1968, -2572, 8, 10, 1.4, 27), ...strew(-2038, -2580, 5, 7, 1.2, 28), ...strew(-1985, -2530, 14, 16, 2.2, 29), [-2006.2, -2491.9, 1.35, 1], [-2004.7, -2490, 1.4, .9], [-2008, -2492.6, .8, .7], [-2005, -2493.6, 1, .7], ...strew(-2001.5, -2496, 3, 5, 1.6, 30), ...strew(-2015.6, -2485.5, 2.4, 6, 1.9, 31), ...strew(-2007, -2520, 6, 10, 1.9, 32), ...strew(-2027, -2515, 4, 7, 1.7, 33)];
-  outcrop(scene, 'ilias', around.filter(([x, y, r]) => top(x, y) === null && [...OUTER, ...INNER, ...YARD, ...resample(beside(1.75), 1), ...resample(beside(-1.75), 1), ...resample(PATH, 1)].every(([a, b]) => Math.hypot(a - x, b - y) > r * 1.3 + .3)));
+  outcrop(scene, 'ilias', around.filter(([x, y, r]) => top(x, y) === null && [...OUTER, ...INNER, ...YARD, ...resample(beside(1.75), 1), ...resample(beside(-1.75), 1), ...resample(PATH, 1)].every(([a, b]) => Math.hypot(a - x, b - y) > r * 1.3 + .3)), 'boulder', ROCK, true);
 }
 // A nave lying east, its apse, a dome on a drum, the bell in its arch over the door.
 function chapel(h, wood) {

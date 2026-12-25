@@ -11,12 +11,13 @@ import {buildSea} from './sea.js';
 import {dressShingle} from './shingle.js';
 import {dressLitter} from './litter.js';
 import {settleHouses, farJobs, houses, nightWindows} from './village.js';
-import {loadShops} from './shops.js';
+import {loadShops, shopStep} from './shops.js';
 import {lights} from './parts.js';
 import {buildPlaces, placeTop} from './places/index.js';
 import {stepTop, deck, dressRoads} from './roads.js';
 import {levelQuays} from './port.js';
 import {rockBoats, embark} from './boats.js';
+import {CAFE} from './rooms.js';
 import {buildLife, live} from './life.js';
 import {refresh} from './build.js';
 import {layStones, dressRocks} from './rocks.js';
@@ -32,7 +33,7 @@ import {minimap, speed, commands, startCommands} from './hud.js';
 import {offer, look as lookAround, next, act, pointOut, talk, talking, talkKey, endTalk, deeds, pocket, guide, guided, arrived, nearby, crowd} from './actions.js';
 import {ways, wayOf, steering, take} from './ways.js';
 import {roomAt, before} from './roomplan.js';
-import {glide} from './glide.js';
+import {glide, slide} from './glide.js';
 import {everyFinger, grip} from './fingers.js';
 import {buildPeople, livePeople} from './people.js';
 import {buildHeld, bite, biting, carry, drawHeld} from './held.js';
@@ -55,13 +56,18 @@ const keys = new Set(), stick = {x: 0, y: 0};
 
 // Surface under a body whose feet are at z: ground, covering of a road, pier deck, or the sea bed held at swimming depth.
 export function floor(x, y) {
-  const d = -shore(x, y), g = Math.max(ground(x, y), deck(x, y) ?? -1e3), p = placeTop(x, y) ?? stepTop(x, y); if (p !== null) return Math.max(p, g);
+  const d = -shore(x, y), g = Math.max(ground(x, y), deck(x, y) ?? -1e3), s = shopStep(x, y), p = placeTop(x, y) ?? stepTop(x, y) ?? s; if (p !== null) return Math.max(p, g, s ?? g);
   return d > 0 ? WATER - Math.min(SWIM, .1 + d * .16) : Math.max(g, WATER - .05);
 }
 const inside = (x, y) => x > world.bounds[0] + 60 && x < world.bounds[1] - 60 && y > world.bounds[2] + 60 && y < world.bounds[3] - 60;
 // Rooms are walked into, never ridden into.
 const free = (x, y, z) => inside(x, y) && !(me.scooter && roomAt(x, y)) && !blocked(x, y, z, me.scooter ? .5 : .3) && floor(x, y) - z < (me.scooter ? .6 : .75);
-function step(dx, dy) { let ok = true; if (free(me.x + dx, me.y, me.z)) me.x += dx; else { ok = false; me.vx = 0; } if (free(me.x, me.y + dy, me.z)) me.y += dy; else { ok = false; me.vy = 0; } return ok; }
+function step(dx, dy) {
+  if (!me.scooter) {
+    if (free(me.x + dx, me.y + dy, me.z)) { me.x += dx; me.y += dy; return true; }
+    const go = slide(dx, dy, (x, y) => free(me.x + x, me.y + y, me.z)), l = Math.hypot(dx, dy); if (go && l) { const v = Math.hypot(me.vx, me.vy) / l; me.x += go[0]; me.y += go[1]; me.vx = go[0] * v; me.vy = go[1] * v; return true; }
+  }
+  let ok = true; if (free(me.x + dx, me.y, me.z)) me.x += dx; else { ok = false; me.vx = 0; } if (free(me.x, me.y + dy, me.z)) me.y += dy; else { ok = false; me.vy = 0; } return ok; }
 // Open length ahead of a spot in a direction, up to 40 m.
 const reach = (x, y, a) => { let d = 1; while (d < 40 && !blocked(x - Math.sin(a) * d, y + Math.cos(a) * d, floor(x, y), .4)) d += 1; return d; };
 // Set by a jump: what is dressed around the eye is then all filled in the next frame, not turn by turn.
@@ -253,7 +259,7 @@ async function boot() {
   const island = loadWorld(); makeAhead(island);
   const [p] = await Promise.all([get('data/places.json').then(r => r.json()), island, loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();
   const old = Number.isFinite(saved.x), here = old ? [saved.x, saved.y, saved.yaw] : places.start;
-  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say, settle); tables(me, SERVICE, scene); scene.add(avatar.root, scooter, scooter.beam, ...lamps); avatar.root.visible = true;
+  picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say, settle); tables(me, SERVICE, scene); tables(me, CAFE, scene); scene.add(avatar.root, scooter, scooter.beam, ...lamps); avatar.root.visible = true;
   later.complete(here[0], here[1], later.PLANTED, world.chunk); land(here[0], here[1], here[2], later.AT_BUTTON); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); if (killed) remount(saved); }
   if (!me.parked) parkNear();
   $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);

@@ -22,7 +22,9 @@ const LIME = [[1, 1, 1], [1, .99, .96], [.97, .985, 1], [1, .975, .93], [.93, .9
 // A wanted colour as the factor on a matter's mean.
 const toned = (name, c) => c.map((v, i) => v / tex[name].mean[i]);
 // Dressed stone of doors, windows and corners: [matter, colour].
-const FRAME = [['ashlar', [.27, .185, .105]], ['ashlar', [.215, .145, .085]], ['trachyte', [.2, .163, .108]], ['trachyte', [.15, .126, .09]], ['ashlar', [.31, .225, .135]], ['trachyte', [.235, .168, .1]]].map(([m, c]) => [m, toned(m, c)]);
+const FRAME = [['ashlar', [.27, .185, .105]], ['ashlar', [.215, .145, .085]], ['trachyte', [.2, .163, .108]], ['trachyte', [.15, .126, .09]], ['ashlar', [.31, .225, .135]], ['trachyte', [.235, .168, .1]]].map(([m, c]) => [m, toned(m, c.map(v => .6 * v))]);
+// Grey worn stone of the carved doorcases, as a factor on the house's matter.
+const DOORCASE = toned('ashlar', [.17, .125, .083]);
 // Roofs by the letter read on the aerial photograph.
 const ROOF = {w: [[.66, .65, .61], [.6, .59, .55]], p: [[.44, .41, .36], [.4, .38, .34], [.47, .43, .36]], c: [[.27, .245, .21], [.23, .215, .19], [.31, .275, .23]], t: [[.44, .2, .12], [.38, .19, .12]], '-': [[.4, .38, .34]]}; for (const k in ROOF) ROOF[k] = ROOF[k].map(c => toned('concrete', c));
 // Clay faded by the sun.
@@ -237,7 +239,7 @@ function footing(kit, at, l, s, k, doors) {
    `found` receives the lanterns and climbing plants once, from the far pass. */
 function drawBlock(kit, b, s, fine, found) {
   const {low, roof, id: seed, chora} = b, size = area(b.pts), style = chora ? 'chora' : 'port', far = !fine;
-  const coatOf = hash(seed, 28), plain = b.church ? 'limewash' : chora ? coatOf < .62 ? 'limewash' : coatOf < .8 ? 'plaster_old' : 'plaster' : coatOf < .35 ? 'limewash' : 'plaster', bare = !!b.front?.bare || chora && !b.church && !b.arch && !b.part && hash(seed, 10) < .008, wall = bare ? 'rubble' : plain;
+  const coatOf = hash(seed, 28), plain = b.church ? 'limewash' : chora ? 'limewash' : coatOf < .35 ? 'limewash' : 'plaster', bare = !!b.front?.bare || chora && !b.church && !b.arch && !b.part && hash(seed, 10) < .008, wall = bare ? 'rubble' : plain;
   const tint = b.church || b.front && !b.front.keep ? LIME[0] : b.grand && hash(seed, 72) < 1 / 15 ? pick(FACADE, hash(seed, 73)) : hash(seed, 4) < (chora ? .02 : .08) ? pick(chora ? FACADE : WASH, hash(seed, 6)) : chora && !b.read && hash(seed, 4) < .13 ? pick(CREAM, hash(seed, 6)) : chora && !b.read && b.y > -1600 ? pick(FRESH, hash(seed, 5)) : pick(LIME.slice(0, chora ? 5 : 4), hash(seed, 5)), coat = bare ? pick(BARE, hash(seed, 11)) : tint;
   const [dressed, rock] = b.read ? FRAME[b.read.stone] ?? b.read.stone : b.grand ? pick(TRIM, hash(seed, 7)) : chora ? pick(FRAME, hash(seed, 7)) : ['plaster', pick(BAND, hash(seed, 7))], south = chora && !b.church && below(b), join = b.read ? lin(b.read.join) : pick(b.grand ? SASH : JOIN[south ? 'south' : style], hash(seed, 12)), quoins = chora && !b.church && !b.arch && !b.read && hash(seed, 8) < .11, course = chora && !b.church && (b.grand ? hash(seed, 9) < .7 : hash(seed, 9) < .2);
   const hip = !!b.front?.tiles || !b.church && !(b.front && !b.front.keep) && !b.under && !b.arch && b.pts.length === 4 && size > 30 && b.cover === 't' && hash(seed, 60) < (b.grand ? 1 : .6), PAR = b.church || hip ? .12 : b.under ? .55 + .35 * hash(seed, 61) : (chora ? .22 : .4) + .5 * hash(seed, 61), top = roof + PAR, storeys = Math.max(1, Math.round((roof - low) / STOREY - .15)), H = (roof - low) / storeys;
@@ -291,7 +293,7 @@ function drawBlock(kit, b, s, fine, found) {
     // Openings and corbelled stretch of a house read on photographs.
     const reach = ([x, y]) => segDist(x, y, p, b.pts[j]) < .3 && l > 1.5 ? (x - p[0]) * d[0] + (y - p[1]) * d[1] : null;
     if (b.read && !kept && (!rows || b.read.open.some(o => reach(o) !== null))) {
-      O.length = 0; for (const [x, y, up, w, h, kind, arch] of b.read.open) { const t = reach([x, y]); if (t !== null) O.push({t, z: ground(...at(k, t, .3)) + up, w, h, kind, arch, col: join, stoneCol: rock, frame: kind === 'slit' ? 0 : kind === 'door' ? .26 : .17, carved: kind === 'door', main: kind === 'door', cornice: kind === 'window' && !arch}); }
+      O.length = 0; for (const [x, y, up, w, h, kind, arch] of b.read.open) { const t = reach([x, y]); if (t !== null) O.push({t, z: ground(...at(k, t, .3)) + up, w, h, kind, arch, col: join, stoneCol: kind === 'door' ? DOORCASE : rock.map(v => .6 * v), frame: kind === 'slit' ? 0 : kind === 'door' ? .15 : .12, carved: kind === 'door', main: kind === 'door', cornice: kind === 'window' && !arch}); }
     }
     // Upper storey carried over the lane on corbels, with the windows of its stretch.
     const J = kept ? kept.J : b.read ? null : lane && storeys > 1 && l > 4.2 && !b.grand && !quoins && foot[k] < zs[k] + 1 && hash(seed, k, 66) < .5 ? jetty(b, at.bind(null, k), l, low + H - .12, roof, O, hash(seed, k, 67)) : null;
@@ -305,6 +307,7 @@ function drawBlock(kit, b, s, fine, found) {
     if (fine) porch(kit, at.bind(null, k), O.filter(o => o.room), bare ? LIME[0] : coat, join);
     if (fine) facade(kit, kit, a, e, [base, base], top - .05, from0, {wall, col: coat, stone: dressed, stoneCol: rock, deep: chora ? .24 : .14, proud: chora ? .035 : .02, plain: true});
     else { const deep = coat.map(c => c * shade(at.bind(null, k), l, Math.max(foot[k], zs[k], zs[j]), top)); kit.poly(wall, [[...p, base], [...b.pts[j], base], [...b.pts[j], top], [...p, top]], [deep, deep, coat, coat]); for (const o of O) flatOpening(kit, (t, z, u) => [...at(k, t, u), z], o, dressed, join); }
+    if (fine) for (const o of O) if (o.carved) wornStones(kit, (t, z, u) => [...at(k, t, u), z], o, dressed, coat, hash(s, k, 71) * 977 | 0);
     if (fine) for (const o of O) if (o.carved) carvedLeaf(kit, (t, z, u) => [...at(k, t, u), z], o, chora ? -.24 : -.14);
     if (fine) O.forEach((o, i) => { if (o.kind === 'window' && !o.lit) curtain(kit, (t, z, u) => [...at(k, t, u), z], o, chora ? -.225 : -.125, hash(s, k * 13 + i, 27)); });
     for (const o of O) {
@@ -348,6 +351,19 @@ const ring = (kit, name, P, Q, z, col) => P.forEach((p, i) => { const j = (i + 1
 // Behind the bars of some panes: white cotton, drawn whole or halfway.
 const COTTON = [.62, .6, .55];
 function curtain(kit, at, {t, z, w, h, arch}, u, k) { const top = arch ? z + h - w / 2 : z + h, a = t - w / 2, b = t + w / 2, m = k < .3 ? z : top - (top - z) * .55; if (k < .45) kit.poly('plaster', [at(a, m, u), at(b, m, u), at(b, top, u), at(a, top, u)], toned('plaster', COTTON)); }
+// Blocks of a doorcase over its frame, each of its own tone, straight jambs with the lime of the wall lapping over their outer edge in soft bites.
+function wornStones(kit, at, o, stone, coat, seed) {
+  const [l, r, top, F] = [o.t - o.w / 2, o.t + o.w / 2, o.z + o.h, o.frame], tone = i => o.stoneCol.map(v => v * (.78 + .4 * hash(seed, i, 72)));
+  const block = (i, ...P) => kit.poly(stone, P.map(([t, z]) => at(t, z, .045 + .006 * hash(seed, i, 74))), tone(i));
+  for (const [side, t] of [[-1, l], [1, r]]) {
+    for (let q = 0; q < 5; q++) { const i = 2 * q + (side > 0), a = o.z + o.h * q / 5, b = o.z + o.h * (q + 1) / 5 - .01, P = [[t, a], [t + side * F, a], [t + side * F, b], [t, b]]; block(i, ...(side < 0 ? P.reverse() : P)); }
+    // Lime over the edge: straight for stretches, elsewhere a soft bite, none like the next.
+    const smooth = (z, step, k) => { const i = Math.floor(z / step), f = z / step - i, u = f * f * (3 - 2 * f); return hash(seed + side, i, k) * (1 - u) + hash(seed + side, i + 1, k) * u; };
+    const e = t + side * F, deep = z => .06 * Math.max(0, .65 * smooth(z, .27, 75) + .35 * smooth(z, .11, 77) - .42), n = Math.ceil((top + F - o.z) / .035);
+    for (let q = 0; q < n; q++) { const [u, w] = [o.z + (top + F - o.z) * q / n, o.z + (top + F - o.z) * (q + 1) / n], P = [[e + side * .025, u], [e + side * .025, w], [e - side * deep(w), w], [e - side * deep(u), u]]; kit.poly('limewash', (side < 0 ? P.reverse() : P).map(([x, y]) => at(x, y, .056)), coat); }
+  }
+  const n = 3, x = q => l - F + (r - l + 2 * F) * q / n; for (let q = 0; q < n; q++) block(30 + q, [x(q), top], [x(q + 1) - .01, top], [x(q + 1) - .01, top + F], [x(q), top + F]);
+}
 // Relief of a door leaf: stiles and rails, a raised panel below, an iron grille in the upper one.
 function carvedLeaf(kit, at, {t, z, w, h, col}, u) {
   const a = t - w / 2, bar = (x0, x1, y0, y1, d, c, name = 'plaster', e = .012) => { const Q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], o = Q.map(([x, y]) => at(a + w * x, z + h * y, u)), f = Q.map(([x, y], i) => at(a + w * x + (i === 1 || i === 2 ? -e : e), z + h * y + (i > 1 ? -e : e), u + d)); kit.poly(name, f, c); for (let i = 0; i < 4; i++) kit.poly(name, [o[i], o[(i + 1) % 4], f[(i + 1) % 4], f[i]], c); }, dark = col.map(c => c * .5), iron = [.022, .015, .011];

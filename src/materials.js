@@ -9,6 +9,14 @@ const BASE = new URL('../assets/tex/', import.meta.url).href, SMALL = matchMedia
 const LOOSE = new Set(['cliff', 'coast_rock', 'boulder', 'soil', 'gravel', 'dry_grass', 'sand', 'pebbles', 'bark', 'plaster', 'limewash', 'trachyte', 'concrete']);
 // Limed rubble: the blue of the normal picture is the height, 0 to 1 over `RISE` metres (`LIMED` in tools/fetch_assets.py).
 const STONES = new Set(['limewash']), RISE = .16;
+// Beside the eye the lumps of old walls stand out this many times as far as the picture has them, and throw shadows this much deeper.
+const BOLD = 2.8, DEEP = 1.5;
+// How much whiter than other pale walls those are drawn beside the eye.
+const BRIGHT = .5;
+// Share of the picture's own patches of tone evened out on those walls.
+const EVEN = .7;
+// In the shade of the Cave the lumps lose this share, and broad waves of the trowel, unlike one another, shift the light by `WAVES`.
+const CALMED = .5, WAVES = .24;
 export const matters = Object.keys(index);
 const sheets = new Map(), cache = new Map();
 export const pending = {n: 0};
@@ -80,19 +88,22 @@ float patina(vec3 p, float amount) { vec2 a = p.xz * 0.23 + p.y * vec2(0.17, -0.
    along the ray to the sun, on the same copy of the picture as `matterAt`. */
 const SHADED = `
 // Where walls are of limed rubble: old Chora, and the Cave with its yard. Elsewhere the same lime lies on smooth plaster.
-float stony(vec3 p) { return max(1.0 - smoothstep(400.0, 430.0, distance(p.xz, vec2(-1300.0, 1620.0))), 1.0 - smoothstep(60.0, 75.0, distance(p.xz, vec2(-1647.0, 1008.0)))); }
+float caved(vec3 p) { return 1.0 - smoothstep(60.0, 75.0, distance(p.xz, vec2(-1647.0, 1008.0))); }
+float stony(vec3 p) { return max(1.0 - smoothstep(400.0, 430.0, distance(p.xz, vec2(-1300.0, 1620.0))), caved(p)); }
 float sunOver(sampler2D tn, vec3 p, vec3 n, float size, vec3 sun) {
   float facing = dot(sun, n), turn = atan(n.z, n.x) / 0.3926991 + 0.13, a = (floor(turn + 0.5) - 0.13) * 0.3926991; if (sun.y <= 0.0 || facing <= 0.0 || abs(n.y) > 0.6) return 1.0;
   vec3 T = vec3(sin(a), 0.0, -cos(a)), q = p / size, qx = dFdx(q), qy = dFdy(q); vec2 uv = vec2(dot(q, T), q.y), dx = vec2(dot(qx, T), qx.y), dy = vec2(dot(qy, T), qy.y), way = vec2(dot(sun, T), sun.y);
   float k = mnoise(uv * 0.31) * 8.0, i = floor(k) + step(0.5, k - floor(k)), along = max(length(way), 1e-3), hid = 0.0, reach = 0.007; uv += sin(vec2(3.0, 7.0) * i) * 0.5; way /= along * size;
-  float from = textureGrad(tn, uv, dx, dy).b * ${RISE};
-  for (int s = 0; s < 4; s++) { hid = max(hid, (textureGrad(tn, uv + way * reach, dx, dy).b * ${RISE} - from - reach * facing / along) / (0.008 + 0.45 * reach)); reach *= 2.4; }
+  float from = textureGrad(tn, uv, dx, dy).b * ${RISE * DEEP};
+  for (int s = 0; s < 4; s++) { hid = max(hid, (textureGrad(tn, uv + way * reach, dx, dy).b * ${RISE * DEEP} - from - reach * facing / along) / (0.008 + 0.45 * reach)); reach *= 2.4; }
   return 1.0 - clamp(hid, 0.0, 1.0);
 }`;
 // Limewash years old: beside the eye (`beside` 1) tones above `KNEE` are drawn in, so that the sun leaves their grain, and a lighter wall stays the lighter one. Far off all is clean and bright. `drawn`: what is left of the tone; where the sun does not reach, light from around gives `GIVEN` of the loss back.
 const KNEE = .55, HOLD = .2, GIVEN = .35;
-// Share of the light from around that reaches a hollow which its own stones keep from the sun or, on a shaded wall, from the bright sky above; there faces turned upwards get `UPWARD` more.
-const HOLLOW = .6, UPWARD = .4;
+// Share of the light from around that reaches a hollow which its own stones keep from the sun. In shade faces turned upwards get `UPWARD` more.
+const HOLLOW = .6, UPWARD = .15;
+// Times the smooth wall counts against its lumps in the light from all around: in shade they are a soft trace.
+const SOFT = 5;
 export const limed = t => t > KNEE ? KNEE + HOLD * (t - KNEE) : t;
 const LIMED = ` float drawn = 1.0; { float tone = min(diffuse.r, min(diffuse.g, diffuse.b));
 #ifdef USE_COLOR
@@ -151,18 +162,18 @@ const TARRED = `
 // Rain marks lie in the blue of the third picture of a pale wall, which has no metal; the lumps of the trowel in its normals.
 // Old thin coats, a little darker, among fresh ones, in patches of one to three metres.
 const COATS = ` { vec2 at = vec2(alongWall(vPlace, worldN), vPlace.y); float old = 0.6 * mnoise(at * vec2(0.32, 0.43) + 3.0) + 0.4 * mnoise(at * vec2(0.9, 0.77) + 8.0);
-  diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.795, 0.78), vec3(0.95), smoothstep(0.25, 0.6, old)), beside); }`;
+  diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.795, 0.78), vec3(0.95), smoothstep(0.25, 0.6, old)), beside * (1.0 - 0.7 * stone)); }`;
 function byPlace(m, size, loose, pale, worn, pull = 0, tarred = false, stones = false, clean = false) {
   m.onBeforeCompile = s => {
     s.uniforms.uSize = {value: size};
     s.vertexShader = `varying vec3 vPlace;${worn ? 'attribute vec3 worn; varying vec3 vWorn;' : ''}\n` + s.vertexShader.replace('#include <project_vertex>', PLACE + (worn ? '\nvWorn = worn;' : '') + (pull ? `\nmvPosition.xyz *= ${(1 - pull).toFixed(4)}; gl_Position = projectionMatrix * mvPosition;` : ''));
     // Small stones melt together with distance: `lumpy` is what stays of their relief.
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace; uniform float uSize;${worn ? 'varying vec3 vWorn;' : ''}\n${stones ? '#define LIMED_STONES\n' : ''}` + MATTER + (stones ? SHADED : ''))
-      .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); ${pale ? 'float beside = 1.0 - smoothstep(22.0, 42.0, length(vViewPosition)); ' : ''}${stones ? `float stone = ${clean ? '0.0' : 'stony(vPlace)'}, lumpy = mix(${clean ? '0.03' : '0.16'}, 1.0, stone) * (1.0 - 0.7 * smoothstep(6.0, 28.0, length(vViewPosition)) - 0.3 * smoothstep(28.0, 70.0, length(vViewPosition))); mt.n = normalize(mix(worldN, mt.n, lumpy)); mt.m.r = mix(1.0, mt.m.r, 0.5 * lumpy); ` : ''}diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.08 * beside' : '0.3'})${pale && !clean ? ` * mix(vec3(1.0), vec3(0.86, 0.845, 0.815), mt.m.b * ${stones ? 'mix(0.5, 0.25, stone)' : '0.5'} * beside)` : ''};${pale ? `${LIMED}${stones && !clean ? COATS : ''}` : ''}${worn && tarred ? TARRED : ''}${worn ? WORN.replace('DUST', loose ? '0.0' : '0.75') : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
+      .replace('#include <map_fragment>', `vec3 worldN = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : FACE_BACK), viewMatrix); Matter mt = matterWorld(map, normalMap, roughnessMap, vPlace, worldN, uSize, ${loose}); ${pale ? 'float beside = 1.0 - smoothstep(22.0, 42.0, length(vViewPosition)); ' : ''}${stones ? `float stone = ${clean ? '0.0' : 'stony(vPlace)'}, cave = ${clean ? '0.0' : 'caved(vPlace)'}, lumpy = mix(${clean ? '0.03' : '0.16'}, ${BOLD}, stone) * (1.0 - 0.7 * smoothstep(6.0, 28.0, length(vViewPosition)) - 0.3 * smoothstep(28.0, 70.0, length(vViewPosition))); mt.n = normalize(mix(worldN, mt.n, lumpy)); mt.m.r = mix(1.0, mt.m.r, 0.5 * lumpy * (1.0 - ${CALMED} * cave)); mt.c = mix(mt.c, vec3(${index.limewash.mean}), mix(${EVEN} * stone, 0.9, cave)); ` : ''}diffuseColor.rgb *= mt.c * patina(vPlace, ${pale ? '0.08 * beside' : '0.3'})${pale && !clean ? ` * mix(vec3(1.0), vec3(0.86, 0.845, 0.815), mt.m.b * ${stones ? 'mix(0.5, 0.1, stone)' : '0.5'} * beside)` : ''};${pale ? `${LIMED}${stones && !clean ? `${COATS} diffuseColor.rgb *= 1.0 + ${BRIGHT} * stone * beside;` : ''}` : ''}${worn && tarred ? TARRED : ''}${worn ? WORN.replace('DUST', loose ? '0.0' : '0.75') : ''}`.replace('FACE_BACK', m.side === THREE.DoubleSide ? '-1.0' : '1.0'))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mt.m.g;').replace('#include <metalnessmap_fragment>', pale ? 'float metalnessFactor = 0.0;' : 'float metalnessFactor = metalness * mt.m.b;')
       .replace('#include <normal_fragment_maps>', `normal = normalize(mix(normal, (viewMatrix * vec4(mt.n, 0.0)).xyz, normalScale.x));`)
-      .replace('#include <lights_fragment_maps>', pale ? AROUND : '#include <lights_fragment_maps>')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (stones && !SMALL ? `\n#if NUM_DIR_LIGHTS > 0\nif (stone > 0.0 && length(vViewPosition) < mix(70.0, 24.0, unlit)) { vec3 from = unlit < 0.5 ? inverseTransformDirection(directionalLights[ 0 ].direction, viewMatrix) : normalize(worldN + vec3(0.0, 1.3, 0.0)); float open = mix(1.0, sunOver(normalMap, vPlace, worldN, uSize, from), lumpy * mix(1.0, 1.0 - smoothstep(14.0, 24.0, length(vViewPosition)), unlit)); reflectedLight.directDiffuse *= open; reflectedLight.directSpecular *= open; reflectedLight.indirectDiffuse *= mix(mix(${HOLLOW}, 0.75, unlit), 1.0, open) * (1.0 + ${UPWARD} * lumpy * unlit * (mt.n.y - worldN.y)); }\n#endif` : ''))
+      .replace('#include <lights_fragment_maps>', !pale ? '#include <lights_fragment_maps>' : stones ? AROUND.replace('nonPerturbedNormal + geometryNormal', `mix(1.0, ${SOFT}.0, stone) * (1.0 + 2.0 * cave) * nonPerturbedNormal + geometryNormal`) : AROUND)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (stones && !SMALL ? `\n#if NUM_DIR_LIGHTS > 0\nif (stone > 0.0 && length(vViewPosition) < 70.0) { float open = mix(1.0, sunOver(normalMap, vPlace, worldN, uSize, inverseTransformDirection(directionalLights[ 0 ].direction, viewMatrix)), min(lumpy, 1.0) * (1.0 - unlit)); reflectedLight.directDiffuse *= open; reflectedLight.directSpecular *= open; reflectedLight.indirectDiffuse *= mix(${HOLLOW}, 1.0, open) * (1.0 + ${UPWARD} * min(lumpy, 1.0) * (1.0 - ${CALMED} * cave) * unlit * (mt.n.y - worldN.y)); if (cave > 0.0 && abs(worldN.y) < 0.6) { vec2 at = vec2(alongWall(vPlace, worldN), vPlace.y * 1.5); reflectedLight.indirectDiffuse *= 1.0 + ${WAVES} * cave * unlit * (mnoise(at * 1.1) + 0.5 * mnoise(at * 2.6 + 17.0) - 0.75); } }\n#endif` : ''))
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace(/texture2D\( aoMap, vAoMapUv \)\.r/, 'mt.m.r'));
   };
   m.customProgramCacheKey = () => `place${loose}${pale}${worn}${m.side}${stones}${tarred}${clean}${pull}`;

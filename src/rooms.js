@@ -26,7 +26,7 @@ function cafe(scene, shop) {
   PLANS.petrino = P; rooms.petrino = {door: P.door, waiter: P.waiter, seats: P.seats}; for (const [pts, z, base] of P.solids) addSolid(pts, z, base);
   const [u0, u1, v0, v1] = P.room; for (const u of [u0 + 1.1, u0 + 2.6]) lights.push([...P.at(u, v1 - 2.1), P.floor + 2.2]); lights.push([...P.at((u0 + u1) / 2, (v0 + v1) / 2), P.floor + 2.6]);
   stand(scene, 'waiter', {x: P.waiter[0], y: P.waiter[1], face: P.waiter[3]});
-  return indoors(furnishCafe(P, shop.stones));
+  return furnishCafe(P, shop.stones);
 }
 
 // The cafe's waiter and its six chairs, for the service of src/table.js.

@@ -132,7 +132,13 @@ const lay = defines => full(`varying vec2 vUv; uniform sampler2D tScene, tAo, uH
       // Hills keep the sun off all that stands under the line of light they cut.
       vec2 g = (vec2(P.x, -P.z) - uGround.xy) / uGround.zw; if (g == clamp(g, 0.0, 1.0)) { float soft = 1.5 + 0.004 * z; sun *= smoothstep(-soft, soft, P.y - texture2D(uHills, g).r - 1.0); }
       // Tight corners also lose a part of the direct light: grain and joints too fine for the shadow maps.
-      c *= mix(sun * mix(1.0, open, 0.8), open, s.a) * mix(vec3(1.0), vec3(0.93, 0.98, 1.08), 1.0 - open); c = haze(c, uEye, ray / len, z * len); }
+      c *= mix(sun * mix(1.0, open, 0.8), open, s.a) * mix(vec3(1.0), vec3(0.93, 0.98, 1.08), 1.0 - open);
+      // Far off, limed houses keep their relief: walls turned from a high sun go blue-grey, flat roofs a shade greyer.
+      float afar = smoothstep(350.0, 800.0, z) * smoothstep(0.1, 0.35, uDir.y);
+      if (afar > 0.0) { vec3 n = normalize(cross(dFdx(P), dFdy(P))); float pale = smoothstep(0.55, 0.75, min(c.r, min(c.g, c.b)) / max(max(c.r, max(c.g, c.b)), 1e-4)) * afar;
+        c *= mix(vec3(1.0), vec3(0.6, 0.72, 0.95), pale * (1.0 - smoothstep(0.5, 0.7, abs(n.y))) * smoothstep(0.25, -0.05, dot(n, uDir)));
+        c *= 1.0 - 0.14 * pale * smoothstep(0.9, 0.98, n.y); }
+      c = haze(c, uEye, ray / len, z * len); }
     // The open sky is deeper in tint than the things under it, and its blue leans to cyan as photographs have it.
     else c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.29), 0.0) * mix(vec3(1.0), vec3(0.62, 1.1, 1.0), clamp(1.4 * (c.b - c.r) / max(c.b, 1e-4) - 0.2, 0.0, 1.0));
     gl_FragColor = vec4(c, 1.0);

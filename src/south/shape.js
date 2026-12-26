@@ -186,7 +186,7 @@ export function outcrop(scene, name, list, m = 'boulder', tint = 0xffffff, cragg
     const all = new THREE.Group();
     (craggy ? crags : boulders)(detail).forEach((g, s) => {
       const mine = list.filter((_, i) => i % 3 === s); if (!mine.length) return; const mesh = new THREE.InstancedMesh(g, matter(m, {world: true, tint, ...(craggy ? {vertexColors: true, relief: 1.8} : {})}), mine.length);
-      mine.forEach(([x, y, r, tall = .8], k) => { E.set(.5 * (hash(k, s, 1) - .5), 6.28 * hash(k, s, 2), .5 * (hash(k, s, 3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, ground(x, y) + r * tall * .1), Q.setFromEuler(E), new THREE.Vector3(r * (1 + .4 * hash(k, s, 4)), r * tall, r))); });
+      mine.forEach(([x, y, r, tall = .8, z = ground(x, y) + r * tall * .1], k) => { E.set(.5 * (hash(k, s, 1) - .5), 6.28 * hash(k, s, 2), .5 * (hash(k, s, 3) - .5)); mesh.setMatrixAt(k, M.compose(V(x, y, z), Q.setFromEuler(E), new THREE.Vector3(r * (1 + .4 * hash(k, s, 4)), r * tall, r))); });
       mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); all.add(mesh);
     });
     return all;

@@ -64,7 +64,7 @@ export const SCRUB = [
 const free = (x, y) => { const z = ground(x, y); return z > .8 && shore(x, y) > 10 && !onRoad(x, y, .8) && !blocked(x, y, z, .5); };
 // A bush on a wall or a track stands beside it instead: steps to either side of the line, metres.
 const ASIDE = [0, 1.3, -1.3, 2.6, -2.6, 4, -4];
-/* Every bush as an entry of `world.planted`: [x, y, radius, 0, 0, 0, species, tint]. Uneven in size and place, with a gap here and there. */
+/* Every bush as an entry of `world.planted`: [x, y, radius, 0, 0, 0, species, tint, height]. Uneven in size and place, with a gap here and there. */
 export function bushes() {
   const out = [];
   HEDGES.forEach(([line, kinds, r, gap], h) => { for (let k = 1; k < line.length; k++) {

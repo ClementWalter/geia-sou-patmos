@@ -1,6 +1,6 @@
 // Where plants grow: trees seen on the aerial photo, phrygana and dry grass over the hills and the small stones among them.
 import * as THREE from 'three';
-import {world, ground, shore, hash, ramp, onRoad, blocked, town, beach, steep, inPoly, eye, clock} from './world.js';
+import {world, ground, shore, hash, ramp, onRoad, blocked, town, beach, steep, inPoly, eye, clock, VALE} from './world.js';
 import {MILLS} from './places/mills.js';
 import {placeTop, cleared} from './places/index.js';
 import {block, stone} from './rocks.js';
@@ -38,6 +38,8 @@ export function kindOf(x, y, z) {
 // The terraces under Chora: scrub and low trees run together in patches along the slope, with clearings of straw between them.
 const TERRACES = [[-1560, -1420], [-1180, -1420], [-1180, -1000], [-1540, -1000]];
 // The north slope of Chora and the slope west of Lambi are dark olive green: pale species take a deeper shade there.
+// A field south of Chora and the foot of the monastery's walls seen from it.
+const SOUTH = [-1494.2, -1847.5], WALLS = [-1367, -1600];
 const DARK = [[[-1600, -1600], [-1180, -1600], [-1180, -1000], [-1540, -1000]], [[640, 4900], [800, 4900], [800, 5040], [640, 5080]]], PALE = {olive: [.52, .58, .5], eucalyptus: [.88, .89, .79], fig: [.8, .56, .9], tamarisk: [.6, .66, .55]};
 // The tamarisks behind the beach of Lambi are dark and bluish before the hill.
 const LAMBI = [[760, 4740], [1260, 4740], [1260, 5000], [860, 5090], [760, 5090]], BLUISH = [.48, .6, .72];
@@ -62,6 +64,7 @@ export function plant(kind, x, y, z, r, seed = 0) {
 }
 // Usual breadth of a crown (m) where the photo gives only a dark spot.
 const SPAN = {pine: [1.9, 3.4], cypress: [.7, 1.1], palm: [1.9, 2.5], eucalyptus: [2.6, 4.2], olive: [1.8, 3], carob: [2.1, 3.5], fig: [1.2, 2.1], tamarisk: [1.6, 3.4], oleander: [.8, 1.4], mastic: [.45, 1.05], spurge: [.5, .95], thyme: [.45, .85]};
+const VALLEY = [[-1740, -995], [-1590, -995], [-1540, -700], [-1760, -700]], YELLOW = [1.55, 1.38, .55];
 const blooms = [], tufts = [];
 // Bougainvillea on the walls and geraniums in their pots: [x, y, z, radius, tone].
 export function buildFlowers(list) { blooms.push(...list); return new THREE.Group(); }
@@ -90,7 +93,7 @@ export async function plantChunk(c, group) {
   const hold = (x, y, r) => { for (let a = -r; a <= r; a += 1.7) for (let b = -r; b <= r; b += 1.7) if (a * a + b * b <= r * r) taken.add(key(x + a, y + b, 3.4)); };
   // Tamarisks of places that are more than a bush have the dense round crown.
   // A place may give a tint, [r, g, b] factors, as the eighth value of a plant it asks for.
-  for (const [x, y, r, kind, high, turned, way] of [...PLANTED, ...(world.planted || []).map(p => p[6] === 'tamarisk' && p[2] > 1.4 ? [p[0], p[1], .85 * p[2], 'tamariskRound', 1.6 * p[2], p[7]] : [p[0], p[1], p[2], p[6], undefined, p[7]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; if (turned) t.tint.multiply(new THREE.Color(...turned)); if (way !== undefined) t.turn = way; out.push(t); hold(x, y, r * .9); }
+  for (const [x, y, r, kind, high, turned, way] of [...PLANTED, ...(world.planted || []).map(p => p[6] === 'tamarisk' && p[2] > 1.4 ? [p[0], p[1], .85 * p[2], 'tamariskRound', 1.6 * p[2], p[7]] : [p[0], p[1], p[2], p[6], p[8], p[7]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; if (turned) t.tint.multiply(new THREE.Color(...turned)); if (way !== undefined) t.turn = way; out.push(t); hold(x, y, r * .9); }
   for (const [pts, kinds, gap, lo, hi, {tints, patch, top, high} = {}] of WOODS) {
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const thick = patch ? (.7 * wave(x / patch[0], y / patch[0]) + .3 * wave(x / patch[0] * 3, y / patch[0] * 3) - patch[1]) / (1 - patch[1]) : 1; if (thick <= 0 || (high && hash(i, j, 67) < .09)) continue; const rise = high && high[0] + (high[1] - high[0]) * hash(i, j, 68), r = high ? Math.max(lo, Math.min(hi, rise * (.36 + .22 * hash(i, j, 63)))) : lo + (hi - lo) * hash(i, j, 63) * (patch ? Math.min(1, .35 + 1.6 * thick) : 1); if (overhangs(x, y, r)) continue; const t = plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r); if (high) t.tall = rise / t.model.height; if (top) t.tall = Math.min(t.tall, top * (.7 + .3 * hash(i, j, 66)) / t.model.height); if (tints) t.tint.multiply(new THREE.Color(...tints[Math.floor(hash(i, j, 65) * tints.length)])); out.push(t); hold(x, y, Math.min(2.4, gap * .6)); }
@@ -105,7 +108,18 @@ export async function plantChunk(c, group) {
     const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind], wide = Math.max(lo, Math.min(hi, r * (.75 + .45 * h))); if (overhangs(x, y, wide)) continue; const t = plant(kind, x, y, z, wide), wood = WOODS.find(w => w[5]?.top && inPoly(x, y, w[0])); if (wood && kind !== 'cypress') t.tall = Math.min(t.tall, wood[5].top * (.7 + .3 * h) / t.model.height); out.push(t);
   }
   for (const [x, y, z, r, k] of blooms) if (mine(x, y)) { const t = z - ground(x, y) < 1.5 ? plant('bougainvillea', x, y, z - r * .6, r * 1.05, Math.round(k * 99)) : climb(x, y, z, r); if (t) out.push(t); }
-  for (const [x, y, z, r, kind = 'thyme'] of tufts) if (mine(x, y)) out.push(Object.assign(plant(kind, x, y, z - .1, r), {ledge: true}));
+  for (const [x, y, z, r, kind = 'thyme', tint, high] of tufts) if (mine(x, y)) { const t = Object.assign(plant(kind, x, y, z - .1, r), {ledge: true}); if (high) t.tall = high / t.model.height; if (tint) t.tint.multiply(new THREE.Color(...tint)); out.push(t); }
+  // Below Profitis Ilias the trees are dark, and darker and fuller where they stand in clumps.
+  for (const t of out) if (/^(olive|carob|fig|mastic|pine)/.test(t.kind) && Math.hypot((t.x - VALE[0]) / VALE[2], (t.y - VALE[1]) / VALE[3]) < 1) {
+    const clump = wave(t.x / 34 + 5, t.y / 34) > .52; t.tint.multiplyScalar(clump ? .48 : .66); const grow = clump ? 1.45 : 1.15; t.wide *= grow; t.tall *= grow; }
+  // From the field south of Chora nothing planted rises before the walls of the monastery.
+  const [sx, sy] = SOUTH, [wx, wy] = WALLS, way = Math.atan2(wy - sy, wx - sx), far = Math.hypot(wx - sx, wy - sy);
+  for (const t of out) { const d = Math.hypot(t.x - sx, t.y - sy); if (d < 2 || d > 195 || Math.abs(Math.atan2(t.y - sy, t.x - sx) - way) > .11) continue;
+    const eye = ground(sx, sy) + 1.7, room = eye + (ground(wx, wy) - eye) * d / far - t.z - .2, high = t.tall * t.model.height; if (high > room) { const f = Math.max(.15, room / high); t.tall *= f; t.wide *= Math.sqrt(f); } }
+  // The orchard beside the cypress wood is olive-dark.
+  for (const t of out) if (!/^(cypress|palm|bougainvillea|climber|spill)/.test(t.kind) && Math.hypot(t.x + 1345, t.y + 1725) < 160) { t.tint.r = Math.min(t.tint.r, .8 * t.tint.g); t.tint.multiply(new THREE.Color(.5, .5, .55)); }
+  // Below the Cave, towards the harbour, one crown in three has the yellow green of a dry slope.
+  for (const t of out) if (t.kind !== 'cypress' && inPoly(t.x, t.y, VALLEY) && hash(Math.round(t.x * 3), Math.round(t.y * 3), 93) < .35) t.tint.multiply(new THREE.Color(...YELLOW));
   for (const t of out) if (PALE[t.kind] && DARK.some(o => inPoly(t.x, t.y, o))) t.tint.multiply(new THREE.Color(...PALE[t.kind])); else if (/^tamarisk/.test(t.kind) && inPoly(t.x, t.y, LAMBI)) t.tint.multiply(new THREE.Color(...BLUISH));
   if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.wood = null; moved = at = null;
   for (const low of [false, true]) { const some = out.filter(t => COVER.includes(t.kind) === low); if (some.length) { const m = flats(some, low ? LOWLAND : null); m.castShadow = !low; if (!low) { c.wood = m; hem(m, some); } group.add(m); } }

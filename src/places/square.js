@@ -20,10 +20,10 @@ const TREES = {x: -1785.3, y: -10.3, a: -.496}, SMALL = {x: -1786.9, y: -4.9}, B
 const TIMBER = 0x7a4a2c, CANVAS = 0xeee5cf, STEEL = 0xc9cbc8, COPING = 0xd8d0c0, BRONZE = 0x54452f, near = {fine: true};
 const on = (k, {x, y, a = 0}, draw) => k.at(x, y, ground(x, y) + LIFT, a, draw);
 
-// The photographed flags with their joints filled with pale mortar: the joints are the rough part of the picture.
+// The photographed flags turned ochre-grey, each patch of a stone's width its own tone, the joints (the rough part of the picture) dark.
 export function flags() {
   const m = matter('paving', {world: true, vertexColors: true, scale: 1.9, relief: .28}); if (m.userData.mortar) return m; m.userData.mortar = true; const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
-  m.onBeforeCompile = (s, r) => { compile(s, r); s.fragmentShader = s.fragmentShader.replace('diffuseColor.rgb *= mt.c', 'mt.c = mix(max(mt.c * 0.55, vec3(0.17, 0.155, 0.135)), vec3(0.45, 0.41, 0.35) * (0.8 + 0.5 * mt.c.g), 0.85 * smoothstep(0.71, 0.775, mt.m.g)); diffuseColor.rgb *= mt.c'); };
+  m.onBeforeCompile = (s, r) => { compile(s, r); s.fragmentShader = s.fragmentShader.replace('diffuseColor.rgb *= mt.c', 'mt.c = mix(max(mt.c * 0.82, vec3(0.27, 0.245, 0.2)) * vec3(1.04, 0.99, 0.8) * (0.68 + 0.64 * mnoise(vPlace.xz * 2.4)), vec3(0.15, 0.125, 0.085) * (0.8 + 0.5 * mt.c.g), 0.85 * smoothstep(0.71, 0.775, mt.m.g)); diffuseColor.rgb *= mt.c'); };
   m.customProgramCacheKey = () => key + 'mortar'; return m;
 }
 const ring = (n, f) => Array.from({length: n}, (_, i) => f(i / n * 2 * Math.PI));
@@ -64,7 +64,7 @@ function wooden(k) {
   for (let i = 0; i <= n; i++) k.add('wood_paint', box(.07, .13, run + .3), TIMBER, -L / 2 + i * span, 3.03, 0, {rx: tilt});
   // Each band sags a little between two rafters.
   for (let i = 0; i < n; i++) k.add('cloth', new THREE.CylinderGeometry(.95, .95, run, 5, 1, true, -.53, 1.06).rotateX(Math.PI / 2), CANVAS, -L / 2 + (i + .5) * span, 3.92, 0, {rx: tilt});
-  for (const s of [-1, 1]) k.sub(s * (L / 2 + .2), 3.08, 0, s * Math.PI / 2, () => { const N = 14; for (let i = 0; i < N; i++) { const w = (W + .5) / N, u = -(W + .5) / 2 + (i + .5) * w; k.add('cloth', box(w, .32, .012), CANVAS, u, -.12 + .13 * u * s, 0); } });
+  for (const s of [-1, 1]) k.sub(s * (L / 2 + .2), 3.08, 0, s * Math.PI / 2, () => k.add('cloth', box((W + .5) / Math.cos(tilt), .32, .012), CANVAS, 0, -.12, 0, {rz: s * tilt}));
   pot(k, -L / 2 - .35, W / 2 + .1, .42, 'mastic'); pot(k, L / 2 + .35, W / 2 + .1, .45, 'oleander'); pot(k, L / 2 + .4, -W / 2 + .5, .4, 'mastic', 0xffd98a);
   lights.push(k.spot(-L / 4, 2.4, 0), k.spot(L / 4, 2.4, 0));
 }

@@ -103,7 +103,9 @@ export function patch(i, j) {
 
 // --- Drawing -------------------------------------------------------------------
 // Colour multiplied into the leaves of a species; away from the golden slopes the thorn is a dusty ochre-olive, DULL.
-const TONE = {thorn: [4.1, 2.8, .75], burnet: [2, 1.9, 1.6], thyme: [2.15, 2.1, 1.2], grass: [2.9, 2.6, 2], thistle: [2.1, 1.8, 1.3]}, DULL = [2.05, 1.85, 1.05], STRAW = {thorn: [2.9, 2.6, 1.7], thyme: [2.6, 2.35, 1.5]}, MOST = {near: 600, far: 1200};
+const TONE = {thorn: [4.1, 2.8, .75], burnet: [2, 1.9, 1.6], thyme: [2.15, 2.1, 1.2], grass: [2.9, 2.6, 2], thistle: [2.1, 1.8, 1.3]}, DULL = [2.05, 1.85, 1.05], STRAW = {thorn: [3.7, 2.8, 1], thyme: [3, 2.5, 1.05]},
+  // Thorn not yet dry on a golden slope: yellow still, a shade deeper.
+  OCHRE = [3.2, 2.3, .7], MOST = {near: 600, far: 1200};
 let crowds, at = null; const cells = new Map();
 /* How a cushion of a golden slope has dried, by patches of neighbours: with grey burnet as straw and green thyme as olive, about a third of all cushions has each tone. */
 export const dried = (kind, x, y) => {
@@ -112,7 +114,7 @@ export const dried = (kind, x, y) => {
 };
 /* A plant of `patch` as it stands: place, turn, breadth, height and tint; each one a little drier or fresher. */
 export function stood([kind, x, y, r]) {
-  const i = Math.round(x * 9), j = Math.round(y * 9), l = .62 + .62 * hash(i, j, 91), q = hash(i, j, 92) - .5, gold = golden(x, y), dry = dried(kind, x, y), rest = kind === 'thorn' ? DULL : TONE[kind], full = (kind === 'thorn' || kind === 'thyme') && dry === 'straw' ? STRAW[kind] : kind === 'thorn' && dry === 'olive' ? DULL : TONE[kind], [a, b, c] = full.map((v, n) => v * gold + rest[n] * (1 - gold)), tall = {grass: 2, thistle: 1}[kind] ?? 1;
+  const i = Math.round(x * 9), j = Math.round(y * 9), l = .62 + .62 * hash(i, j, 91), q = hash(i, j, 92) - .5, gold = golden(x, y), dry = dried(kind, x, y), rest = kind === 'thorn' ? DULL : TONE[kind], full = (kind === 'thorn' || kind === 'thyme') && dry === 'straw' ? STRAW[kind] : kind === 'thorn' && dry === 'olive' ? OCHRE : TONE[kind], [a, b, c] = full.map((v, n) => v * gold + rest[n] * (1 - gold)), tall = {grass: 2, thistle: 1}[kind] ?? 1;
   return {kind, x, y, r, z: ground(x, y) - .03, v: Math.floor(hash(i, j, 93) * KINDS), turn: 6.2832 * hash(i, j, 94), wide: r, tall: r * tall * (.75 + .55 * hash(i, j, 95)), tint: new THREE.Color(a * l * (1 + .2 * q), b * l, c * l * (1 - .3 * q))};
 }
 const sown = new Map();

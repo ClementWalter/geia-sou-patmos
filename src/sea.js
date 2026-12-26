@@ -148,6 +148,10 @@ void main() {
   // Off Petra alone: green shallows, a band of turquoise, and beds that stay near black on it.
   if (petra > 0.0) { float green = petra * smoothstep(1.0, 6.0, d) * (1.0 - smoothstep(14.0, 28.0, d)), band = petra * smoothstep(12.0, 24.0, d) * (1.0 - smoothstep(42.0, 75.0, d));
     col = mix(col, col * vec3(0.8, 1.12, 0.82), green); col = mix(col, vec3(0.002, 0.2, 0.19) * light, 0.45 * band); col = mix(col, vec3(0.003, 0.022, 0.045) * light, 0.8 * beds); }
+  // The cove of Vagia is a deep, full blue a few strokes from its pebbles.
+  float vagia = (1.0 - smoothstep(220.0, 380.0, distance(p, vec2(900.0, 2960.0)))) * smoothstep(5.0, 28.0, d); if (vagia > 0.0) col = mix(col, vec3(0.001, 0.045, 0.17) * light, 0.6 * vagia);
+  // The bay of Psili Ammos: a broad, bright turquoise before the deep blue.
+  float psili = (1.0 - smoothstep(240.0, 340.0, distance(p, vec2(-1470.0, -4965.0)))) * smoothstep(8.0, 22.0, d) * (1.0 - smoothstep(130.0, 200.0, d)); if (psili > 0.0) col = mix(col, vec3(0.003, 0.25, 0.25) * light, 0.4 * psili);
   // Sky and coast in the mirror of the waves; the sky a little deeper in tint, as src/render.js shows it.
   vec3 R = reflect(-E, M); R.y = abs(R.y); vec3 mirror = skyAt(normalize(R + vec3(0.0, 0.01, 0.0))); mirror = max(mix(vec3(dot(mirror, vec3(0.2126, 0.7152, 0.0722))), mirror, 1.12), 0.0);
   if (fres > 0.03 && dist < 1200.0) { vec4 m = mirrored(here, normalize((viewMatrix * vec4(R, 0.0)).xyz)); mirror = mix(mirror, m.rgb, m.a); }

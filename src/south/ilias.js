@@ -2,11 +2,27 @@
 import * as THREE from 'three';
 import {V, ground, world, addSolid, inPoly, hash} from '../world.js';
 import {relaid} from '../roads.js';
+import {buildTufts} from '../plants.js';
 import {Heap, house, rect, limedWall, barrier, outcrop, rubble, strew, resample} from './shape.js';
 
 const LIME = 0xfcfaf4;
 // The dark weathered rock of the summit, and the tone of the walls beside the path: lime gone grey.
 const ROCK = 0x8a8781, GREY_LIME = 0xaaa293, GREY_STONE = [.56, .52, .46];
+// Where the view to Chora is photographed from, the way it looks (a unit vector), and the height it looks at 1080 m off.
+const EYE = [-2009, -2462], WAY = [.573, .819], AIM = [190, 1080];
+/* What stands in the foreground of that view: broken crags, most of them on the left, and the round dome of a dark bush.
+   Each mass is [metres ahead, metres to the right, top under the line of sight, half width]. */
+function foreground() {
+  const eye = ground(...EYE) + 1.7, at = (d, side) => [EYE[0] + WAY[0] * d + WAY[1] * side, EYE[1] + WAY[1] * d - WAY[0] * side];
+  const top = (d, drop) => eye - d * (eye - AIM[0]) / AIM[1] - drop;
+  // Small weathered blocks heaped on a mass, higher in its middle, so that its outline is jagged.
+  const rocks = [[44, -5.3, 2.1, 1.5], [46, -3.6, 2.8, 1.1], [44, 5.3, 1.7, .8]].flatMap(([d, side, drop, half], m) => Array.from({length: 26}, (_, i) => {
+    const u = 2 * hash(i, m, 41) - 1, deep = Math.floor(i / 9), r = .42 + .5 * hash(i, m, 42) + .25 * deep, tall = .65 + .7 * hash(i, m, 43), [x, y] = at(d + 1.6 * (hash(i, m, 44) - .5), side + u * half * (1 + .3 * deep));
+    return [x, y, r, tall, top(d, drop + .9 * deep + 1.1 * u * u + .3 * hash(i, m, 45)) - r * tall]; }));
+  // [metres ahead, metres to the right, top under the line of sight, radius]
+  const bushes = [[47, -.3, 1.7, 2.3], [46, -1.9, 2.5, 1.8], [46, 1.4, 2.4, 1.9], [45, -.4, 3, 2.2]].map(([d, side, drop, r]) => { const [x, y] = at(d, side); return [x, y, top(d, drop) - 1.1 * r, r, 'mastic', [.5, .58, .48]]; });
+  return {rocks, bushes};
+}
 // Level of the court, a step above the highest ground under it.
 let COURT = 0;
 // Feet of the two walls of the stair, from the car park to the door of the court.
@@ -70,6 +86,7 @@ export function build(scene) {
   chapel(h, wood); addSolid(NAVE, COURT + 4); h.build(scene);
   const around = [...strew(-1992, -2549, 11, 20, 2.1, 21), ...strew(-1976, -2550, 9, 14, 1.8, 22), ...strew(-2010, -2570, 6, 9, 1.1, 23), ...strew(-2027, -2590, 5, 8, 1.7, 24), ...strew(-2016, -2595, 6, 9, 1.9, 25), ...strew(-1990, -2592, 9, 12, 1.5, 26), ...strew(-1968, -2572, 8, 10, 1.4, 27), ...strew(-2038, -2580, 5, 7, 1.2, 28), ...strew(-1985, -2530, 14, 16, 2.2, 29), [-2006.2, -2491.9, 1.35, 1], [-2004.7, -2490, 1.4, .9], [-2008, -2492.6, .8, .7], [-2005, -2493.6, 1, .7], ...strew(-2001.5, -2496, 3, 5, 1.6, 30), ...strew(-2015.6, -2485.5, 2.4, 6, 1.9, 31), ...strew(-2007, -2520, 6, 10, 1.9, 32), ...strew(-2027, -2515, 4, 7, 1.7, 33)];
   outcrop(scene, 'ilias', around.filter(([x, y, r]) => top(x, y) === null && [...OUTER, ...INNER, ...YARD, ...resample(beside(1.75), 1), ...resample(beside(-1.75), 1), ...resample(PATH, 1)].every(([a, b]) => Math.hypot(a - x, b - y) > r * 1.3 + .3)), 'boulder', ROCK, true);
+  const front = foreground(); outcrop(scene, 'ilias view', front.rocks, 'boulder', ROCK, true); buildTufts(front.bushes);
 }
 // A nave lying east, its apse, a dome on a drum, the bell in its arch over the door.
 function chapel(h, wood) {

@@ -204,6 +204,15 @@ class FarKit extends Kit {
 
 // Walls of old Chora that look north and east over the slope: their windows stand in level rows, floor by floor.
 export const brow = (b, n) => b.chora && !b.church && !b.arch && b.y > -1640 && (n[1] > .35 || n[0] > .6);
+/* Lets the dark panes of limed walls tell the size of far houses: as built up to 600 m, twice as dark from 900 to 1200 m,
+   then paler, so that a town seen from a height does not sparkle. */
+function telling(m) {
+  if (m.userData.tells) return m; m.userData.tells = true; const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, r) => { compile(s, r); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (max(vColor.r, max(vColor.g, vColor.b)) < 0.2) { float far = length(vViewPosition);
+    diffuseColor.rgb *= (1.0 - 0.5 * smoothstep(600.0, 900.0, far) * (1.0 - smoothstep(1200.0, 1600.0, far))) * (1.0 + 1.5 * smoothstep(1300.0, 2200.0, far)); }`); };
+  m.customProgramCacheKey = () => key + ' tells'; return m;
+}
 // Whites of these fronts, from fresh lime to warm grey.
 const FRESH = [[1, 1, 1], [1, .995, .98], [.93, .935, .95], [.9, .875, .82], [.76, .73, .68]];
 
@@ -599,7 +608,7 @@ function* square(q, late) {
   const levels = {plaster: [], lit: []}; for (const name of ['plaster', 'lit']) for (const n of [0, 1]) { const at = [], index = []; for (const [a, z] of ranges) { const from = index.length; for (const i of name === 'lit' ? kit.sheet(name).i.slice(a[1], z[1]) : kit.level(n, a[0], z[0])) index.push(i); at.push([from, index.length]); yield; } levels[name].push({index: new Uint32Array(index), at}); yield; }
   const g = new THREE.Group(); g.userData.houses = 'far'; kit.meshes(g); for (const m of g.children) m.geometry.index.setUsage(THREE.DynamicDrawUsage); yield;
   const f = {x: q.x, y: q.y, level: 0, cells: q.cells, parts: g.children.map(m => ({m, levels: levels[m.name]}))}; mask(f); farCells.push(f); for (const c of q.cells) c.far = f;
-  for (const m of g.children) { fading(m.material); if (late) arrive(m); } panes(f); houses.add(g); buildFlowers(flowers); hung.push(...own); loose = []; jobs.delete(q); if (!jobs.size) for (const s of hung.splice(0)) addSolid(s.pts, s.z, s.base);
+  for (const m of g.children) { if (m.name === 'plaster') telling(m.material); fading(m.material); if (late) arrive(m); } panes(f); houses.add(g); buildFlowers(flowers); hung.push(...own); loose = []; jobs.delete(q); if (!jobs.size) for (const s of hung.splice(0)) addSolid(s.pts, s.z, s.base);
 }
 // All far squares of a chunk at once.
 export function buildHouses(c) { const X = c.cx * world.chunk, Y = c.cy * world.chunk; c.flowers = []; for (const q of farJobs()) if (q.x > X && q.x < X + world.chunk && q.y > Y && q.y < Y + world.chunk) for (const _ of q.work()); return houses; }

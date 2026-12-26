@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as ahead from '../ahead.js';
 import {Kit, rect, round} from '../kit.js';
+import {buildTufts} from '../plants.js';
 import {fieldstone, frame, corners, raise, nearby, cross} from '../blocks.js';
 import {ground, onRoad, addSolid, inPoly, ramp, hash} from '../world.js';
 
@@ -47,8 +48,8 @@ export function top(x, y) {
   const u = x + 1646.9, v = y + 1007.9, a = -.37 * u + .929 * v, b = .929 * u + .37 * v; const low = rim(a); if (a < -7 || a > 14.2 || b < low || b > .3) return null;
   const g = ground(x, y), end = a + 3.8, far = end > 12 ? 1 : 0, wave = far && 2.6 * (drift(b / 2.3, a / 3, 0, 89) - .5) + 1.1 * (drift(b / .8, a / .9, 0, 90) - .5), other = far && 2.4 * (drift(b / 1.6, a / 2, 3, 91) - .5), fall = Math.min(ramp(18, 17.1, end), .5 * ramp(16.6, 14.6, end + wave) + .3 * ramp(17.1, 16.3, end + other) + .2 * ramp(18, 16.2, end - .5 * wave)), edge = ramp(-7, -3, a) * fall * ramp(low, low + 3 - 1.6 * ramp(2.5, 5, a), b), clear = Math.max(ramp(-.3, -1.6, b), ramp(11, 13, a));
   // Broad humps with rounded shoulders, a ledge, weathered pits, and joints running across the rock.
-  const w = a + .7 * Math.sin(b * .9) + .3 * Math.sin(b * 2.3), hump = .95 * (.55 * ramp(2.6, 8, w) + .45 * ramp(6.6, 9, w)) * ramp(13.6, 11.4, w) * ramp(-9, -6.6, b) * ramp(-.6, -2.6, b), ledge = .32 * ramp(-4.1, -4.5, b + .5 * Math.sin(a * .8)) * ramp(7.5, 6, a), pit = Math.abs(Math.sin(a * 1.7 + 1.1 * Math.sin(b * 1.9))) * Math.abs(Math.sin(b * 2.1 + .8 * Math.sin(a * 2.3)));
-  const cracks = joints(a, b), z = SILL - .1 + hump - ledge - 1.4 * ramp(10.8, 13.6, a) + clear * (.16 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) + .07 * (Math.abs(Math.sin(a * 2.9 + 1.9 * Math.sin(b * 2.3))) - .6) + .035 * (Math.abs(Math.sin(b * 7.3 + 2.1 * Math.sin(a * 4.7))) - .6) - cracks);
+  const w = a + .7 * Math.sin(b * .9) + .3 * Math.sin(b * 2.3), hump = .3 * (.55 * ramp(2.6, 8, w) + .45 * ramp(6.6, 9, w)) * ramp(13.6, 11.4, w) * ramp(-9, -6.6, b) * ramp(-.6, -2.6, b), ledge = .32 * ramp(-4.1, -4.5, b + .5 * Math.sin(a * .8)) * ramp(7.5, 6, a), pit = Math.abs(Math.sin(a * 1.7 + 1.1 * Math.sin(b * 1.9))) * Math.abs(Math.sin(b * 2.1 + .8 * Math.sin(a * 2.3)));
+  const cracks = joints(a, b), z = SILL - .1 + hump - ledge - 1.4 * ramp(10.8, 13.6, a) + clear * (.07 * (pit - .4) + .035 * Math.sin(a * 5.1 + b * 3.3) * Math.sin(b * 6.1 - a * 2.2) + .03 * (Math.abs(Math.sin(a * 2.9 + 1.9 * Math.sin(b * 2.3))) - .6) + .035 * (Math.abs(Math.sin(b * 7.3 + 2.1 * Math.sin(a * 4.7))) - .6) - cracks);
   // Where the slope rises above that level the rock is a worn skin over it.
   const skin = .05 + .13 * pit * ramp(-6.5, -9, b) - .3 * cracks; return g + edge * Math.max(.02, skin, z - g) - .25 * (1 - ramp(0, .12, edge));
 }
@@ -123,7 +124,13 @@ function stains() {
   const m = new THREE.Mesh(G, new THREE.MeshStandardMaterial({map, transparent: true, depthWrite: false, roughness: 1, side: THREE.DoubleSide})); m.name = 'stains'; m.receiveShadow = true; return m;
 }
 
+// Red clumps down the north flank of the rock, where it falls towards the harbour: [a, b, radius].
+// A wide loose shrub of big leaves along the foot of the wall by the dome, its top uneven: [a, b, radius, height].
+const SHRUB = [[14.9, -.7, 1.55, 2.05], [12.9, -.6, 1.65, 2.15], [11.4, -.6, 1.1, 1.55]];
+const CLUMPS = [[12.4, -3.2, .75], [12.6, -5, .8], [12.9, -6.8, .8], [13.1, -9, .7]];
 export function build(scene) {
+  buildTufts(CLUMPS.map(([a, b, r]) => { const [x, y] = L(a, b); return [x, y, top(x, y) ?? ground(x, y), r, 'bougainvillea', [.85, .7, .2]]; }));
+  buildTufts(SHRUB.map(([a, b, r, high]) => [...L(a, b), SILL - 1.3, r, 'fig', [.8, .9, .7], high]));
   const kit = new Kit(), near = new Kit(), group = new THREE.Group(); group.name = 'cave';
   raise(kit, near, L, VOLUMES, {wall: 'limewash', col: lime, stone: 'trachyte'}); for (const v of VOLUMES) addSolid(v.pts, v.roof + (v.parapet ?? .4)); rock(kit); apron(kit); rubble(kit); group.add(stains());
   for (const v of VOLUMES.slice(0, 5)) coping(kit, v.b[0], ...v.a, v.roof + (v.parapet ?? .4));

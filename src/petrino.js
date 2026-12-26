@@ -6,11 +6,14 @@ import {B3, CY} from './parts.js';
 import {fading} from './fade.js';
 import {Kit} from './build.js';
 import {light} from './sky.js';
+import {indoors} from './indoors.js';
 import {rubble} from './shops.js';
 import index from '../assets/tex/index.js';
 
 const soft = coat.clone(); soft.onBeforeCompile = coat.onBeforeCompile; soft.name = 'cafe'; fading(soft);
-const WOOD = 0x593321, DARK = 0x2c1a11, IRON = 0x3a3b3d, BOTTLES = [0x2f5d3a, 0x6b3410, 0xc9b25a, 0xbfd3d6, 0x7a1f1f, 0x223a5c];
+const WOOD = 0x593321, DARK = 0x2c1a11, IRON = 0x3a3b3d, GLASS = [0x5a2c0e, 0x6b3410, 0x23482a, 0x2f5d3a, 0xc4d6d8, 0xd5e2e2];
+// Shapes of bottle: [radius, height of the body, of the neck, sides]: wine, a square spirit, a squat one, a tall slim one.
+const SHAPES = [[.034, .16, .08, 9], [.041, .15, .04, 4], [.046, .11, .045, 10], [.026, .18, .08, 8]];
 const SMALL = .8;
 // Over the bar: the cages' places from its left end, and their height.
 const CAGES = [.55, 1.65, 2.75], HUNG = 2.3;
@@ -38,7 +41,7 @@ const veil = fading(new THREE.MeshBasicMaterial({vertexColors: true, blending: T
 function thrown(geo, share) {
   const p = geo.attributes.position, c = [];
   for (let i = 0; i < p.count; i++) { const k = share(p.getX(i), p.getY(i)); c.push(AMBER.r * k, AMBER.g * k, AMBER.b * k); }
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); const m = new THREE.Mesh(geo, veil); m.onBeforeRender = () => veil.color.setScalar(.45 + .55 * light.night); return m;
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); const m = new THREE.Mesh(geo, veil); m.onBeforeRender = () => veil.color.setScalar(.45 + .55 * Math.max(light.night, light.sunset)); return m;
 }
 // A round pool of radius r, brightest in its middle; a band w by h, brightest along its upper edge.
 const pool = (r, strength) => thrown(new THREE.RingGeometry(0, r, 40, 10), (x, y) => strength * Math.max(0, 1 - (x * x + y * y) / (r * r)) ** 2);
@@ -54,7 +57,7 @@ function chair(put, x, z, turn) {
 
 /* The room as a group on the axes of its front: x along it, y up from the floor, z out to the street. `P` is the plan of roomplan.petrino. */
 export function furnishCafe(P, tints) {
-  const g = new THREE.Group(), parts = [], put = (...p) => parts.push(p), lit = [], shine = (geo, col, x, y, z) => lit.push([geo, col, 'matte', x, y, z]), [u0, u1, w, depth] = P.room, C = P.ceiling - P.floor, mid = (u0 + u1) / 2, W = u1 - u0, D = depth - w;
+  const g = new THREE.Group(), parts = [], put = (...p) => parts.push(p), warm = {at: [], warm: {value: 0}, made: new Map()}, lit = [], shine = (geo, col, x, y, z) => lit.push([geo, col, 'matte', x, y, z]), [u0, u1, w, depth] = P.room, C = P.ceiling - P.floor, mid = (u0 + u1) / 2, W = u1 - u0, D = depth - w;
   // Shell: textured as the front outside, in the frame of the door.
   const shell = new THREE.Group(), k = new Kit(), add = (name, geo, tint, x, y, z, o) => k.add(name, geo, tint, x, y, z, o), box3 = (name, W2, H, D2, tint, x, y, z) => add(name, new THREE.BoxGeometry(W2, H, D2), tint, x, y, z);
   k.at(...P.door, P.floor, Math.atan2(P.d[1], P.d[0]), () => {
@@ -88,13 +91,15 @@ export function furnishCafe(P, tints) {
   { const [a, b, v0, v1, H] = P.things.bar, x = (a + b) / 2, z = -(v0 + v1) / 2; put(B3(b - a, H - .1, v1 - v0 - .1), WOOD, 'wood', x, (H - .1) / 2, z); put(B3(b - a + .1, .1, v1 - v0 + .1), DARK, 'wood', x, H - .05, z);
     for (let k = 0; k < 8; k++) for (let j = 0; j < 3; j++) put(B3((b - a) / 8 - .08, .24, .02), 0x6e4128, 'wood', a + (k + .5) * (b - a) / 8, .2 + j * .27, -v0 + .06);
     shine(B3(b - a - .1, .012, .015), 0xe8b275, x, H - .106, -v0 + .075);
-    { const m = band(b - a - .1, .42, .5); m.position.set(x, H - .32, -v0 + .073); g.add(m); }
+    { const m = band(b - a - .1, .42, .68); m.position.set(x, H - .32, -v0 + .073); g.add(m); }
     // Patterned splashback; shelves of bottles up the wall under a stone arch, each lit from beneath, a small window in their middle.
     const splash = tiles(b - a, .46); splash.position.set(x, 1.3, -depth + .05); g.add(splash);
     for (let r = 0; r < 4; r++) { const y = 1.53 + r * .33, half = (b - a) / 2 - [0, 0, .2, .55][r];
       for (const [from, to] of r === 1 || r === 2 ? [[x - half, x - .4], [x + .4, x + half]] : [[x - half, x + half]]) { const long = to - from, mid = (from + to) / 2, n = Math.round(long / .105);
-        put(B3(long, .03, .22), DARK, 'wood', mid, y, -depth + .14); shine(B3(long - .04, .012, .012), 0xe8b275, mid, y - .02, -depth + .245); const m = band(long - .04, .27, .62); m.position.set(mid, y - .15, -depth + .065); g.add(m);
-        for (let k = 0; k < n; k++) if (hash(k, r, 91) < .92) { const h = .15 + .06 * hash(k, r, 92), X = from + (k + .5) * long / n; put(CY(.035, .035, h, 7), BOTTLES[Math.floor(hash(k, r, 93) * BOTTLES.length)], 'glass', X, y + h / 2 + .015, -depth + .15); put(CY(.012, .016, .05, 5), 0x221c18, 'matte', X, y + h + .04, -depth + .15); } } }
+        put(B3(long, .03, .22), DARK, 'wood', mid, y, -depth + .14); shine(B3(long - .04, .012, .012), 0xe8b275, mid, y - .02, -depth + .245); const m = band(long - .04, .27, .83); m.position.set(mid, y - .15, -depth + .065); g.add(m);
+        for (let k = 0; k < n; k++) if (hash(k, r, 91) < .92) { const [rad, body, neck, sides] = SHAPES[Math.floor(hash(k, r, 92) * SHAPES.length)], X = from + (k + .5) * long / n, Z = -depth + .15, top = y + .015 + body;
+          put(CY(rad, rad, body, sides), GLASS[Math.floor(hash(k, r, 93) * GLASS.length)], 'glass', X, y + .015 + body / 2, Z, 0, sides === 4 ? Math.PI / 4 : 0); put(CY(.011, rad * .8, .025, sides), 0x2a2018, 'glass', X, top + .012, Z); put(CY(.011, .012, neck, 6), 0x221c18, 'matte', X, top + .024 + neck / 2, Z);
+          if (hash(k, r, 94) < .5) put(CY(rad + .002, rad + .002, body * .4, sides), 0xe8dfc8, 'matte', X, y + .015 + body * .45, Z, 0, sides === 4 ? Math.PI / 4 : 0); } } }
     { const y = 2.18, Z = -depth + .1; shine(B3(.6, .6, .01), 0xbcd4e6, x, y, Z - .03); for (const o of [-.31, 0, .31]) put(B3(.05, .66, .05), DARK, 'wood', x + o, y, Z); for (const o of [-.31, 0, .31]) put(B3(.67, .05, .05), DARK, 'wood', x, y + o, Z); }
     // The espresso machine at the left end, its working face to the room: two heads with their handles over a drip tray.
     { const m = a + .46, steel = 0xcfd2d4; put(B3(.68, .42, .2), steel, 'steel', m, H + .21, z - .11); for (const o of [-.32, .32]) put(B3(.04, .42, .22), steel, 'steel', m + o, H + .21, z + .09);
@@ -115,7 +120,7 @@ export function furnishCafe(P, tints) {
     for (const o of CAGES) { const x = a + o; put(CY(.009, .009, C - y - .36, 5), iron, 'steel', x, (C + y + .36) / 2, z); for (const h of [-.36, .1, .36]) put(new THREE.TorusGeometry(h > .2 ? .22 : .34, .016, 4, 18).rotateX(Math.PI / 2), iron, 'steel', x, y + h, z);
       for (let k = 0; k < 8; k++) { const q = k * Math.PI / 4; put(CY(.011, .011, .48, 4), iron, 'steel', x + .34 * Math.cos(q), y - .13, z + .34 * Math.sin(q)); put(CY(.011, .011, .29, 4), iron, 'steel', x + .28 * Math.cos(q), y + .23, z + .28 * Math.sin(q), .42 * Math.sin(q), 0, -.42 * -Math.cos(q)); }
       for (let k = 0; k < 7; k++) { const q = k * Math.PI / 3, r = k < 6 ? .19 : 0, X = x + r * Math.cos(q), Z = z + r * Math.sin(q), Y = y - .1 + (k < 6 ? 0 : .14); put(CY(.016, .016, .17, 6), 0xf6efdd, 'enamel', X, Y - .08, Z); shine(new THREE.SphereGeometry(.023, 8, 6).scale(1, 1.8, 1), 0xffb948, X, Y + .04, Z); }
-      const up = pool(.85, .42); up.rotation.x = Math.PI / 2; up.position.set(x, C - .14, z); const down = pool(.55, .3); down.rotation.x = -Math.PI / 2; down.position.set(x, H + .012, z - .1); g.add(up, down); } }
+      const down = pool(.55, .3); down.rotation.x = -Math.PI / 2; down.position.set(x, H + .012, z - .1); g.add(down); warm.at.push(V(...P.at(a + o, (v0 + v1) / 2 - .15), P.floor + y)); } }
   // The mirror in its dark frame and the rusty star sign, on the back wall above the stair's rail.
   { const B = -depth + .09, X = u1 - .7; put(B3(.7, .95, .06), DARK, 'wood', X, 2.25, B); put(B3(.54, .79, .03), 0x8fa0a8, 'chrome', X, 2.25, B + .035);
     const x = u1 - 1.5; put(CY(.24, .24, .03, 24), 0x8d3b22, 'matte', x, 2.52, B, Math.PI / 2); for (let k = 0; k < 5; k++) put(B3(.04, .32, .012), 0xd9c9b0, 'matte', x, 2.52, B + .025, 0, 0, k * Math.PI / 5); }
@@ -123,6 +128,9 @@ export function furnishCafe(P, tints) {
   for (const [a, b, v0, v1] of [P.things.front, P.things.rear]) { const x = a + .45, z = -(v0 + v1) / 2; put(CY(.34, .34, .05, 20), 0x6e4a2c, 'wood', x, .72, z); put(CY(.03, .03, .7, 8), IRON, 'steel', x, .36, z); put(CY(.2, .2, .03, 14), IRON, 'steel', x, .03, z); chair(put, x + .9, z, -Math.PI / 2); chair(put, x, z + .6, 0); }
     // Four small round tables along the far wall, a chair at each.
   { const [, b, v0, v1] = P.things.far; for (let k = 0; k < 4; k++) { const x = b - .32, z = -(v0 + .3 + k * (v1 - v0 - .6) / 3); put(CY(.27, .27, .04, 18), 0x8a4a26, 'wood', x, .72, z); put(CY(.025, .025, .7, 8), IRON, 'steel', x, .36, z); put(CY(.17, .17, .03, 14), IRON, 'steel', x, .03, z); chair(put, x - .66, z, Math.PI / 2); if ((v1 - v0 - .6) / 3 > 1.2) chair(put, x, z + .6, 0); } }
-  const solid = new THREE.Mesh(cast(parts), soft); solid.receiveShadow = true; g.add(solid, new THREE.Mesh(cast(lit), glow));
-  g.position.copy(V(...P.door, P.floor)); g.rotation.y = Math.atan2(P.d[1], P.d[0]); shell.add(g); return shell;
+  const solid = new THREE.Mesh(cast(parts), soft); solid.receiveShadow = true; g.add(solid);
+  g.position.copy(V(...P.door, P.floor)); g.rotation.y = Math.atan2(P.d[1], P.d[0]); shell.add(g);
+  // Warmer as it gets dark: the strength follows the night.
+  solid.onBeforeRender = () => { warm.warm.value = .15 + 1.2 * Math.max(light.night, light.sunset); };
+  indoors(shell, warm); g.add(new THREE.Mesh(cast(lit), glow)); return shell;
 }

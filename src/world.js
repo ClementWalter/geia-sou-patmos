@@ -188,6 +188,8 @@ export function craggy(x, y) {
   let wild = 0; for (const [a, b, r] of hills) wild = Math.max(wild, ramp(r, r * .6, Math.hypot(a - x, b - y)));
   return Math.max(bare, ramp(.1, .3, s) * Math.max(wild * (.3 + .4 * patch), ramp(.15, .9, out), .45 * ramp(.6, .9, patch) * (1 - ramp(0, .3, terraced(x, y)))));
 }
+// The tilled valley between Profitis Ilias and Chora, an oval [x, y, half width, half height]: fields by terrace, dark trees.
+export const VALE = [-1700, -2050, 430, 450];
 // Matter of the ground, by its rank in the array textures.
 const SOIL = 0, GRASS = 1, CLIFF = 2, COAST = 3, SAND = 4, PEBBLES = 5, PAVE = 6; let stuff;
 const RANKS = `const float SOIL = ${SOIL}.0, GRASS = ${GRASS}.0, CLIFF = ${CLIFF}.0, COAST = ${COAST}.0, SAND = ${SAND}.0, PEBBLES = ${PEBBLES}.0, PAVE = ${PAVE}.0;`;
@@ -319,6 +321,19 @@ ${world.rugged.filter(w => !w[3]).map(([x, y, r]) => `  untilled = max(untilled,
   // Hillsides in steps, from afar: the shaded face of each wall, and straw on the tread above it.
   float up = (fract(lv + 0.5) - 0.5) * ${RISE.toFixed(1)}, sharp = max(0.12, px * slope); c = mix(c, c * vec3(1.3, 1.22, 1.0), steps * 0.8 * (0.3 + 0.7 * kept) * (1.0 - smoothstep(0.6, 1.7, up)) * step(0.0, up));
   c = mix(c, vec3(0.05, 0.043, 0.032) * (0.6 + 0.8 * n2), steps * smoothstep(60.0, 200.0, d) * (1.0 - smoothstep(0.5 - sharp, 0.5 + sharp, abs(up + 0.3))) * 0.75 * kept);
+  // The valley below Profitis Ilias: each terrace its own field of brown earth or dry grass, a thin broken wall at its lip.
+  float vale = (1.0 - smoothstep(0.75, 1.0, length((q - vec2(${VALE[0].toFixed(1)}, ${VALE[1].toFixed(1)})) / vec2(${VALE[2].toFixed(1)}, ${VALE[3].toFixed(1)})))) * open;
+  if (vale > 0.0) { float row = floor(lv + 0.5), f = nn(q * 0.028 + row * 5.3), thin = max(0.1, 0.5 * fwidth(vP.y));
+    vec3 field = mix(vec3(0.225, 0.14, 0.062), vec3(0.115, 0.08, 0.04), smoothstep(0.4, 0.6, f)); field = mix(field, vec3(0.28, 0.19, 0.088), smoothstep(0.62, 0.72, nn(q * 0.05 + row * 11.0)));
+    c = mix(c, field * (0.65 + 0.7 * n2), 0.75 * vale);
+    float wall = vale * smoothstep(0.03, 0.09, slope) * smoothstep(0.42, 0.62, 0.6 * nn(q1 * 0.09 + row * 3.0) + 0.4 * nn(q2 * 0.3));
+    c = mix(c, vec3(0.25, 0.19, 0.13) * (0.6 + 0.8 * n2), 0.8 * wall * (1.0 - smoothstep(thin, 2.0 * thin, abs(up))));
+    c *= 1.0 - 0.45 * wall * (1.0 - smoothstep(thin, 2.0 * thin, abs(up + 2.0 * thin)));
+    // Olive scrub gathered along the walls, in strips that come and go.
+    float scrub = vale * smoothstep(0.03, 0.09, slope) * smoothstep(0.5, 0.64, 0.55 * nn(q1 * 0.055 + row * 7.0) + 0.45 * nn(q2 * 0.45));
+    c = mix(c, vec3(0.045, 0.058, 0.024) * (0.6 + 0.9 * n2), 0.85 * scrub * (1.0 - smoothstep(0.45, 0.9, abs(up - 0.6)))); }
+  // Between the houses of a town seen from afar lies their shade, not pale ground.
+  c *= 1.0 - 0.45 * vTown.x * smoothstep(350.0, 800.0, d);
   // Bare rock on steep ground and along the water: ochre by the sea, grey-pink above.
   float sea = 1.0 - smoothstep(25.0, 80.0, vTown.y + 40.0 * (n0 - 0.5)), rocky = open * max(smoothstep(0.5, 0.72, slope + 0.4 * (n1 - 0.5) + 0.9 * vCrag * smoothstep(0.45, 0.6, uneven)), sea * smoothstep(0.3, 0.5, slope + 0.3 * (n1 - 0.5)));
   rocky = max(rocky, open * (1.0 - smoothstep(3.0, 9.0, vTown.y + 5.0 * n1)) * (1.0 - smoothstep(2.0, 5.0, vTown.w)));

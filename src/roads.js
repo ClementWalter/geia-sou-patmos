@@ -1,6 +1,6 @@
 // Roads, lanes, steps and the walls along them, laid on the relief. Local metres, x east, y north, z up.
 import * as THREE from 'three';
-import {cellKey, nearSeg, world, ground, shore, beach, town, blocked, addSolid, segDist, inPoly, hash, ramp} from './world.js';
+import {cellKey, nearSeg, world, ground, shore, beach, town, blocked, addSolid, segDist, inPoly, hash, ramp, VALE} from './world.js';
 import {matter} from './materials.js';
 import {reindex} from './spare.js';
 
@@ -274,7 +274,7 @@ export function raiseWalls() {
 const MATTER = {verge: ['gravel', {tint: 0xe8e0d4, scale: 1.5, relief: .5}], earth: ['gravel', {scale: 1.5, relief: .5}], tar: ['asphalt', {tint: 0xb5b0ab}], stone: ['paving', {}], flags: ['flags', {}], slabs: ['ashlar', {tint: 0xf2e9dc, scale: 1.4}], kalderimi: ['kalderimi', {tint: 0xdfe3dc}], wall: ['fieldstone', {}]};
 const cover = (k, upright) => matter(MATTER[k][0], {...MATTER[k][1], world: true, worn: true, relief: MATTER[k][1].relief ?? (upright ? .99 : 1)});
 // Seen from afar: over the coarser ground there, stains of the tar too wide to show as a pattern.
-const farCover = k => matter(MATTER[k][0], {...MATTER[k][1], world: true, worn: true, pull: .012, ...(k === 'tar' ? {scale: 17} : {})});
+const farCover = (k, vale) => matter(MATTER[k][0], {...MATTER[k][1], world: true, worn: true, pull: .012, ...(k === 'tar' ? {scale: 17} : {}), ...(vale ? {tint: 0xf2e6c8} : {})});
 // Roads touching a square, by their extent.
 const touching = (x0, y0, s) => world.roads.filter(r => {
   if (!r.box) { const b = r.box = [1e9, -1e9, 1e9, -1e9]; for (let k = 0; k < r.p.length; k += 2) { b[0] = Math.min(b[0], r.p[k]); b[1] = Math.max(b[1], r.p[k]); b[2] = Math.min(b[2], r.p[k + 1]); b[3] = Math.max(b[3], r.p[k + 1]); } }
@@ -329,14 +329,16 @@ export function buildRoads(c) {
   ready(); const s = world.chunk, x0 = c.cx * s, y0 = c.cy * s, B = {};
   for (const r of touching(x0, y0, s)) {
     if (r.cover === 'sand') continue;
-    const pts = pace(r, 5), b = B[skin(r)] ||= Object.assign(new Strip(), {tiles: new Map()}); let last = null;
+    // In the tilled valley the ways seen from afar are narrow and pale beige.
+    const vale = Math.hypot((r.p[0] - VALE[0]) / VALE[2], (r.p[1] - VALE[1]) / VALE[3]) < 1, key = skin(r) + (vale ? ':vale' : ''), half = r.width / 2 * (vale ? .55 : 1);
+    const pts = pace(r, 5), b = B[key] ||= Object.assign(new Strip(), {tiles: new Map()}); let last = null;
     pts.forEach((o, k) => {
-      const q = pts[k + 1] || o, first = [-1, 1].map(e => { const x = o.x + o.nx * e * r.width / 2, y = o.y + o.ny * e * r.width / 2; return b.point(x, y, over(x, y, q.x - o.x, q.y - o.y) + LIFT[r.cover] + .08, [9, 0, 0]); })[0], p = pts[k - 1];
+      const q = pts[k + 1] || o, first = [-1, 1].map(e => { const x = o.x + o.nx * e * half, y = o.y + o.ny * e * half; return b.point(x, y, over(x, y, q.x - o.x, q.y - o.y) + LIFT[r.cover] + .08, [9, 0, 0]); })[0], p = pts[k - 1];
       if (last !== null && !(r.cover === 'earth' && sandy(o.x, o.y)) && p.x >= x0 && p.x < x0 + s && p.y >= y0 && p.y < y0 + s) { const t = Math.floor(p.x / TILE) + '_' + Math.floor(p.y / TILE); if (!b.tiles.has(t)) b.tiles.set(t, []); b.i = b.tiles.get(t); b.join(first, last, 2); }
       last = first;
     });
   }
-  return Object.entries(B).filter(([, b]) => b.tiles.size).map(([k, b]) => { b.i = [...b.tiles.values()].flat(); const m = b.mesh(farCover(k)); m.userData.tiles = b.tiles; return m; });
+  return Object.entries(B).filter(([, b]) => b.tiles.size).map(([k, b]) => { b.i = [...b.tiles.values()].flat(); const m = b.mesh(farCover(...k.split(':'))); m.userData.tiles = b.tiles; return m; });
 }
 // Full roads around the walker, plain bands elsewhere; the nearest squares are built first.
 const shown = new Map(), works = new Map(), SLICE = 5;

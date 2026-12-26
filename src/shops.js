@@ -208,30 +208,37 @@ export function rubble(k, {width, tall, holes = [], tints, seed = 71, apart = fa
   for (const [a, b, c, d] of holes) sheet.holes.push(new THREE.Path([[a, c], [a, d], [b, d], [b, c]].map(([u, h]) => new THREE.Vector2(Math.min(width - .01, Math.max(.01, u)), Math.min(tall - .01, Math.max(.01, h))))));
   k.add('plaster', new THREE.ShapeGeometry(sheet), apart ? LIMEWASH : MORTAR, 0, 0, .004);
 }
-// Single stones bedded in white plaster: rounded, flat, wider than high, of very different sizes, close beside each other near the floor,
-// some thinly limed over.
+// Stones bedded in white plaster, in rough courses: wider than high, of uneven sizes, close together, some thinly limed over,
+// the plaster drawn over their edges.
 function bedded(k, {width, tall, gaps, tints, seed}) {
-  const stones = [], white = new THREE.Color(LIMEWASH);
-  [.19, .13, .085, .055].forEach((r, pass) => { for (let n = 0, tries = Math.ceil(width * tall * [2, 5, 9, 9][pass]); n < tries; n++) {
-    const u = width * hash(n, pass, seed), h = tall * hash(n, pass + 9, seed), a = r * (.75 + .5 * hash(n, pass + 17, seed)), b = a * (.48 + .28 * hash(n, pass + 23, seed)), joint = h < .7 ? .025 : .075;
-    if (gaps.some(([x0, x1, y0, y1]) => u > x0 - a * .5 && u < x1 + a * .5 && h > y0 - b * .5 && h < y1 + b * .5)) continue;
-    if (stones.some(q => Math.hypot((q.u - u) / (q.a + a + joint), (q.h - h) / (q.b + b + joint)) < 1)) continue;
-    stones.push({u, h, a, b});
-  } });
-  stones.forEach((q, i) => {
-    let P = Array.from({length: 12}, (_, v) => { const t = (v + .4 * hash(i, v, seed + 1)) * Math.PI / 6, c = Math.cos(t), s = Math.sin(t), R = .85 + .3 * hash(i, v, seed + 2);
-      return [q.u + q.a * R * Math.sign(c) * Math.abs(c) ** .7, q.h + q.b * R * Math.sign(s) * Math.abs(s) ** .7]; });
-    P = cut(cut(cut(cut(P, [-1, 0], 0), [1, 0], width), [0, -1], 0), [0, 1], tall);
-    for (const [a, b, c, d] of gaps) { const off = [a - q.u, q.u - b, c - q.h, q.h - d], side = off.indexOf(Math.max(...off)); if (off[side] < q.a * 1.3) P = cut(P, ...[[[1, 0], a], [[-1, 0], -b], [[0, 1], c], [[0, -1], -d]][side]); }
-    if (P.length < 3 || Math.abs(area(P)) < .002) return;
-    const c = P.reduce((m, p) => [m[0] + p[0] / P.length, m[1] + p[1] / P.length], [0, 0]), N = P.length, pos = [], idx = [];
-    for (const [f, d] of [[1, .0045], [.82, .011]]) for (const p of P) pos.push(c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f, d);
-    pos.push(c[0], c[1], .012);
-    for (let v = 0; v < N; v++) { const a = v, b = (v + 1) % N; idx.push(a, b, a + N, b, b + N, a + N, a + N, b + N, 2 * N); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const flat = g.toNonIndexed(); flat.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(flat.attributes.position.count * 2), 2));
-    const limed = hash(i, 5, seed) < .35 ? .25 + .3 * hash(i, 6, seed) : 0;
-    k.add('sandstone', flat, sand(new THREE.Color(tints[Math.floor(hash(i, 4, seed) * tints.length)]).lerp(white, limed)));
-  });
+  const white = new THREE.Color(LIMEWASH), mesh = (pos, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const flat = g.toNonIndexed(); flat.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(flat.attributes.position.count * 2), 2)); return flat; };
+  let i = 0;
+  for (let row = 0, base = .02; base < tall - .08; row++) {
+    const course = .15 + .17 * hash(row, 1, seed);
+    for (let u = .14 * hash(row, 2, seed); u < width - .08; i++) {
+      const wide = Math.min(width - u, .1 + .42 * hash(i, 3, seed) ** 1.4), joint = .01 + .05 * hash(i, 4, seed), high = course * (.55 + .75 * hash(i, 5, seed)), cu = u + wide / 2, ch = base + course / 2 + .13 * (hash(i, 6, seed) - .5); u += wide + joint;
+      if (hash(i, 7, seed) < .08) continue;
+      const small = wide < .2, corners = small ? 7 : 9;
+      let P = Array.from({length: corners}, (_, v) => { const t = (v + .5 * hash(i, v, seed + 1)) * 2 * Math.PI / corners, c = Math.cos(t), e = Math.sin(t), R = .72 + .48 * hash(i, v, seed + 2), round = .65 + .35 * hash(i, 13, seed);
+        return [cu + wide / 2 * R * Math.sign(c) * Math.abs(c) ** round, ch + high / 2 * R * Math.sign(e) * Math.abs(e) ** round]; });
+      P = cut(cut(cut(cut(P, [-1, 0], 0), [1, 0], width), [0, -1], 0), [0, 1], tall);
+      for (const [x0, x1, y0, y1] of gaps) { if (cu + wide / 2 < x0 || cu - wide / 2 > x1 || ch + high / 2 < y0 || ch - high / 2 > y1) continue; const off = [x0 - cu, cu - x1, y0 - ch, ch - y1], side = off.indexOf(Math.max(...off)); P = cut(P, ...[[[1, 0], x0], [[-1, 0], -x1], [[0, 1], y0], [[0, -1], -y1]][side]); }
+      if (P.length < 3 || Math.abs(area(P)) < .004) continue;
+      const c = P.reduce((m, p) => [m[0] + p[0] / P.length, m[1] + p[1] / P.length], [0, 0]), N = P.length, at = (p, f, d) => [c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f, d];
+      const face = P.flatMap(p => at(p, .9, .009)), rim = [...P.flatMap(p => at(p, 1.04, .0045)), ...P.flatMap((p, v) => at(p, .68 + .24 * hash(i, v, seed + 8), .0115))];
+      const limed = hash(i, 9, seed) < .3 ? .2 + .3 * hash(i, 10, seed) : 0;
+      k.add('sandstone', mesh([...face, ...at(c, 1, .011)], P.flatMap((_, v) => [v, (v + 1) % N, N])), sand(new THREE.Color(tints[Math.floor(hash(i, 11, seed) * tints.length)]).lerp(white, limed)));
+      if (!small) k.add('plaster', mesh(rim, P.flatMap((_, v) => { const w = (v + 1) % N; return [v, w, v + N, w, w + N, v + N]; })), LIMEWASH);
+    }
+    // Chips of stone lie between this course and the next.
+    for (let u = .1 * hash(row, 14, seed), j = 0; u < width - .1; u += .14 + .3 * hash(row, j, seed + 3), j++) {
+      const r = .022 + .03 * hash(row, j, seed + 4), cu = u + r, ch = base + course + .02;
+      if (ch + r > tall || gaps.some(([x0, x1, y0, y1]) => cu + r > x0 && cu - r < x1 && ch + r > y0 && ch - r < y1)) continue;
+      const chip = Array.from({length: 6}, (_, v) => { const t = (v + .6 * hash(row * 31 + j, v, seed + 5)) * Math.PI / 3, R = r * (.7 + .6 * hash(row * 31 + j, v, seed + 6)); return [cu + 1.3 * R * Math.cos(t), ch + R * Math.sin(t), .013]; });
+      k.add('sandstone', mesh([...chip.flat(), cu, ch, .015], chip.flatMap((_, v) => [v, (v + 1) % 6, 6])), sand(new THREE.Color(tints[(row + j) % tints.length])));
+    }
+    base += course + .02 + .03 * hash(row, 12, seed);
+  }
 }
 // Wooden gallery: a white slab on stone brackets, turned posts, a board with a zigzag along its foot.
 function gallery(k, {u, h, w, deep, tint}, stone) {

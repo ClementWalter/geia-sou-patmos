@@ -38,7 +38,10 @@ export function stones(i, j, full = FULL) {
     const x = x0 + CELL * hash(i, j, 7 * k), y = y0 + CELL * hash(i, j, 7 * k + 1), d = shore(x, y), t = k / full, u = (x - x0) / CELL, v = (y - y0) / CELL;
     if (d < -4 || hash(i, j, 7 * k + 2) < ramp(wide * .7, wide * 1.05, d) || road && onRoad(x, y, .2)) continue;
     if (hash(i, j, 7 * k + 6) >= (a * (1 - u) + b * u) * (1 - v) + (e * (1 - u) + f * u) * v) continue;
-    if (c.bare && hash(k, j, i) >= ramp(-1.5, 4, d - sandStrip(x))) continue;
+    // Sand by the water, and again towards the trees at the back.
+    // No pale pebbles on the rust bank of Vagia.
+    if (c.bare && Math.hypot(x - 708, y - 3013) < 22 && ground(x, y) > 1.4) continue;
+    if (c.bare && hash(k, j, i) >= ramp(-1.5, 4, d - sandStrip(x)) * (1 - ramp(13, 19, d))) continue;
     const z = ground(x, y) + lift, low = c.edge && d < 1.3 * hash(k, i, j), hues = low ? c.edge : c.tones;
     out.push([x, y, z, c.size[0] + (c.size[1] - c.size[0]) * (1 - t) ** 3, 2 * Math.PI * hash(i, j, 7 * k + 3), hues[Math.floor(hash(i, j, 7 * k + 4) * hues.length)], .78 + .44 * hash(i, j, 7 * k + 5), wetness(z, d) * (low ? .45 : 1)]);
   }

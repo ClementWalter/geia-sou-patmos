@@ -14,8 +14,8 @@ const COARSE = matchMedia('(pointer: coarse)').matches ? .4 : 1;
 // Kinds: the most drawn at once, tries per square metre where the kind is at its densest, half length from the least to the largest (m), colours.
 export const KINDS = {
   stone: {most: 3900, dense: 50, size: [.012, .042], tones: [0xe4dac8, 0x9a8d7c, 0x857a6c, 0xb5a893, 0x6f665b, 0xa08a70, 0xc4b8a4]},
-  leaf: {most: 14000, dense: 145, size: [.016, .045], tones: [0x6b4a2a, 0x7d5a34, 0x59402a, 0x94713f, 0x8a7a4c, 0x4a3624]},
-  twig: {most: 750, dense: 5, size: [.04, .17], tones: [0x5a4938, 0x6e5d4a, 0x7f7262]},
+  leaf: {most: 15800, dense: 145, size: [.016, .045], tones: [0x6b4a2a, 0x7d5a34, 0x59402a, 0x94713f, 0x8a7a4c, 0x4a3624]},
+  twig: {most: 1000, dense: 5, size: [.04, .17], tones: [0x5a4938, 0x6e5d4a, 0x7f7262]},
   weed: {most: 3400, dense: 420, size: [.03, .11], tones: [0x5a4430, 0x6e543a, 0x84684a, 0x4a3828]},
   // Fibres of seagrass rolled by the waves into balls.
   ball: {most: 300, dense: 26, size: [.015, .04], tones: [0x6b4c2c, 0x5a4026, 0x7a5a38]},

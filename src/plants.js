@@ -7,7 +7,7 @@ import {block, stone} from './rocks.js';
 import {PLANTED, WOODS, OPEN} from './planted.js';
 import {models, loadModels, isReady, drawFlat, flats, crowd, standing, SIGHT, LOWLAND, NEARBY, OUTER} from './foliage.js';
 import {get} from './get.js';
-import {CELL, dressShrubs, flatShapes, growing, spare} from './shrubs.js';
+import {CELL, dressShrubs, flatShapes, growing, russet, spare} from './shrubs.js';
 import {arrive, bandEach, turnAt, turnEach} from './fade.js';
 import {GONE, shown, turnTo} from './turns.js';
 
@@ -105,7 +105,7 @@ export async function plantChunk(c, group) {
       const some = hash(Math.round(x * 5), Math.round(y * 5), 7); if (thick < .36 && some > .3) continue;
       if (some < .8) { out.push(scrub(x, y, z, 11)); for (let q = 0; q < Math.round(17 * (thick - .36)); q++) { const A = 2.4 * q + 6.28 * some, X = x + (3 + .75 * q) * Math.cos(A), Y = y + (2.4 + .35 * q) * Math.sin(A), Z = ground(X, Y), c = key(X, Y, 3.4); if (!mine(X, Y) || taken.has(c) || barred(X, Y, Z, .9) || OPEN.some(o => inPoly(X, Y, o)) || overhangs(X, Y, 3)) continue; taken.add(c); out.push(scrub(X, Y, Z, 21 + q)); } continue; }
     }
-    const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind], wide = Math.max(lo, Math.min(hi, r * (.75 + .45 * h))); if (overhangs(x, y, wide)) continue; const t = plant(kind, x, y, z, wide), wood = WOODS.find(w => w[5]?.top && inPoly(x, y, w[0])); if (wood && kind !== 'cypress') t.tall = Math.min(t.tall, wood[5].top * (.7 + .3 * h) / t.model.height); out.push(t);
+    const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind], wide = Math.max(lo, Math.min(hi, r * (.75 + .45 * h))) * (inPoly(x, y, DARK[0]) ? .55 + .65 * hash(Math.round(x * 3), Math.round(y * 3), 31) : 1); if (overhangs(x, y, wide)) continue; const t = plant(kind, x, y, z, wide), wood = WOODS.find(w => w[5]?.top && inPoly(x, y, w[0])); if (wood && kind !== 'cypress') t.tall = Math.min(t.tall, wood[5].top * (.7 + .3 * h) / t.model.height); out.push(t);
   }
   for (const [x, y, z, r, k] of blooms) if (mine(x, y)) { const t = z - ground(x, y) < 1.5 ? plant('bougainvillea', x, y, z - r * .6, r * 1.05, Math.round(k * 99)) : climb(x, y, z, r); if (t) out.push(t); }
   for (const [x, y, z, r, kind = 'thyme', tint, high] of tufts) if (mine(x, y)) { const t = Object.assign(plant(kind, x, y, z - .1, r), {ledge: true}); if (high) t.tall = high / t.model.height; if (tint) t.tint.multiply(new THREE.Color(...tint)); out.push(t); }
@@ -121,6 +121,7 @@ export async function plantChunk(c, group) {
   // Below the Cave, towards the harbour, one crown in three has the yellow green of a dry slope.
   for (const t of out) if (t.kind !== 'cypress' && inPoly(t.x, t.y, VALLEY) && hash(Math.round(t.x * 3), Math.round(t.y * 3), 93) < .35) t.tint.multiply(new THREE.Color(...YELLOW));
   for (const t of out) if (PALE[t.kind] && DARK.some(o => inPoly(t.x, t.y, o))) t.tint.multiply(new THREE.Color(...PALE[t.kind])); else if (/^tamarisk/.test(t.kind) && inPoly(t.x, t.y, LAMBI)) t.tint.multiply(new THREE.Color(...BLUISH));
+  for (const t of out) if (russet(t.x, t.y)) t.tint.multiply(new THREE.Color(...russet(t.x, t.y)));
   if (!out.length) return; for (const t of out) if (COVER.includes(t.kind)) t.from = LOW; c.trees = out; c.wood = null; moved = at = null;
   for (const low of [false, true]) { const some = out.filter(t => COVER.includes(t.kind) === low); if (some.length) { const m = flats(some, low ? LOWLAND : null); m.castShadow = !low; if (!low) { c.wood = m; hem(m, some); } group.add(m); } }
 }

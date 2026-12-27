@@ -4,7 +4,7 @@ import {world, ground, addSolid, hash, ramp, onRoad, inPoly} from '../world.js';
 import {Kit, facade, nearby, grow, ccw, rect, round, along} from '../kit.js';
 
 export const ABBEY = [-1368, -1594];
-const DRESSED = [1, 1.12, 1.42], BELFRY = [.4, .47, .6], EDGE = [.6, .6, .58];
+const DRESSED = [1, 1.12, 1.42], BELFRY = [.29, .32, .39], EDGE = [.6, .6, .58];
 const LIME = [.8, .79, .76], ROOF = [.72, .7, .66], IRON = [.03, .03, .03], DARK = [.24, .15, .1], RAIL = [.34, .09, .06];
 // Honey stone, warmer where lichen grows on the sides that face the morning sun, greyer to the north.
 const stoneAt = (n, seed, tone = 1) => { const s = Math.max(0, n[0] * .8 - n[1] * .4), N = ramp(-.1, .8, n[1]), v = (.86 + .12 * hash(seed, 71)) * tone * (1 - .16 * Math.min(1, s)); return [v * (1 + .06 * s) * (1 - .04 * N), v * (.95 - .02 * s) * (1 + .06 * N), v * (.88 - .13 * s) * (1 + .13 * N)]; };
@@ -16,7 +16,7 @@ function merlons(kit, P, z, {step = 1.5, wide = .98, high = 1.1, deep = .45, lim
   P.forEach((p, i) => {
     const q = P[(i + 1) % P.length], {l, d, n} = along(p, q), N = Math.max(1, Math.round(l / step)), w = l / N; if (l < .7) return;
     for (let k = 0; k < N; k++) {
-      const t = (k + .5) * w, white = n[1] < -.2 && n[0] < .5 && hash(i, k, 73) < limed, h = high * (.92 + .16 * hash(i, k, Math.round(p[0]))), name = white ? 'plaster_old' : 'sandstone', c = white ? LIME : weathered(toned('sandstone', stoneAt(n, i * 31 + k, tone))).map(v => v * 1.12), at = (u, o) => [p[0] + d[0] * (t + u) - n[0] * o, p[1] + d[1] * (t + u) - n[1] * o], m = wide * w / step / 2; if (bare(...at(0, .2))) continue;
+      const t = (k + .5) * w, white = n[1] < -.2 && n[0] < .5 && hash(i, k, 73) < limed, h = high * (.68 + .6 * hash(i, k, Math.round(p[0]))), name = white ? 'plaster_old' : 'sandstone', c = white ? LIME : weathered(toned('sandstone', stoneAt(n, i * 31 + k, tone))).map(v => v * 1.12), at = (u, o) => [p[0] + d[0] * (t + u) - n[0] * o, p[1] + d[1] * (t + u) - n[1] * o], m = Math.max(wide * w / step, .6 * h) / 2; if (bare(...at(0, .2))) continue;
       for (const g of [-1, 1]) { const [a, b] = g < 0 ? [-m, 0] : [0, m], C = [at(a, 0), at(b, 0), at(b, deep), at(a, deep)], H = g < 0 ? [h, h * .66, h * .66, h] : [h * .66, h, h, h * .66]; kit.skin(name, C, z, C, H.map(v => z + v), c); kit.poly(name, C.map((v, f) => [...v, z + H[f]]), c); }
     }
   });
@@ -36,10 +36,10 @@ const lichen = (base, A, B, a, b, low, honey, rust = () => 0) => { const stone =
   const t = (p[0] - A[0]) * d[0] + (p[1] - A[1]) * d[1], f = Math.min(1, Math.max(0, t / L)), top = a + (b - a) * f, u = top - p[2], deep = u / Math.max(1, top - low), fine = smooth(t / .8 + seed, u / .7);
   const head = ramp(0, 1.4, u + .5 - 5 * ramp(.6, .9, smooth(t / 1.7 + seed, 7))), patch = ramp(.3, .62, .7 * smooth(t / 2 + seed, u / 2.6) + .3 * fine), bare = Math.max(ramp(4.5, 8.5, p[2] - low - 1.2), .75 * ramp(.66, .8, smooth(t / 1.4 + seed + 9, p[2] / 1.3))), h = honey(f) * head * bare * (.5 + .5 * patch) * (1 - .6 * ramp(.35, 1, deep) * (1 - .6 * patch)) * (.75 + .25 * fine);
   const m = rust(f) * head * ramp(.38, .68, .6 * smooth(t / 1.5 + seed + 5, u / 3) + .4 * fine) * (1 - ramp(.25, .7, deep));
-  return stone(p).map((v, k) => v * (1 + h * [.29, .12, -.26][k]) * (1 + m * bare * [.24, -.06, -.3][k])); }; };
+  return stone(p).map((v, k) => v * (1 + h * [.14, .06, -.12][k]) * (1 + m * bare * [.12, -.03, -.15][k])); }; };
 const sunny = n => ramp(.1, .8, .92 * n[0] - .38 * n[1]);
 // Grey-brown weathering of the walls, warmer on the feet that lean south.
-const weathered = base => base.map((v, k) => v * [.46, .465, .455][k]), warmed = base => base.map((v, k) => v * [.54, .53, .49][k]);
+const weathered = base => base.map((v, k) => v * [.45, .48, .54][k]), warmed = base => base.map((v, k) => v * [.48, .5, .545][k]);
 // Smaller stones on the last `n` coordinates laid in a sheet.
 const finer = (s, n) => { for (let k = s.uv.length - n; k < s.uv.length; k++) s.uv[k] *= 1.45; };
 // Leaning foot between two level lines, laid as a net whose corners carry the colour that `stain` gives.
@@ -133,16 +133,16 @@ export function build(scene) {
     // The middle step of the skyline, set back behind the northern bastions.
     [[[-1379, -1586], [-1366, -1586], [-1366, -1571], [-1379, -1574]], WALL + 1.6, {win: some(1200, .3), limed: .7}],
     // The east front, from the south: round tower, square tower on its sloping base, second round tower, then the corner above the great foot.
-    [round(-1339.1, -1597.3, 2.98), WALL + .4, {lean: 2.2, knee: base + 9, soft: true, tone: 1}],
-    [ccw([[-1336.7, -1588.5], [-1339.5, -1594.7], [-1346, -1591.8], [-1343.2, -1585.6]]), WALL + .2, {lean: 2.1, knee: WALL - 5.2, course: true, win: some(400, .5, [2.6], 2.2), tone: 1.02}],
+    [round(-1339.1, -1597.3, 2.98), WALL + .4, {lean: 3.2, knee: base + 9, soft: true, tone: 1}],
+    [ccw([[-1336.7, -1588.5], [-1339.5, -1594.7], [-1346, -1591.8], [-1343.2, -1585.6]]), WALL + .2, {lean: 2.6, knee: WALL - 5.2, win: some(400, .5, [2.6], 2.2), tone: 1.02}],
     [round(-1339.3, -1582.1, 3.38), WALL + 1.4, {soft: true, tone: 1.03}],
     [ccw([[-1339.6, -1587], [-1338.5, -1578.8], [-1336.6, -1574.9], [-1346.8, -1569.6], [-1349, -1574], [-1345, -1586]]), WALL, {win: some(300, .6, [2.5], 2.4), tone: 1.05}],
     // The square pier beside the entrance, and the block on its other side.
     [ccw([[-1345.5, -1566.9], [-1347.6, -1571.3], [-1354.1, -1568.6], [-1352, -1564.3]]), WALL - .5, {win: some(500, .3, [6]), roof: 'roof_tile', tone: .98}],
     [ccw([[-1358, -1565.2], [-1357.6, -1564], [-1362.9, -1562.4], [-1366, -1567.9], [-1360.2, -1570.6]]), WALL - 1.7, {win: some(600, .4, [4.4, 8]), roof: 'roof_tile', limed: .3, tone: .95}],
     // Sloping feet along the north.
-    [rect(-1366.2, -1570.2, 5.6, 5, -.25), WALL - 1.2, {lean: 2.6, knee: WALL - 5, win: some(900, .3), limed: .5, tone: .93}],
-    [rect(-1377, -1574, 7.6, 7, .25), WALL + 1, {lean: 2, knee: base + 10, win: some(1000, .34, [3, 6.6]), limed: .5, tone: .93}],
+    [rect(-1366.2, -1570.2, 5.6, 5, -.25), WALL - 1.2, {lean: 3.0, knee: WALL - 5, win: some(900, .3), limed: .5, tone: .93}],
+    [rect(-1377, -1574, 7.6, 7, .25), WALL + 1, {lean: 3, knee: base + 10, win: some(1000, .34, [3, 6.6]), limed: .5, tone: .93}],
     [rect(-1392.6, -1581.6, 7.6, 6, .2), KEEP + .5, {limed: .8, lean: .5, knee: base + 8, win: some(1100, .34, [3, 6.6, 10]), tone: .95}],
     // The south front: a square upright block before the high one, a square tower at the far corner.
     [ccw([[-1399.7, -1602.3], [-1392.8, -1604.3], [-1393.4, -1607.4], [-1391.4, -1608.8], [-1385.4, -1607.4], [-1384.4, -1602], [-1397.6, -1597]]), WALL + 1, {win: some(700, .5, [2.6, 5.8]), limed: .8, tone: .98}],
@@ -154,8 +154,13 @@ export function build(scene) {
   for (const [O, h, o] of volumes) { bastion(kit, near, O, h, o); const F = grow(O, o.lean ?? 0); feet.push(F); addSolid(O, h); addSolid(grow(F, -Math.min(.35, (o.lean ?? 0) * .3)), Math.max(...F.map(p => ground(...p))) + 2.2); }
   { const F = buttress(kit, [-1376.8, -1608.7], south.n, 12.4, 3, WALL - 4.9, toned('sandstone', stoneAt(south.n, 9))); feet.push(F); addSolid(grow(F, -.3), ground(-1378, -1611) + 3); }
   { const F = talus(kit, Math.min(...[[-1335, -1589.6], [-1334.6, -1573.7], [-1345.7, -1567.1]].map(p => ground(...p))) - 1.2, WALL - 4.4, toned('sandstone', stoneAt([1, 0], 5, 1.03))); feet.push(F); addSolid(grow(F, -.3), Math.max(...F.map(p => ground(...p))) + 3); }
+  // Wide ramp of stone leaning on the east front, between its round towers.
+  { const F = [[-1334.3, -1594], [-1335.1, -1581]], H = [[-1337.3, -1593.5], [-1337.8, -1583.5]], z = Math.min(...F.map(p => ground(...p))) - 1.2, high = WALL - 5, stone = toned('sandstone', stoneAt([1, 0], 11)), up = (p, h) => [...p, h], back = p => [p[0] - 2, p[1]];
+    slope(kit, up(F[0], z), up(F[1], z), up(H[1], high), up(H[0], high), [1, 0], stone);
+    slope(kit, up(back(F[0]), z), up(F[0], z), up(H[0], high), up(back(H[0]), high), [0, -1], stone); slope(kit, up(F[1], z), up(back(F[1]), z), up(back(H[1]), high), up(H[1], high), [0, 1], stone);
+    const G = [back(F[0]), F[0], F[1], back(F[1])]; feet.push(G); addSolid(grow(G, -.3), Math.max(...F.map(p => ground(...p))) + 3); }
   // The belfry stands over the entrance and lies along the north wall.
-  const [[bx, by], T] = [BELLS[0](0, 0), BELLS[1]]; court(kit, near, LOW - 1.1); kit.box('sandstone', bx, by, LOW - 1.3, 5, 1.5, 3.8, T, CHAPEL()); const bell = belfry(kit, near, bx, by, WALL + .2, T, .84, BELFRY);
+  const [[bx, by], T] = [BELLS[0](0, 0), BELLS[1]]; court(kit, near, LOW - 1.1); kit.box('sandstone', bx, by, LOW - 1.3, 5, 1.5, 3.8, T, CHAPEL()); const bell = belfry(kit, near, bx, by, WALL + .2, T, .95, [.39, .43, .52]);
   apostles(kit, near);
   gate(kit, near, LOW); garden(kit);
   const far = kit.meshes(), detail = nearby(near, ...ABBEY, base + 8, 220); scene.add(far, detail); return {far, detail, base, wall: WALL, keep: KEEP, feet, bell, triangles: kit.triangles + near.triangles};

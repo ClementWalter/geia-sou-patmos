@@ -60,6 +60,10 @@ export function onRoad(x, y, pad = .6) { const some = near(x, y); for (let k = 0
 // Metres from a point to the edge of the nearest road with this covering, positive on it.
 const inside = (x, y, cover) => near(x, y).reduce((m, [a, b, w, r]) => r.cover === cover ? Math.max(m, w - segDist(x, y, a, b)) : m, -9);
 
+// The path across the bank at the west end of Vagia is too faint to show: x, y, radius.
+const FAINT = [718, 3020, 26];
+const faint = (r, o) => r.k === 'path' && Math.hypot(o.x - FAINT[0], o.y - FAINT[1]) < FAINT[2];
+
 // Points of a road every few metres: {x, y, nx, ny (left hand), s}.
 export function pace(r, step = PACE) {
   const pts = [], p = r.p;
@@ -316,7 +320,7 @@ function* tileWork(i, j) {
     // Ways on foot follow the ground more closely than roads.
     const paved = r.cover === 'stone' || r.cover === 'kalderimi', pts = pace(r, paved || !CARS.has(r.k) ? 1.5 : PACE); if (closed(r) && mine(pts[0])) square(B[skin(r)], r);
     if (r.cover === 'sand') continue; // The sand of the strand itself is the way.
-    lay(B[skin(r)], r, pts, mine); if (!paved) verge(B.verge, r, pts, mine); if (r.treads?.length) steps(tread[skin(r)], r, mine); walls(B.wall, r, mine); yield;
+    const seen = o => mine(o) && !faint(r, o); lay(B[skin(r)], r, pts, seen); if (!paved) verge(B.verge, r, pts, seen); if (r.treads?.length) steps(tread[skin(r)], r, mine); walls(B.wall, r, mine); yield;
   }
   decks.set(deckKey(i, j), yield* deckOf(Object.entries(B).filter(([k]) => k !== 'wall').map(([, b]) => b), x0, y0));
   return [...Object.entries(B).filter(([, b]) => b.i.length).map(([k, b]) => b.mesh(cover(k, k === 'wall'), k === 'wall')), ...Object.entries(tread).filter(([, b]) => b.i.length).map(([k, b]) => b.mesh(cover(k, true), true))];
@@ -334,7 +338,7 @@ export function buildRoads(c) {
     const pts = pace(r, 5), b = B[key] ||= Object.assign(new Strip(), {tiles: new Map()}); let last = null;
     pts.forEach((o, k) => {
       const q = pts[k + 1] || o, first = [-1, 1].map(e => { const x = o.x + o.nx * e * half, y = o.y + o.ny * e * half; return b.point(x, y, over(x, y, q.x - o.x, q.y - o.y) + LIFT[r.cover] + .08, [9, 0, 0]); })[0], p = pts[k - 1];
-      if (last !== null && !(r.cover === 'earth' && sandy(o.x, o.y)) && p.x >= x0 && p.x < x0 + s && p.y >= y0 && p.y < y0 + s) { const t = Math.floor(p.x / TILE) + '_' + Math.floor(p.y / TILE); if (!b.tiles.has(t)) b.tiles.set(t, []); b.i = b.tiles.get(t); b.join(first, last, 2); }
+      if (last !== null && !(r.cover === 'earth' && sandy(o.x, o.y)) && !faint(r, o) && p.x >= x0 && p.x < x0 + s && p.y >= y0 && p.y < y0 + s) { const t = Math.floor(p.x / TILE) + '_' + Math.floor(p.y / TILE); if (!b.tiles.has(t)) b.tiles.set(t, []); b.i = b.tiles.get(t); b.join(first, last, 2); }
       last = first;
     });
   }

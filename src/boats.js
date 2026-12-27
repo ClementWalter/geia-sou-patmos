@@ -73,7 +73,7 @@ export function anchorFleet(quays) {
     const x = bx + (hash(k, bx) - .5) * 2 * rad, y = cy + (hash(k, cy, 2) - .5) * 2 * rad, d = -shore(x, y), t = hash(k, 3); if (d < (t < .5 ? 34 : 18) || d > 110 || Math.hypot(x - FERRY[0], y - FERRY[1]) < 80 || quays.some(q => q.poly.some(p => Math.hypot(p[0] - x, p[1] - y) < 22)) || boats.some(b => Math.hypot(b.x - x, b.y - y) < 18) || clearOf(x, y) < 28 || clearOfTour(x, y) < 22 || clearOfFoil(x, y) < 12) continue;
     got++; n++; moor(t < .34 ? ['sloop', 'cutter', 'ketch'][n % 3] : t < .5 ? ['trawler', 'navy', 'red'][n % 3] : ['blue', 'white', 'speed', 'aqua', 'yellow', 'blue'][n % 6], x, y, 1.2 + (hash(k, 6) - .5) * .5);
   }
-  moor('blue', -110, -2219, 2.2); moor('white', -93, -2214, -1.1); moor('speed', -66, -2211, -1.2);
+  moor('blue', -26, -2198, -1.9); moor('white', -93, -2214, -1.1); moor('speed', -66, -2211, -1.2);
 }
 // The ferry of the Piraeus line, at the quay of Skala: tall blue hull, white decks behind long windows, boats in their davits, a yellow funnel.
 function ferryModel() {
@@ -109,7 +109,7 @@ export function buildFerry(scene) { const g = ahead.take('ferry', ferryModel); g
 // Plain white capitals, spaced, on nothing.
 let NAMED = null;
 function lettering(word) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1024; c.height = 128; g.fillStyle = '#f4f3ee'; g.font = '600 118px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '60px'; g.fillText(word, 542, 68); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return new THREE.MeshStandardMaterial({map, transparent: true, roughness: .4, polygonOffset: true, polygonOffsetFactor: -1}); }
-const KNOWN = [['sloop', -47, -2209, -2.1], ['navy', -56, -2204, -2.4], ['cutter', -36, -2212, -1.9], ['trawler', -27, -2208, -1.7], ['ketch', -20, -2216, -1.7], ['blue', -790, 792, 2.2], ['white', -784, 797, 2.1], ['aqua', -787, 783, 2.3], ['red', -745, 850, 1.3], ['trawler', -735, 870, 1.2], ['sloop', -640, 960, 1.3], ['white', -682, 2146, .4], ['blue', -690, 2090, 1.1], ['yellow', -660, 2110, 1.4], ['launch', -660, 1950, 1.2], ['aqua', 166, 3047, .5], ['trawler', 230, 3010, 1.2], ['blue', 300, 3080, 1.4], ['yellow', 330, 3085, 1.1], ['white', 780, 2985, 1.3]];
+const KNOWN = [['sloop', -47, -2209, -2.1], ['navy', -56, -2204, -2.4], ['cutter', -36, -2212, -1.9], ['trawler', -27, -2208, -1.7], ['ketch', -20, -2216, -1.7], ['blue', -61, -2199, -2.4], ['white', -52, -2196, -2.2], ['yellow', -44, -2197.5, -2], ['launch', -33, -2195, -1.8], ['blue', -790, 792, 2.2], ['white', -784, 797, 2.1], ['aqua', -787, 783, 2.3], ['red', -745, 850, 1.3], ['trawler', -735, 870, 1.2], ['sloop', -640, 960, 1.3], ['white', -682, 2146, .4], ['blue', -690, 2090, 1.1], ['yellow', -660, 2110, 1.4], ['launch', -660, 1950, 1.2], ['aqua', 166, 3047, .5], ['trawler', 230, 3010, 1.2], ['blue', 300, 3080, 1.4], ['yellow', 330, 3085, 1.1], ['white', 780, 2985, 1.3]];
 // Where cars stand behind the beaches: Lambi, Kampos, Agriolivado.
 const BEACH = [[1008, 4800, 1.4], [1012, 4800, 1.5], [1016, 4801, 1.45], [1021, 4801, 1.4], [42, 3010, 1.6], [46, 3010, 1.55], [51, 3010, 1.6], [57, 3011, 1.5], [-814, 2075, .8], [-810, 2075, .75], [-806, 2076, .8]];
 const FERRY = [QUAY.x, QUAY.y], FERRY_YAW = QUAY.a; let ferry = null;

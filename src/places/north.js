@@ -1,6 +1,6 @@
 // Northern beaches: Meloi, Agriolivado, Kampos, Lambi, Vagia; and the church of Kampos. Metres, x east, y north.
 import * as THREE from 'three';
-import {ground, shore, addSolid, blocked, onRoad, inPoly, hash} from '../world.js';
+import {world, ground, shore, addSolid, blocked, onRoad, inPoly, hash} from '../world.js';
 import {lights} from '../parts.js';
 import {plantHedges, WALLS} from '../hedges.js';
 import {Kit, box, rod, rect, walk, snap, seaward, within, table, parasol, canvas, lounger, taverna, jetty, lowWall, rocks, boulder} from '../beach.js';
@@ -32,6 +32,9 @@ clear.push(rect(-776, 2083, .9, -1, 6, -4, 10), plot);
 // Nothing grows on the strands: a band along each drawn shore, up to the trees at Agriolivado.
 for (const S of Object.values(STRANDS)) for (let k = 1; k < S.length; k++) { const [p, q] = [S[k - 1], S[k]], l = Math.hypot(q[0] - p[0], q[1] - p[1]); clear.push(rect(...p, Math.atan2(q[1] - p[1], q[0] - p[0]), -2, l + 2, ...(S === STRANDS.agriolivado ? [-24, 24] : [-9, 9]))); }
 
+// The islet off Vagia: ochre cliffs, no tree.
+clear.push(Array.from({length: 8}, (_, i) => [1125 + 130 * Math.cos(.785 * i), 2800 + 130 * Math.sin(.785 * i)]));
+
 const floors = [];
 // Height of a terrace or jetty over a point, or null.
 export const top = (x, y) => floors.reduce((m, f) => x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1 && inPoly(x, y, f.pts) ? Math.max(m ?? -99, f.z) : m, null);
@@ -56,6 +59,8 @@ function tables(kit, line, rows, step, paint, legs, seed) {
   rows.forEach((d, r) => walk(line, step, d).forEach(([x, y], k) => { if (!free(x, y, 1.1)) return; const a = seaward(x, y) + Math.PI / 2 + .2 * (hash(k, r, seed) - .5), long = hash(k, r, seed + 1) < .45, z = ground(x, y); kit.small.put(table(paint, legs, WHITE, seed + 10 * k + r, long), x, y, z, a); const u = long ? .75 : .42; addSolid(rect(x, y, a, -u, u, -.42, .42), z + .75); }));
 }
 
+// Tamarisks behind the sand of Meloi, a row that follows the curve to the far end: [x, y, crown radius].
+export const rowOfMeloi = () => walk(STRANDS.meloi.slice(2), 5.5, 13).map(([x, y], k) => [x + 2 * (hash(k, 61) - .5), y + 2 * (hash(k, 62) - .5), 2.6 + 1.8 * hash(k, 63)]).filter(([x, y]) => free(x, y, 1.5));
 function* meloi(kit) {
   taverna(kit, floors, lights, TAVERNAS.meloi);
   // The limed wall behind the sand, open at the paths.
@@ -95,12 +100,15 @@ function* lambi(kit, scene) {
   yield; rocks(kit, [[1068, 4838], [1100, 4840], [1140, 4848], [1180, 4842]], 1.2, 2, 11); yield; rocks(kit, [[836, 5075], [850, 5108], [868, 5140]], 1.6, 1.6, 12);
   const far = new Kit('north-turbines'); turbine(far, 606.5, 5818.5, .35); turbine(far, 728.4, 5894.7, 1.1); scene.add(far.group());
 }
+// Shrubs of the bank at the west end of Vagia, before whoever looks along the beach: [x, y, radius, kind].
+export const BANK = [[713.7, 3020.2, 0.65, 'twigs'], [714.0, 3019.5, 0.73, 'spurge'], [714.9, 3019.2, 0.66, 'spurge'], [714.9, 3018.6, 1.0, 'twigs'], [716.5, 3018.3, 1.5, 'spurge'], [715.6, 3017.3, 1.0, 'spurge'], [715.7, 3016.7, 0.88, 'spurge'], [715.8, 3016.2, 0.57, 'spurge'], [715.8, 3015.5, 0.96, 'twigs'], [715.7, 3014.9, 0.53, 'spurge'], [715.2, 3014.5, 0.66, 'spurge'], [716.3, 3013.4, 0.91, 'spurge'], [716.0, 3012.8, 0.85, 'spurge'], [714.4, 3012.6, 1.38, 'spurge'], [715.4, 3011.4, 0.53, 'spurge'], [715.0, 3011.1, 0.61, 'spurge'], [715.4, 3010.2, 0.77, 'twigs'], [714.1, 3010.2, 0.74, 'spurge'], [714.5, 3008.7, 0.59, 'spurge'], [713.4, 3008.9, 1.36, 'spurge'], [713.0, 3008.3, 0.57, 'spurge'], [712.6, 3007.8, 0.84, 'spurge'], [711.7, 3008.2, 0.93, 'spurge'], [711.1, 3007.7, 0.61, 'spurge'], [720.5, 3023.0, 1.0, 'spurge'], [721.4, 3022.7, 0.7, 'spurge'], [722.5, 3022.0, 1.2, 'spurge'], [724.3, 3021.6, 0.8, 'spurge'], [725.5, 3021.0, 1.1, 'spurge'], [728.5, 3019.5, 0.7, 'spurge']];
 function* vagia(kit) {
-  rocks(kit, [[712, 3008], [692, 2996], [668, 2975], [655, 2940]], 1.3, 1.7, 13); yield; rocks(kit, [[862, 3018], [884, 2996], [902, 2970], [906, 2935]], 1.1, 1.8, 14);
+  rocks(kit, [[712, 3008], [692, 2996], [668, 2975], [655, 2940]], 1.3, 1.7, 13);
 }
 
 // The church parks a car, the hedges run over the whole island, the walls of the fields stop at Agriolivado.
-export function early(scene) { plantHedges(); for (const _ of beach(scene, 'agriolivado', agriolivado, -730, 2110)); for (const _ of beach(scene, 'church', (kit, scene) => annunciation(kit, floors, lights, scene), -698, 3256)); }
+// The shrubs of the bank and the row of Meloi are told before any ground is planted.
+export function early(scene) { plantHedges(); (world.planted ||= []).push(...BANK.map(([x, y, r, kind]) => [x, y, r, 90, 80, 50, kind, kind === 'spurge' ? [2.3, 1.65, .45] : [1.5, 1.2, .75]]), ...rowOfMeloi().map(([x, y, r]) => [x, y, r, 90, 80, 50, 'tamarisk'])); for (const _ of beach(scene, 'agriolivado', agriolivado, -730, 2110)); for (const _ of beach(scene, 'church', (kit, scene) => annunciation(kit, floors, lights, scene), -698, 3256)); }
 export const jobs = scene => [['meloi', meloi, -760, 930], ['kampos', kampos, 190, 3080], ['lambi', lambi, 960, 4880], ['vagia', vagia, 790, 3010]].map(([name, f, x, y]) => ({x, y, reach: 250, work: late => staged(scene, scene => beach(scene, name, f, x, y), late)}));
 function* beach(scene, name, f, x, y) {
   const kit = new Kit('north-' + name), add = Array.prototype.push;

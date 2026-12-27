@@ -37,7 +37,7 @@ const grouped = (x, y) => 2 * ramp(.1, 1, Math.sin(x * .061 + 2 * Math.sin(y * .
 // Lightness of loose rock on a hill, 1 on most: dark where the hill itself is of dark stone.
 const lightness = (x, y) => world.scrub.reduce((m, [a, b, r, , , stone], i) => i && Math.hypot(a - x, b - y) < r ? Math.max(.3, Math.min(1, ((stone >> 8) & 255) / 100)) : m, 1);
 // Outcrops of the hill behind Agriolivado: none at its foot, thickest at the top; 0 to 1.
-const TOR = [-660, 2420, 330], outcrop = (x, y, z) => ramp(TOR[2], TOR[2] * .75, Math.hypot(TOR[0] - x, TOR[1] - y)) * ramp(22, 60, z);
+const TOR = [-660, 2420, 330], outcrop = (x, y, z) => ramp(TOR[2], TOR[2] * .75, Math.hypot(TOR[0] - x, TOR[1] - y)) * ramp(46, 68, z);
 // Rocks of a chunk, scattered once: the large ones, being solid, would push themselves off their own places the next time.
 export const rocksOf = c => c.bed ||= scatter(c);
 // Each as {x, y, z, r, h, coast}, h a number of its own; none on roads, in houses, on strands or where a place keeps clear.
@@ -56,12 +56,14 @@ function scatter(c) {
   return out.sort((a, b) => b.r - a.r);
 }
 const O = new THREE.Object3D(), C = new THREE.Color(), HILL = [0xf2e4d6, 0xdcd2c8, 0xffecd8, 0xc8c0b8], WHITE = new THREE.Color(0xffffff), RUST = new THREE.Color(0xf2a35c);
+// Round the bay of Agriolivado the outcrops are grey-ochre, not rust.
+const BUFF = new THREE.Color(0xe8c48a), rust = t => Math.hypot(t.x + 650, t.y - 2260) < 620 ? BUFF : RUST;
 function place(m, i, t) {
   O.position.copy(V(t.x, t.y, t.z + .02 * t.r)); O.rotation.set(.5 * hash(i, 3) - .25, t.h * 40, .5 * hash(i, 4) - .25); O.scale.set(t.r * (1 + .7 * hash(i, 5)), t.r * (.8 + .6 * hash(i, 6)), t.r); 
   // Ledges all dip the same way.
   if (t.slab) { O.rotation.set(.3, .5 + .9 * (t.h - .5), .16); O.scale.set(t.r * (1.2 + hash(i, 5)), t.r * (.6 + .7 * hash(i, 6)), t.r * (.8 + .5 * hash(i, 8))); }
   O.updateMatrix(); m.setMatrixAt(i, O.matrix);
-  m.setColorAt(i, (t.coast ? C.set(shoreRock(t.x, t.y)).lerp(WHITE, t.slab ? .12 : .5).multiplyScalar(t.slab ? 1.7 : 2.3) : C.set(HILL[Math.floor(t.h * 3.99)]).multiplyScalar(lightness(t.x, t.y)).lerp(RUST, .95 * (t.tor || 0))).multiplyScalar((t.coast ? .85 : .66) + .3 * hash(i, 7)));
+  m.setColorAt(i, (t.coast ? C.set(shoreRock(t.x, t.y)).lerp(WHITE, t.slab ? .12 : .5).multiplyScalar(t.slab ? 1.7 : 2.3) : C.set(HILL[Math.floor(t.h * 3.99)]).multiplyScalar(lightness(t.x, t.y)).lerp(rust(t), .95 * (t.tor || 0))).multiplyScalar((t.coast ? .85 : .66) + .3 * hash(i, 7)));
 }
 // Lets the copies of a mesh grow out of the ground over the last quarter of the distance `seen` (m) at which each one shows; those without `seen` stay whole.
 function growing(m) {

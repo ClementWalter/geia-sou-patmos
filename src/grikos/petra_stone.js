@@ -28,7 +28,7 @@ Grain grainAt(vec3 p, float px) {
 }`;
 
 // Lays the grain on a material of `matter` laid by place (its shader gives `vPlace`). `foot`: how far up the dark red reaches (m).
-export function weathered(m, foot = 1.1, warm = .5) {
+export function weathered(m, foot = 1.1, warm = .5, cracks = .62) {
   const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
     compile(s, r);
@@ -39,7 +39,7 @@ export function weathered(m, foot = 1.1, warm = .5) {
     vec3 c = mix(diffuseColor.rgb, vec3(0.46, 0.17, 0.035) * (0.5 + tone), ${warm.toFixed(2)} * smoothstep(0.32, 0.6, g.patchy));
     c = mix(c, vec3(0.30, 0.10, 0.035) * (0.6 + tone), ${warm.toFixed(2)} * 0.7 * smoothstep(0.55, 0.75, pNoise(vPlace * 1.7 + 61.0)));
     c = mix(c, vec3(0.62, 0.48, 0.28) * (0.6 + 0.8 * tone), 0.65 * g.vein);
-    c *= (0.78 + 0.44 * g.fleck) * (1.0 - 0.62 * g.crack) * (1.0 - 0.6 * g.hole);
+    c *= (0.78 + 0.44 * g.fleck) * (1.0 - ${cracks.toFixed(2)} * g.crack) * (1.0 - 0.6 * g.hole);
     float low = 1.0 - smoothstep(0.35 * ${foot.toFixed(2)}, ${foot.toFixed(2)}, vPlace.y + 0.7 * (pNoise(vPlace * 1.3) - 0.5));
     c = mix(c, vec3(0.17, 0.052, 0.033) * (0.7 + 1.3 * g.fleck), 0.85 * low * (1.0 - 0.55 * g.vein));
     c *= mix(1.0, 0.55, 1.0 - smoothstep(0.02, 0.2, vPlace.y));
@@ -48,7 +48,7 @@ export function weathered(m, foot = 1.1, warm = .5) {
     normal = normalize(abs(det) * normal - sign(det) * (dFdx(g.h) * r1 + dFdy(g.h) * r2)); }
 #include <lights_physical_fragment>`);
   };
-  m.customProgramCacheKey = () => `${key}-petra${foot}-${warm}`;
+  m.customProgramCacheKey = () => `${key}-petra${foot}-${warm}-${cracks}`;
   return m;
 }
 
@@ -72,11 +72,10 @@ function block(seed, detail) {
   g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(3 * P.count).fill(1), 3)); return g;
 }
 
-/* The blocks of the shore as [x, y, half width, height share, turn]: the tumble at the foot of the rock, the outcrop that
-   closes the north end of the beach, a few in the water. */
+/* The blocks of the shore as [x, y, half width, height share, turn]: the tumble at the foot of the rock, the outcrop by the
+   water to the south, a few in the sea; the strand before the big rock is clear. */
 export const BLOCKS = [
   [-18, -2928, 1.7, .75, .4], [-12.5, -2923, 1.2, .8, 2.1], [-9, -2920, 1.9, .65, 4.2], [-4.5, -2919.5, 1.0, .7, 1.3], [0, -2917, 1.5, .8, 5.1], [5, -2918.5, .8, .6, .9],
-  [-29, -2949, 1.6, .9, 2.7], [-27, -2945.5, 2.3, 1.0, .2], [-24.5, -2942, 1.7, .8, 3.5], [-24, -2938, 2.0, .7, 5.6], [-30, -2945, 1.0, .65, 1.8], [-22, -2934, 1.1, .7, 4.8],
   [-41, -2983, 2.3, 1.35, 3.1], [-43, -2979.5, 1.6, 1.0, .7], [-38.5, -2979, 1.7, .9, 2.3], [-43.5, -2986, 1.0, .9, 5.0], [-39.5, -2987, .8, .6, 1.1],
 ];
 // The loose stones about the blocks: [x, y, half width, turn].

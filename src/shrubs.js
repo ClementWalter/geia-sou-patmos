@@ -1,6 +1,6 @@
 // Low plants near the eye: open twiggy domes of thorn, burnet and thyme in ragged clumps along the slope, dry grass at their hem, thistles in the gaps.
 import * as THREE from 'three';
-import {ground, hash, ramp, steep, onSand, eye, town} from './world.js';
+import {ground, hash, ramp, steep, onSand, eye, town, inPoly} from './world.js';
 import {TILE, sheaf, crowd, LOWLAND} from './foliage.js';
 import {band, bandEach} from './fade.js';
 
@@ -107,6 +107,11 @@ const TONE = {thorn: [4.1, 2.8, .75], burnet: [2, 1.9, 1.6], thyme: [2.15, 2.1, 
   // Thorn not yet dry on a golden slope: yellow still, a shade deeper.
   OCHRE = [3.2, 2.3, .7], MOST = {near: 600, far: 1200};
 let crowds, at = null; const cells = new Map();
+// The hill behind Grikos is one russet brown: nothing on it shows yellow.
+const RUSSET = [.62, .5, .45];
+export const russet = (x, y) => Math.hypot(x - 260, y + 2080) < 340 ? RUSSET : null;
+// The hill across the water from Lambi is dark green all over: what grows there takes the shade of its scrub.
+const LEE = [[520, 4900], [880, 4900], [880, 5480], [520, 5480]], SHADE = [.45, .62, .55];
 /* How a cushion of a golden slope has dried, by patches of neighbours: with grey burnet as straw and green thyme as olive, about a third of all cushions has each tone. */
 export const dried = (kind, x, y) => {
   const t = .6 * (.5 + .5 * Math.sin(x * .21 + 2 * Math.sin(y * .13)) * Math.sin(y * .24 + 1.7 * Math.sin(x * .11))) + .4 * hash(Math.round(x * 9), Math.round(y * 9), 90);
@@ -114,7 +119,7 @@ export const dried = (kind, x, y) => {
 };
 /* A plant of `patch` as it stands: place, turn, breadth, height and tint; each one a little drier or fresher. */
 export function stood([kind, x, y, r]) {
-  const i = Math.round(x * 9), j = Math.round(y * 9), l = .62 + .62 * hash(i, j, 91), q = hash(i, j, 92) - .5, gold = golden(x, y), dry = dried(kind, x, y), rest = kind === 'thorn' ? DULL : TONE[kind], full = (kind === 'thorn' || kind === 'thyme') && dry === 'straw' ? STRAW[kind] : kind === 'thorn' && dry === 'olive' ? OCHRE : TONE[kind], [a, b, c] = full.map((v, n) => v * gold + rest[n] * (1 - gold)), tall = {grass: 2, thistle: 1}[kind] ?? 1;
+  const i = Math.round(x * 9), j = Math.round(y * 9), l = .62 + .62 * hash(i, j, 91), q = hash(i, j, 92) - .5, gold = golden(x, y), dry = dried(kind, x, y), cast = russet(x, y) ?? (inPoly(x, y, LEE) ? SHADE : null), rest = kind === 'thorn' ? DULL : TONE[kind], full = (kind === 'thorn' || kind === 'thyme') && dry === 'straw' ? STRAW[kind] : kind === 'thorn' && dry === 'olive' ? OCHRE : TONE[kind], [a, b, c] = full.map((v, n) => (v * gold + rest[n] * (1 - gold)) * (cast?.[n] ?? 1)), tall = {grass: 2, thistle: 1}[kind] ?? 1;
   return {kind, x, y, r, z: ground(x, y) - .03, v: Math.floor(hash(i, j, 93) * KINDS), turn: 6.2832 * hash(i, j, 94), wide: r, tall: r * tall * (.75 + .55 * hash(i, j, 95)), tint: new THREE.Color(a * l * (1 + .2 * q), b * l, c * l * (1 - .3 * q))};
 }
 const sown = new Map();

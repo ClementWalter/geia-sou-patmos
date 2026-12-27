@@ -14,7 +14,7 @@ import {staged} from '../stage.js';
 import {PETRA_CLEAR, dressPetra} from '../grikos/petra.js';
 import {camel, overhung, CLEAR as CAMEL, FLOOR} from '../grikos/camel.js';
 
-const BLUE = 0x1f6fc4, LILAC = 0x7f86c8, WOOD = 0x4a2f1e, PINK = 0xd2476a, NAVY = 0x2450a8, VIOLET = 0x6d4a9c, STONE = 0xf0dcb8, near = {fine: true};
+const BLUE = 0x4f7696, LILAC = 0x7f86c8, WOOD = 0x4a2f1e, PINK = 0xd2476a, NAVY = 0x2450a8, VIOLET = 0x6d4a9c, STONE = 0xf0dcb8, near = {fine: true};
 // Footprints of the map modelled here, each known by its first corner.
 const FIRST = new Set(['-28.7_-2144.2', '-37.4_-2144.9', '-23.7_-2139.4', '-1.3_-2149.2', '29.6_-2162.3', '11.6_-2168.6', '-67.6_-2176.4', '-88.3_-2160', '-69.5_-2154.7', '-171.6_-2165.6']);
 const first = b => FIRST.has(b.p[0] + '_' + b.p[1]);

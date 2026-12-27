@@ -22,15 +22,17 @@ const TIMBER = rgb(0x5f4636), DOORS = rgb(0x74522f), CANVAS = [.84, .77, .66], R
 // Shift of the uv (m, whole tiles) that marks a wall of packed stones for `masonry`.
 const PACKED = 880;
 // Round wall of rubble standing at z, uneven, with openings {b: bearing, z, w, h} cut through; uv in metres round the tower.
-export function tower(sheet, x, y, z, r0, r1, h, holes = [], seed = 0, packed = false) {
+export function tower(sheet, x, y, z, r0, r1, h, holes = [], seed = 0, packed = false, cap = 0) {
   const mid = (r0 + r1) / 2, angles = new Set(Array.from({length: 72}, (_, k) => k * TAU / 72)), rows = new Set(Array.from({length: Math.ceil(h / .3) + 1}, (_, k) => k * h / Math.ceil(h / .3))), wrap = a => ((a % TAU) + TAU) % TAU;
   for (const o of holes) { for (const s of [-1, 1]) angles.add(wrap(o.b + s * o.w / 2 / mid)); rows.add(o.z); rows.add(o.z + o.h); }
+  // The eaves' shade: a sharp edge `cap` metres under the top.
+  if (cap) { rows.add(h - cap); rows.add(h - cap - .03); }
   const sorted = s => [...s].sort((a, b) => a - b).filter((v, i, l) => !i || v - l[i - 1] > 1e-4), A = [...sorted(angles)], Z = sorted(rows); A.push(A[0] + TAU);
   // Tiles close on themselves round the tower.
   const n = A.length, span = 2 * PI * mid, at = sheet.p.length / 3, wobble = (a, v) => { const k = Math.round(wrap(a) * mid / .5), e = o => (hash(k, Math.round(v / .3), seed + o) - .5) * .07; return holes.some(o => Math.abs(Math.atan2(Math.sin(a - o.b), Math.cos(a - o.b))) * mid < o.w / 2 + .3 && v > o.z - .3 && v < o.z + o.h + .3) ? 0 : e(0); };
   for (const v of Z) for (const a of A) {
     const r = r0 + (r1 - r0) * v / h + wobble(a, v), damp = .78 + .22 * Math.min(1, v / 1.6), k = hash(Math.round(wrap(a) * 5), Math.round(v * 1.2), seed + 3) * .16 + .9, l = Math.hypot(1, (r0 - r1) / h);
-    sheet.p.push(x + r * Math.sin(a), z + v, -(y + r * Math.cos(a))); sheet.n.push(Math.sin(a) / l, (r0 - r1) / h / l, -Math.cos(a) / l); sheet.c.push(damp * k, damp * k, damp * k); sheet.uv.push(-a / TAU * span + (packed ? PACKED : 0), v);
+    sheet.p.push(x + r * Math.sin(a), z + v, -(y + r * Math.cos(a))); sheet.n.push(Math.sin(a) / l, (r0 - r1) / h / l, -Math.cos(a) / l); const lit = damp * k * (cap && v > h - cap - .01 ? .42 : 1); sheet.c.push(lit, lit, lit); sheet.uv.push(-a / TAU * span + (packed ? PACKED : 0), v);
   }
   for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i + 1 < n; i++) {
     const a = (A[i] + A[i + 1]) / 2, v = (Z[j] + Z[j + 1]) / 2; if (holes.some(o => Math.abs(Math.atan2(Math.sin(a - o.b), Math.cos(a - o.b))) * mid < o.w / 2 && v > o.z && v < o.z + o.h)) continue;
@@ -49,7 +51,7 @@ export function masonry() {
       // Cover (x) and tone (y) of the stones at q, in cells, a \`share\` of which holds one; \`rag\` frays their outline.
       vec2 stones(vec2 q, float rag, float share) {
         vec2 best = vec2(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-          vec2 c = floor(q) + vec2(i, j); vec3 h = dice(c), k = dice(c + 57.0); if (k.x > share) continue; float r = 0.17 + 0.3 * h.z * h.z, t = (k.y - 0.5) * 1.2; vec2 d = q - c - 0.25 - 0.5 * h.xy; d = mat2(cos(t), -sin(t), sin(t), cos(t)) * d; d.y *= 1.1 + 0.6 * k.z;
+          vec2 c = floor(q) + vec2(i, j); vec3 h = dice(c), k = dice(c + 57.0); if (k.x > share) continue; float r = 0.09 + 0.5 * h.z * h.z * h.z, t = (k.y - 0.5) * 1.2; vec2 d = q - c - 0.25 - 0.5 * h.xy; d = mat2(cos(t), -sin(t), sin(t), cos(t)) * d; d.y *= 1.1 + 0.6 * k.z;
           float l = pow(pow(abs(d.x), 2.6) + pow(abs(d.y), 2.6), 1.0 / 2.6) + rag, w = fwidth(q.x) + 0.035, s = 1.0 - smoothstep(r - w, r + w, l); if (s > best.x) best = vec2(s, k.z); }
         return best; }
       // Pale stones in uneven courses: tone (x) and the paler joint between them (y).
@@ -58,13 +60,15 @@ export function masonry() {
         float e = min(min(u, 1.0 - u) * w, min(v, 1.0 - v) * 0.29), soft = fwidth(p.x) + 0.012; return vec2(dice(vec2(cell, row)).z, 1.0 - smoothstep(gap, 1.5 * gap + soft, e)); }`)
       .replace('#include <map_fragment>', `vec3 grain = texture2D(map, vMapUv).rgb, mean = textureLod(map, vMapUv, 12.0).rgb; float light = dot(grain, vec3(0.333)) / dot(mean, vec3(0.333)); vec2 metres = vMapUv * 4.4; float packed = step(440.0, metres.x); metres.x -= 880.0 * packed;
         float rag = 0.09 * (light - 1.0) + 0.045 * sin(metres.x * 23.0 + 3.0 * sin(metres.y * 17.0)) + 0.035 * sin(metres.y * 31.0 + 2.0 * sin(metres.x * 19.0));
-        vec2 big = stones(metres / vec2(0.66, 0.54), rag, 0.62), low = stones(metres / vec2(0.3, 0.25) + 7.3, 1.4 * rag, 0.42), st = big.x > 0.5 * low.x ? big : low, bed = courses(metres, 0.03);
+        float clump = 0.5 + 0.5 * sin(metres.x * 2.3 + 2.2 * sin(metres.y * 1.6)) * sin(metres.y * 1.9 + 1.4 * sin(metres.x * 1.1));
+        vec2 big = stones(metres / vec2(0.66, 0.54), rag, 0.3 + 0.6 * clump), low = stones(metres / vec2(0.3, 0.25) + 7.3, 1.4 * rag, 0.15 + 0.55 * (1.0 - clump)), st = big.x > 0.5 * low.x ? big : low, bed = courses(metres, 0.03);
         float patchy = 0.5 + 0.25 * sin(metres.x * 1.3 + 2.0 * sin(metres.y * 0.9)) + 0.25 * sin(metres.y * 2.1 + 1.7 * sin(metres.x * 1.7));
         vec3 mortar = mean * mix(vec3(1.0), grain / mean, 0.6) * mix(vec3(1.02, 0.98, 0.92), vec3(1.28, 1.24, 1.18), patchy) * (0.95 + 0.07 * bed.x + 0.07 * bed.y);
         vec3 kind = st.y < 0.45 ? vec3(0.44, 0.43, 0.46) : st.y < 0.8 ? vec3(0.62, 0.44, 0.36) : vec3(1.0, 0.82, 0.6), stone = mean * kind * (0.8 + 0.5 * fract(st.y * 17.0)) * (0.4 + 0.6 * light);
         vec2 bond = courses(metres * 1.25 + 3.1, 0.012); float hue = fract(bond.x * 7.3); vec3 brown = hue < 0.4 ? vec3(0.72, 0.58, 0.47) : hue < 0.7 ? vec3(0.92, 0.77, 0.6) : hue < 0.88 ? vec3(0.56, 0.5, 0.47) : vec3(0.8, 0.55, 0.42);
         vec3 field = mean * mix(brown * (0.8 + 0.4 * bond.x) * (0.3 + 0.7 * light), vec3(0.95, 0.87, 0.75) * (0.6 + 0.4 * light), 0.7 * bond.y);
-        diffuseColor.rgb *= mix(mix(mortar, stone, 0.92 * st.x) * vec3(1.18, 1.16, 1.12), field * vec3(1.02, 1.07, 1.14), packed);`)
+        field = mix(field, stone, 0.65 * big.x) * (0.86 + 0.24 * patchy);
+        diffuseColor.rgb *= mix(mix(mortar, stone, 0.92 * st.x) * vec3(1.04, 1.02, 0.99), field * vec3(0.91, 0.95, 1.02), packed);`)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * mix(mix(0.3, 0.75, st.x), 0.85, packed);'));
   };
   m.customProgramCacheKey = () => 'masonry'; return m;
@@ -116,7 +120,7 @@ function roof(kit, x, y, z, R, rise, seed) {
 
 function mill(kit, thin, sheet, i) {
   const [x, y] = MILLS[i], {r, h} = SIZES[i], r1 = r * .92, around = round(x, y, r, 8).map(p => ground(...p)), z = Math.max(...around, ground(x, y)), deep = z - Math.min(...around) + .6, at = b => r + (r1 - r) * b / h, door = {b: DOOR, z: deep + .08, w: .98, h: 1.95}, win = {b: DOOR - .04, z: deep + h - 1.75, w: .72, h: .9}, back = {b: DOOR + PI * .8, z: deep + h - 1.9, w: .55, h: .7};
-  tower(sheet, x, y, z - deep, r + .03, r1, h + deep, [door, win, back], 90 + i * 7, i < 2);
+  tower(sheet, x, y, z - deep, r + .03, r1, h + deep, [door, win, back], 90 + i * 7, i < 2, .38);
   for (const o of [door, win, back]) {
     // Reveal, leaf and frame, square to the bearing of the opening.
     const n = [Math.sin(o.b), Math.cos(o.b)], d = [-n[1], n[0]], R = at(o.z - deep), P = (t, u, q) => [x + n[0] * q + d[0] * t, y + n[1] * q + d[1] * t, z - deep + o.z + u], w = o.w / 2, g = o.h, out = Math.sqrt(R * R - w * w) - .0, inn = R - .38, isDoor = o === door, C = isDoor ? DOORS : TIMBER;
@@ -130,7 +134,8 @@ function mill(kit, thin, sheet, i) {
   }
   // Wall plate under the eaves, roof, then the shaft just above the plate.
   kit.drum('wood', x, y, z + h, r1 + .04, r1 + .04, .2, [.8, .72, .66], 36); roof(kit, x, y, z + h + .14, r1 + .66, 2.65 * r / 3.35, 40 + i);
-  const k = r / 3.35, hub = [x + Math.sin(WIND) * (r1 + 1.35), y + Math.cos(WIND) * (r1 + 1.35), z + h + .12]; wheel(kit, thin, hub, .13 + i * .17, .55 + .45 * k, 2 * r1 + 1.75);
+  // The south mill, nearest to the yard, carries the widest wheel.
+  const k = r / 3.35, wide = i === 2 ? 1.08 : 1, hub = [x + Math.sin(WIND) * (r1 + 1.35), y + Math.cos(WIND) * (r1 + 1.35), z + h + .12]; wheel(kit, thin, hub, .13 + i * .17, (.55 + .45 * k) * wide, 2 * r1 + 1.75);
   addSolid(round(x, y, r + .05, 14), z + h + 2);
   return z;
 }

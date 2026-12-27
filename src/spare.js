@@ -23,5 +23,13 @@ if (PHONE) {
 export function show(t, image) { t.image = image; if (PHONE) t.onUpdate = () => { t.source.data = null; }; t.needsUpdate = true; }
 // A picture made of numbers, given up by a phone once on the card.
 export const once = t => { if (PHONE) t.onUpdate = () => { t.image.data = null; }; return t; };
-/* A new index for a geometry already drawn. three.js frees the buffer of an index with its geometry only: the old one goes by a disposal that finds no other attribute. */
-export function reindex(g, index) { const kept = g.attributes; g.attributes = {}; g.dispose(); g.attributes = kept; g.setIndex(index); }
+// The renderer's count of what it holds; `counted` tells it.
+let memory = null;
+export const counted = held => { memory = held; };
+/* A new index for a geometry already drawn. three.js frees the buffer of an index with its geometry only: the old one goes by a disposal that finds no other attribute.
+   After that three.js no longer listens to the geometry until it is drawn again: disposed of before, it takes its listeners back, or its buffers would stay on the card. */
+export function reindex(g, index) {
+  const kept = g.attributes, heard = []; g.attributes = {}; g.removeEventListener = (type, f) => { heard.push(f); P.removeEventListener.call(g, type, f); };
+  P.dispose.call(g); delete g.removeEventListener; g.attributes = kept; g.setIndex(index);
+  if (heard.length) g.dispose = () => { if (memory && !g.hasEventListener('dispose', heard[0])) { memory.geometries++; for (const f of heard) g.addEventListener('dispose', f); } P.dispose.call(g); };
+}

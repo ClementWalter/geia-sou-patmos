@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {SKY, uLut, uMist, uDir, uHills, uGround, full, pass, bakeSky, buildSky} from './sky.js';
 import {daylight} from './world.js';
+import {counted} from './spare.js';
 
 const {ShaderChunk: C, ShaderLib: L} = THREE;
 // One sun, whose shadow comes from the narrowest cascade that holds the point.
@@ -166,7 +167,7 @@ const edges = () => full(`varying vec2 vUv; uniform sampler2D tMap; uniform vec2
 export function createView(canvas, coarse, spare) {
   const probe = document.createElement('canvas').getContext('webgl2'), info = probe?.getExtension('WEBGL_debug_renderer_info'), gpu = info ? probe.getParameter(info.UNMASKED_RENDERER_WEBGL) : '', turned = !!probe?.getExtension('EXT_clip_control'); probe?.getExtension('WEBGL_lose_context')?.loseContext();
   const tier = pickTier(location.search, coarse, gpu, spare), T = TIERS[tier];
-  const renderer = new THREE.WebGLRenderer({canvas, antialias: false, stencil: false, reverseDepthBuffer: turned, logarithmicDepthBuffer: !turned, powerPreference: 'high-performance'});
+  const renderer = new THREE.WebGLRenderer({canvas, antialias: false, stencil: false, reverseDepthBuffer: turned, logarithmicDepthBuffer: !turned, powerPreference: 'high-performance'}); counted(renderer.info.memory);
   // three 0.170 leaves the depth range and its clear value as for a buffer that is not reversed.
   if (turned) { const gl = renderer.getContext(), clip = gl.getExtension('EXT_clip_control'); clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT); gl.clearDepth(0); }
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = tier === 'phone' || tier === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;

@@ -67,9 +67,15 @@ button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
 #reset{background:none;color:var(--lime);padding:4px 0;text-decoration:underline;text-underline-offset:4px}
 #title small{opacity:.75}
 #title small a{color:inherit}
-#map{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(23,50,63,.88)}
-#map canvas{max-width:94vw;max-height:86vh;cursor:pointer}
-#map p{margin:0}
+#map{position:fixed;inset:0;display:grid;grid-template:minmax(0,1fr) auto/auto 270px;place-content:center;place-items:center;gap:10px 22px;padding:14px;background:rgba(23,50,63,.88)}
+#map[hidden]{display:none}
+#map canvas{max-width:min(60vw,100%);max-height:100%;cursor:pointer}
+#map p{grid-column:1/-1;margin:0}
+#trips{align-self:stretch;width:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px}
+#trips h2{margin:6px 0 2px;font:700 17px/1.2 "Alegreya Sans",sans-serif}
+#trips h2~h2{margin-top:14px}
+#trips button{flex:none;padding:9px 12px;font-weight:500;font-size:17px;line-height:1.2;text-align:left;color:var(--lime);background:rgba(247,243,232,.12)}
+#trips button:hover{background:var(--lime);color:var(--ink)}
 /* In a low window the longest card reaches the list of commands, which steps aside while it is shown. */
 @media(pointer:fine) and (max-height:660px){#card.on~#commands{visibility:hidden}}
 /* Above a prompt that would reach it, and then nearer to that list. */
@@ -102,8 +108,13 @@ button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
   #pocket{top:calc(100px + env(safe-area-inset-top));bottom:auto;right:122px;font-size:13px}
   #talk{bottom:calc(14px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;font-size:16px;padding:14px 16px}
   #hud{text-shadow:0 1px 3px rgba(10,30,40,.9),0 0 12px rgba(10,30,40,.7)}
-  #map{padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
-  #map canvas{max-height:calc(100% - 64px);min-height:0}
+  #map{padding:52px 14px calc(12px + env(safe-area-inset-bottom));gap:8px 14px}
+  #trips button{min-height:44px}
+  #trips button{padding:6px 10px;font-size:16px}
+  #map{background:rgba(23,50,63,.96)}
+  /* The list speaks for itself where room is short. */
+  #map p{font-size:15px;text-align:center}
+  #map p span:first-child{display:none}
   #map p{padding:0 18px;text-align:center}
   #stick{display:block;position:absolute;left:22px;bottom:calc(22px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;border:2px solid rgba(247,243,232,.6);background:rgba(23,50,63,.2);pointer-events:auto;touch-action:none}
   #stick span{position:absolute;left:38px;top:38px;width:46px;height:46px;border-radius:50%;background:var(--lime);opacity:.85}
@@ -119,7 +130,10 @@ button:focus-visible{outline:3px solid #ffd27d;outline-offset:3px}
   #commands{max-width:calc(100% - 132px)}
   /* Upright, what is carried lies in rows under the goal, beside the small map. */
   #pocket{top:calc(130px + env(safe-area-inset-top));left:14px;right:118px;flex-direction:row;flex-wrap:wrap;justify-content:flex-start}
-  #map{padding-top:calc(56px + env(safe-area-inset-top))}
+  /* Upright, the list stands below the map in two columns. */
+  #map{grid-template:minmax(0,1fr) minmax(0,1fr) auto/100%;padding-top:calc(56px + env(safe-area-inset-top))}
+  #trips{display:grid;grid-template-columns:1fr 1fr;align-content:start}
+  #trips h2{grid-column:1/-1}
 }
 @media(pointer:coarse) and (max-width:360px){
   /* A narrow screen holds the longest prompt under what is carried. */

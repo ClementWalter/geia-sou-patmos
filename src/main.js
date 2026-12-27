@@ -73,10 +73,10 @@ const reach = (x, y, a) => { let d = 1; while (d < 40 && !blocked(x - Math.sin(a
 // Set by a jump: what is dressed around the eye is then all filled in the next frame, not turn by turn.
 let jumped = false;
 // Nearest open spot to a wished one, on a road when there is one, facing the open side unless told where to look.
-function land(x, y, yaw, near) {
+function land(x, y, yaw, near, roads = [true, false]) {
   const berth = wayOf(me)?.berth?.(x, y); if (berth) { later.finish(berth.x, berth.y, near); jumped = true; Object.assign(me, berth, {yaw: berth.face, vx: 0, vy: 0, vz: 0, speed: 0, air: false, swim: 0}); return; }
   later.finish(x, y, near); jumped = true;
-  for (const road of [true, false]) for (let r = 0; r < 60; r += 1.5) for (let k = 0; k < 12; k++) {
+  for (const road of roads) for (let r = 0; r < 60; r += 1.5) for (let k = 0; k < 12; k++) {
     const X = x + r * Math.cos(k * TAU / 12), Y = y + r * Math.sin(k * TAU / 12), z = floor(X, Y); if (shore(X, Y) < 2 || blocked(X, Y, z, .8) || road && (!onRoad(X, Y, -.3) || r > 40)) continue;
     const dirs = Array.from({length: 16}, (_, q) => q * TAU / 16), a = yaw ?? dirs.sort((p, q) => reach(X, Y, q) + reach(X, Y, q + Math.PI) / 3 - reach(X, Y, p) - reach(X, Y, p + Math.PI) / 3)[0];
     Object.assign(me, {x: X, y: Y, z, vx: 0, vy: 0, vz: 0, speed: 0, air: false, swim: 0, yaw: a, face: a}); return;
@@ -185,8 +185,9 @@ function drawMap() {
   g.font = '500 30px "Alegreya Sans"'; g.lineWidth = 6; g.strokeStyle = 'rgba(15,40,52,.85)';
   const taken = [];
   for (const p of [...places.places].sort((a, b) => b.y - a.y)) {
-    const [x, y] = toMap(p.x, p.y), next = goal() === p; if (!me.seen.has(p.id) && !next) continue;
-    g.fillStyle = next ? '#ffd27d' : '#f7f3e8'; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill();
+    const [x, y] = toMap(p.x, p.y), next = goal() === p, seen = me.seen.has(p.id);
+    // A ring for a place still to be discovered, a dot for the others.
+    g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = seen || next ? next ? '#ffd27d' : '#f7f3e8' : 'rgba(15,40,52,.85)'; g.fill(); if (!seen && !next) { g.save(); g.strokeStyle = '#f7f3e8'; g.lineWidth = 3; g.stroke(); g.restore(); } g.fillStyle = next ? '#ffd27d' : '#f7f3e8';
     // Labels too close to one another step down.
     let v = y + 10; while (taken.some(([a, b]) => Math.abs(a - x) < 260 && Math.abs(b - v) < 30)) v += 4; taken.push([x, v]);
     const right = x > 700; g.textAlign = right ? 'right' : 'left'; g.strokeText(own(p.n), x + (right ? -14 : 14), v); g.fillText(own(p.n), x + (right ? -14 : 14), v);
@@ -195,10 +196,20 @@ function drawMap() {
 }
 // A boat stays behind when its passenger goes elsewhere by the map; what has wheels comes along.
 function disembark() { if (!me.way || ['scooter', 'car'].includes(me.way)) return; if (me.way === 'sit') return wayOf(me).leave(me); wayOf(me).moor?.(); take(me, null); }
-function openMap(on = $('#map').hidden) { $('#map').hidden = !on; keys.clear(); if (on) { document.exitPointerLock?.(); drawMap(); } }
+// To a place at once, on its road; to a shop or a person, face to face.
+function travel(p) {
+  disembark(); if (p.look) land(p.x, p.y, Math.atan2(p.x - p.look[0], p.look[1] - p.y), undefined, [false]); else land(p.x, p.y);
+  openMap(false); say(own(p.n), ''); store();
+}
+// Every place by its name beside the map, for a finger that would miss a dot.
+function listTrips() {
+  const list = (title, all) => [Object.assign(document.createElement('h2'), {textContent: t(title)}), ...all.map(p => { const b = Object.assign(document.createElement('button'), {textContent: own(p.n)}); b.addEventListener('click', () => travel(p)); return b; })];
+  $('#trips').replaceChildren(...list('tripSpots', places.spots), ...list('tripPlaces', places.places));
+}
+function openMap(on = $('#map').hidden) { $('#map').hidden = !on; keys.clear(); if (on) { document.exitPointerLock?.(); drawMap(); listTrips(); } }
 $('#map').addEventListener('click', ev => {
-  const c = $('#map canvas'); if (ev.target !== c) return openMap(false); const r = c.getBoundingClientRect(), x = WEST + (ev.clientX - r.left) / r.width * 1000 * SPOT, y = NORTH - (ev.clientY - r.top) / r.height * 1600 * SPOT;
-  const p = places.places.filter(q => me.seen.has(q.id)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (p && Math.hypot(p.x - x, p.y - y) < 260) { disembark(); land(p.x, p.y); openMap(false); say(own(p.n), ''); store(); }
+  const c = $('#map canvas'); if (ev.target.closest('#trips')) return; if (ev.target !== c) return openMap(false); const r = c.getBoundingClientRect(), x = WEST + (ev.clientX - r.left) / r.width * 1000 * SPOT, y = NORTH - (ev.clientY - r.top) / r.height * 1600 * SPOT;
+  const p = [...places.places].sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (p && Math.hypot(p.x - x, p.y - y) < 260) travel(p);
 });
 
 // --- Controls ----------------------------------------------------------------
@@ -254,7 +265,7 @@ function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - la
 
 // Words of the start button, kept as a key for the next change of language.
 const label = key => { $('#play').dataset.t = key; $('#play').textContent = t(key); };
-onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) drawMap(); });
+onLanguage(() => { $('#ticks').replaceChildren(); $('#card').classList.remove('on'); if (!me.playing) return; discover(); if (!$('#map').hidden) { drawMap(); listTrips(); } });
 async function boot() {
   const island = loadWorld(); makeAhead(island);
   const [p] = await Promise.all([get('data/places.json').then(r => r.json()), island, loadShops(), loadLanguage(), loadFigure().catch(e => console.error(e))]); places = p; const rolling = roll(); if (!thin) await rolling; levelQuays();

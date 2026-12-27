@@ -400,5 +400,119 @@
     "el": "Ένα λευκό ξωκλήσι μόνο του στην άκρη του βορειοανατολικού ακρωτηρίου."
    }
   }
+ ],
+ "spots": [
+  {
+   "id": "sarantis",
+   "n": {
+    "fr": "La barque de Sarantis",
+    "en": "Sarantis' boat",
+    "el": "Το καΐκι του Σαράντη"
+   },
+   "x": 11.6,
+   "y": -2198.4,
+   "look": [
+    11.6,
+    -2201.2
+   ]
+  },
+  {
+   "id": "camel",
+   "n": {
+    "fr": "Camel Moto Rent, Grikos",
+    "en": "Camel Moto Rent, Grikos",
+    "el": "Camel Moto Rent, Γροίκος"
+   },
+   "x": -85.2,
+   "y": -2058.0,
+   "look": [
+    -84.44,
+    -2060.84
+   ]
+  },
+  {
+   "id": "diogenis",
+   "n": {
+    "fr": "Pizza Diogenis, Grikos",
+    "en": "Diogenis pizza, Grikos",
+    "el": "Πίτσα Διογένης, Γροίκος"
+   },
+   "x": 5.3,
+   "y": -2186,
+   "look": [
+    -4,
+    -2183
+   ]
+  },
+  {
+   "id": "petrino",
+   "n": {
+    "fr": "Café To Petrino, Skala",
+    "en": "To Petrino café, Skala",
+    "el": "Καφέ Το Πετρινό, Σκάλα"
+   },
+   "x": -1786.8,
+   "y": -13.2,
+   "look": [
+    -1796.5,
+    -8
+   ]
+  },
+  {
+   "id": "gyros",
+   "n": {
+    "fr": "Le gyros de Skala",
+    "en": "The gyros of Skala",
+    "el": "Ο γύρος της Σκάλας"
+   },
+   "x": -1749.3,
+   "y": -32.5,
+   "look": [
+    -1746.54,
+    -32.82
+   ]
+  },
+  {
+   "id": "clerk",
+   "n": {
+    "fr": "Location de scooters, Skala",
+    "en": "Scooter rental, Skala",
+    "el": "Ενοικίαση σκούτερ, Σκάλα"
+   },
+   "x": -1677.1,
+   "y": -42.6,
+   "look": [
+    -1677.1,
+    -45.35
+   ]
+  },
+  {
+   "id": "agent",
+   "n": {
+    "fr": "Billets du ferry, Skala",
+    "en": "Ferry tickets, Skala",
+    "el": "Εισιτήρια πλοίου, Σκάλα"
+   },
+   "x": -1790,
+   "y": 36.3,
+   "look": [
+    -1791.9,
+    34.5
+   ]
+  },
+  {
+   "id": "instructor",
+   "n": {
+    "fr": "Wing foil, Petra",
+    "en": "Wing foil, Petra",
+    "el": "Wing foil, Πέτρα"
+   },
+   "x": -84,
+   "y": -3044,
+   "look": [
+    -86.1,
+    -3040.1
+   ]
+  }
  ]
 }

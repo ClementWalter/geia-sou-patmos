@@ -13,7 +13,7 @@ const NEAR = 190, FAR = 420, WIDE = 1.6;
 const small = im => { if (!PHONE) return im; const c = document.createElement('canvas'); c.width = im.naturalWidth >> 1; c.height = im.naturalHeight >> 1; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c; };
 let sheet = null; arrived.then(() => picture('world/island.jpg')).then(im => { sheet = small(im); }, e => console.warn(e.message));
 const patch = document.createElement('canvas'), at = {x: 0, y: 0, reach: 0, px: 0};
-let boxes;
+let boxes, late = false;
 
 // The patch of the island round x, y, north up: photograph, roads, houses.
 function drawPatch(x, y, reach, px) {
@@ -29,10 +29,10 @@ function drawPatch(x, y, reach, px) {
   Object.assign(at, {x, y, reach, px, whole: !!sheet});
 }
 
-// The small map: the way the walker looks is up. `marks` are {x, y, next}; the next goal stays on the rim when it is farther.
+// The small map: the way the walker looks is up. `marks` are {x, y, next}; the next goal stays on the rim when it is farther. On a phone it follows a leap one frame later, that of the leap being full.
 export function minimap(me, marks) {
   const c = $('#mini canvas'), px = Math.round(c.clientWidth * Math.min(2, devicePixelRatio)); if (!px) return; if (c.width !== px) c.width = c.height = px;
-  const reach = steering(me) ? FAR : NEAR; if (at.reach !== reach || at.px !== px || at.whole !== !!sheet || Math.hypot(me.x - at.x, me.y - at.y) > reach * (WIDE - 1)) drawPatch(me.x, me.y, reach, px);
+  const reach = steering(me) ? FAR : NEAR; if (PHONE && at.reach && !late && Math.hypot(me.x - at.x, me.y - at.y) > 2 * FAR * WIDE) { late = true; return; } late = false; if (at.reach !== reach || at.px !== px || at.whole !== !!sheet || Math.hypot(me.x - at.x, me.y - at.y) > reach * (WIDE - 1)) drawPatch(me.x, me.y, reach, px);
   const g = c.getContext('2d'), r = px / 2, k = r / reach, u = px / 190, turn = (x, y) => { const X = (x - me.x) * k, Y = (me.y - y) * k, s = Math.sin(me.yaw), q = Math.cos(me.yaw); return [X * q - Y * s, X * s + Y * q]; };
   g.setTransform(1, 0, 0, 1, r, r); g.save(); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip(); g.fillStyle = SEA; g.fillRect(-r, -r, px, px); g.save(); g.rotate(me.yaw); g.drawImage(patch, (at.x - me.x) * k - patch.width / 2, (me.y - at.y) * k - patch.height / 2); g.restore();
   for (const m of marks) { let [x, y] = turn(m.x, m.y); const d = Math.hypot(x, y), rim = r - 11 * u; if (d > rim) { if (!m.next) continue; x *= rim / d; y *= rim / d; } g.fillStyle = m.next ? MARK : '#fff'; g.strokeStyle = 'rgba(15,40,52,.9)'; g.lineWidth = 2 * u; g.beginPath(); g.arc(x, y, (m.next ? 7 : 4.5) * u, 0, TAU); g.fill(); g.stroke(); }

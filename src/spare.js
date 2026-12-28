@@ -5,9 +5,9 @@ export const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches ?? fal
 const nothing = T => empty.get(T) ?? empty.set(T, new T(0)).get(T);
 // Whether an attribute has given its array up.
 export const given = a => !!a && a.count > 0 && a.array.length === 0;
-/* Gives up the array of an attribute the card has just received. Those rewritten later say so by their usage, those measured again by `held`, small ones are parts others may copy. */
+/* Gives up the array of an attribute the card has just received. Those rewritten later say so by their usage, those measured again by `held`, small ones are parts others may copy. What differs from copy to copy stays, unless `laid` once for all. */
 export function give(a) {
-  if (given(a)) return console.warn('a geometry given up is drawn again'); if (a.held || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || a.array.byteLength < LEAST) return;
+  if (given(a)) return console.warn('a geometry given up is drawn again'); if (a.held || a.isInstancedBufferAttribute && !a.laid || a.usage !== THREE.StaticDrawUsage || a.array.byteLength < LEAST) return;
   if (a.place) a.bounds ??= measure(a); a.array = nothing(a.array.constructor);
 }
 // Box and sphere round the points of an attribute.

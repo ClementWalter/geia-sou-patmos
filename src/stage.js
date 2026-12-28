@@ -20,9 +20,10 @@ export function* staged(scene, build, late) {
 export function admit(renderer, camera, now) {
   while (fresh.length && now > fresh[0].until) for (const [m, own] of fresh.shift().list) m.material = own;
   if (busy || !coming.length) return; const [o, scene] = coming.shift(), list = meshes(o).filter(m => !Array.isArray(m.material) && !m.material.userData.fades).map(m => [m, m.material]); busy = true;
-  for (const [m, own] of list) m.material = twin(own);
+  // Both shaders are made ready: that of its arrival, and its own, worn from then on.
+  const worn = list.length ? renderer.compileAsync(o, camera, scene) : null; for (const [m, own] of list) m.material = twin(own);
   const enter = () => { busy = false; for (const [m] of list) arrive(m, SECONDS); fresh.push({until: now + SECONDS + 1, list}); scene.add(o); };
-  renderer.compileAsync(o, camera, scene).then(enter, e => { console.warn(e); enter(); });
+  Promise.all([worn, renderer.compileAsync(o, camera, scene)]).then(enter, e => { console.warn(e); enter(); });
 }
 // Everything still on its way joins its scene at once.
 export function admitAll() { for (const [o, scene] of coming.splice(0)) scene.add(o); }

@@ -1,5 +1,6 @@
 // Plants as models: scanned or grown wood, clumps of photographed foliage, their physical material in the wind, and flat views of them for the distance.
 import * as THREE from 'three';
+import {PHONE} from './spare.js';
 import {hash, ramp, clock, eye, arrived} from './world.js';
 import {get, texture} from './get.js';
 import {fading, band, GRAIN} from './fade.js';
@@ -267,6 +268,8 @@ export function plantMaterial() {
 const VIEWS = 8, LIFT = [.1, .85], CELL = SMALL ? 64 : 128; export const ROWN = 45;
 let flat;
 const flatSheet = () => { if (flat) return flat; const o = {minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, anisotropy: 4}, W = VIEWS * 2 * CELL, H = ROWN * CELL; return flat = {c: new THREE.WebGLRenderTarget(W, H, o), n: new THREE.WebGLRenderTarget(W, H, o), frames: Array.from({length: ROWN}, () => new THREE.Vector4(1, 0, 0, 0)), drawn: false}; };
+/* Gives back the depth of a target that is not drawn into again; its picture stays. The buffer leaves the card only while the target is bound. */
+export function flatten(renderer, rt) { const held = renderer.properties.get(rt); renderer.setRenderTarget(rt); renderer.getContext().deleteRenderbuffer(held.__webglDepthbuffer); held.__webglDepthbuffer = null; }
 /* Draws the flat views, once the sheets are there. Returns whether they are ready. */
 export function drawFlat(renderer) {
   const f = flatSheet(); if (f.drawn) return true; const {leafC, leafN, barkC, barkN} = sheetsOf(); if (!ready || ![leafC, leafN, barkC, barkN].every(t => t.image?.complete !== false && t.image)) return false;
@@ -280,7 +283,7 @@ export function drawFlat(renderer) {
       const R = Math.max(e.near.boundingSphere.radius, .1) * 1.02, C0 = e.near.boundingSphere.center; mesh.geometry = e.near; f.frames[e.row].set(R, C0.y, C0.x, C0.z); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = .01; cam.far = 4 * R; cam.updateProjectionMatrix();
       for (let l = 0; l < 2; l++) for (let v = 0; v < VIEWS; v++) { const A = v / VIEWS * 6.2832; cam.position.set(Math.sin(A) * Math.cos(LIFT[l]), Math.sin(LIFT[l]), Math.cos(A) * Math.cos(LIFT[l])).multiplyScalar(2 * R).add(C0); cam.lookAt(C0); rt.viewport.set((l * VIEWS + v) * CELL, e.row * CELL, CELL, CELL); renderer.setRenderTarget(rt); renderer.render(scene, cam); }
     }
-    rt.viewport.set(0, 0, rt.width, rt.height);
+    rt.viewport.set(0, 0, rt.width, rt.height); if (PHONE) flatten(renderer, rt);
   }
   renderer.setRenderTarget(old); renderer.setClearColor(clear, alpha); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows; m.dispose(); return f.drawn = true;
 }
@@ -322,7 +325,7 @@ export const stand = (t, m = M4) => m.compose(P.set(t.x, t.z, -t.y), Q.setFromAx
 /* Flat views of a list of plants {x, y, z, model, turn, wide, tall, tint, from, order}, as one mesh that comes in over `come` metres. */
 export function flats(list, come) {
   const {m, d} = flatMaterial(), g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, QUAD.attributes[k]); g.setIndex(QUAD.index); const plant = new Float32Array(3 * list.length), o = new THREE.InstancedMesh(g, m, list.length), box = new THREE.Box3();
-  list.forEach((t, i) => { o.setMatrixAt(i, stand(t)); o.setColorAt(i, C.set(t.tint)); plant.set([t.model.row, t.from ?? 1, t.order ?? -1], 3 * i); box.expandByPoint(P.set(t.x, t.z, -t.y)); }); g.setAttribute('plant', new THREE.InstancedBufferAttribute(plant, 3)); box.expandByScalar(9);
+  list.forEach((t, i) => { o.setMatrixAt(i, stand(t)); o.setColorAt(i, C.set(t.tint)); plant.set([t.model.row, t.from ?? 1, t.order ?? -1], 3 * i); box.expandByPoint(P.set(t.x, t.z, -t.y)); }); g.setAttribute('plant', new THREE.InstancedBufferAttribute(plant, 3)); for (const a of [o.instanceMatrix, o.instanceColor, g.attributes.plant]) if (a) a.laid = true; box.expandByScalar(9);
   o.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); o.boundingBox = box; o.customDepthMaterial = d; o.receiveShadow = true; o.name = 'far plants'; return come ? band(o, come) : o;
 }
 /* A mesh of up to `most` plants of one model at one level; `fill` sets them. */

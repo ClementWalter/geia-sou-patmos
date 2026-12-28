@@ -4,6 +4,7 @@ import {world, V, ground, shore, hash, eye, ramp, onRoad, blocked, town, beach, 
 import {cleared} from './places/index.js';
 import {matter} from './materials.js';
 import {fading, band, arrive} from './fade.js';
+import {Store} from './store.js';
 
 // A block cut by random planes, its edges worn round and its faces pitted; radius about 1, `detail` as in IcosahedronGeometry.
 export function block(seed, detail, worn = .06) {
@@ -94,28 +95,43 @@ const TALL = 1.15, THICK = .55;
 // Bands (m from the eye) over which near walls give way to far ones, and far ones to nothing.
 const LOW = [212, 238], GONE = [1200, 1500];
 export const walled = (x, y) => { if (terraced(x, y) < .12 || shore(x, y) < 18) return false; const g = steep(x, y); return g > .13 && g < .5; };
+// What the walls are written into, one chunk after the other: corners, normals, indices, levels of the ground; the two ends of a stretch.
+const pos = new Store(), nor = new Store(), idx = new Store(Uint32Array), cutX = new Float64Array(4), cutY = new Float64Array(4); let L = new Float32Array(0);
+// Four corners turned towards the normal N.
+function face(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, Nx, Ny, Nz) {
+  const at = pos.length / 3, u0 = bx - ax, u1 = by - ay, u2 = bz - az, v0 = dx - ax, v1 = dy - ay, v2 = dz - az, up = (u1 * v2 - u2 * v1) * Nx + (u2 * v0 - u0 * v2) * Ny + (u0 * v1 - u1 * v0) * Nz > 0;
+  pos.push3(ax, az, -ay); pos.push3(bx, bz, -by); pos.push3(cx, cz, -cy); pos.push3(dx, dz, -dy); for (let k = 0; k < 4; k++) nor.push3(Nx, Nz, -Ny);
+  if (up) { idx.push3(at, at + 1, at + 2); idx.push3(at, at + 2, at + 3); } else { idx.push3(at, at + 2, at + 1); idx.push3(at, at + 3, at + 2); }
+}
+// A crossing of the level `top` with an edge from height p to q; how many there are then.
+function crossing(n, p, q, top, x, y, u, v, X, Y, S) { if (p < top === q < top) return n; const t = (top - p) / (q - p); cutX[n] = X + (x + u * t) * S; cutY[n] = Y + (y + v * t) * S; return n + 1; }
+// One end of a piece of wall: x and y of its outer and inner side, foot, top.
+const post = (to, x, y, nx, ny, h) => {
+  const base = Math.min(ground(x + nx * THICK, y + ny * THICK), ground(x, y)), z = ground(x - nx * THICK / 2, y - ny * THICK / 2) - .1;
+  to[0] = x + nx * THICK / 2; to[1] = y + ny * THICK / 2; to[2] = x - nx * THICK / 2; to[3] = y - ny * THICK / 2; to[4] = base - .3; to[5] = Math.max(z + .25, base + h);
+};
+const high = (x, y) => TALL * (.72 + .4 * hash(Math.round(x), Math.round(y), 5));
+let from = new Float64Array(6), upto = new Float64Array(6);
 export function wallsMesh(c, far = false) {
-  const S = world.step, n = world.chunk / S, X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, W = n + 1, L = new Float32Array(W * W), pos = [], nor = [], idx = [];
-  // Four corners [[x, y], z] turned towards the normal N.
-  const face = (a, b, c, d, N) => { const at = pos.length / 3, u = [b[0][0] - a[0][0], b[0][1] - a[0][1], b[1] - a[1]], v = [d[0][0] - a[0][0], d[0][1] - a[0][1], d[1] - a[1]], up = (u[1] * v[2] - u[2] * v[1]) * N[0] + (u[2] * v[0] - u[0] * v[2]) * N[1] + (u[0] * v[1] - u[1] * v[0]) * N[2] > 0; for (const [[x, y], z] of [a, b, c, d]) { pos.push(x, z, -y); nor.push(N[0], N[2], -N[1]); } idx.push(...(up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(k => at + k)); };
+  const S = world.step, n = world.chunk / S, X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, W = n + 1; if (L.length !== W * W) L = new Float32Array(W * W); pos.length = nor.length = idx.length = 0;
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) L[j * W + i] = level(X0 + i * S, Y0 + j * S, ground(X0 + i * S, Y0 + j * S));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const a = L[j * W + i], b = L[j * W + i + 1], d = L[j * W + W + i], e = L[j * W + W + i + 1], top = Math.floor(Math.max(a, b, d, e)); if (Math.min(a, b, d, e) >= top) continue;
-    const X = X0 + i * S, Y = Y0 + j * S, cut = []; for (const [p, q, x0, y0, u, v] of [[a, b, 0, 0, 1, 0], [d, e, 0, 1, 1, 0], [a, d, 0, 0, 0, 1], [b, e, 1, 0, 0, 1]]) if (p < top !== q < top) { const t = (top - p) / (q - p); cut.push([X + (x0 + u * t) * S, Y + (y0 + v * t) * S]); }
-    if (cut.length !== 2) continue; const [[x0, y0], [x1, y1]] = cut, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, l = Math.hypot(x1 - x0, y1 - y0);
+    const X = X0 + i * S, Y = Y0 + j * S; if (crossing(crossing(crossing(crossing(0, a, b, top, 0, 0, 1, 0, X, Y, S), d, e, top, 0, 1, 1, 0, X, Y, S), a, d, top, 0, 0, 0, 1, X, Y, S), b, e, top, 1, 0, 0, 1, X, Y, S) !== 2) continue;
+    const x0 = cutX[0], y0 = cutY[0], x1 = cutX[1], y1 = cutY[1], mx = (x0 + x1) / 2, my = (y0 + y1) / 2, l = Math.hypot(x1 - x0, y1 - y0);
     // Gaps where a wall has fallen, some tens of metres apart.
-    if (l < .2 || !walled(mx, my) || Math.sin(mx * .17 + 2 * Math.sin(my * .05)) * Math.sin(my * .15) > .62) continue; const z = ground(mx, my); if (z < 2 || onRoad(mx, my, 1.5) || cut.some(p => onRoad(...p, 1)) || blocked(mx, my, z, 1.2) || town(mx, my) > .4 || cleared(mx, my)) continue;
+    if (l < .2 || !walled(mx, my) || Math.sin(mx * .17 + 2 * Math.sin(my * .05)) * Math.sin(my * .15) > .62) continue; const z = ground(mx, my); if (z < 2 || onRoad(mx, my, 1.5) || onRoad(x0, y0, 1) || onRoad(x1, y1, 1) || blocked(mx, my, z, 1.2) || town(mx, my) > .4 || cleared(mx, my)) continue;
     let nx = -(y1 - y0) / l, ny = (x1 - x0) / l; if (ground(mx + nx, my + ny) > ground(mx - nx, my - ny)) { nx = -nx; ny = -ny; }
-    // Pieces about two metres long, foot in the ground on both sides.
-    const m = far ? 1 : Math.max(1, Math.round(l / 2)), high = (x, y) => TALL * (.72 + .4 * hash(Math.round(x), Math.round(y), 5));
-    for (let k = 0; k < m; k++) {
-      const P = [k / m, (k + 1) / m].map(t => { const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, h = k + t === 0 || t === 1 ? TALL * .9 : high(x, y), base = Math.min(ground(x + nx * THICK, y + ny * THICK), ground(x, y)), z = ground(x - nx * THICK / 2, y - ny * THICK / 2) - .1; return {out: [x + nx * THICK / 2, y + ny * THICK / 2], in: [x - nx * THICK / 2, y - ny * THICK / 2], base: base - .3, top: Math.max(z + .25, base + h)}; });
-      const [p, q] = P; if (far) { face([p.out, p.base], [q.out, q.base], [q.in, q.top], [p.in, p.top], [nx * .9, ny * .9, .44]); continue; }
-      face([p.out, p.base], [q.out, q.base], [q.out, q.top], [p.out, p.top], [nx, ny, 0]); face([p.in, p.base], [q.in, q.base], [q.in, q.top], [p.in, p.top], [-nx, -ny, 0]); face([p.out, p.top], [q.out, q.top], [q.in, q.top], [p.in, p.top], [0, 0, 1]);
+    // Pieces about two metres long, foot in the ground on both sides; one ends where the next begins.
+    const m = far ? 1 : Math.max(1, Math.round(l / 2)); post(from, x0, y0, nx, ny, TALL * .9);
+    for (let k = 1; k <= m; k++) {
+      const t = k / m, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; post(upto, x, y, nx, ny, k === m ? TALL * .9 : high(x, y)); const {0: po, 1: pp, 2: pi, 3: pq, 4: pb, 5: pt} = from, {0: qo, 1: qp, 2: qi, 3: qq, 4: qb, 5: qt} = upto; [from, upto] = [upto, from];
+      if (far) { face(po, pp, pb, qo, qp, qb, qi, qq, qt, pi, pq, pt, nx * .9, ny * .9, .44); continue; }
+      face(po, pp, pb, qo, qp, qb, qo, qp, qt, po, pp, pt, nx, ny, 0); face(pi, pq, pb, qi, qq, qb, qi, qq, qt, pi, pq, pt, -nx, -ny, 0); face(po, pp, pt, qo, qp, qt, qi, qq, qt, pi, pq, pt, 0, 0, 1);
     }
   }
   if (!idx.length) return null;
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  const g = new THREE.BufferGeometry(), wide = pos.length / 3 > 65535; g.setAttribute('position', new THREE.BufferAttribute(pos.take(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor.take(), 3)); g.setIndex(new THREE.BufferAttribute(idx.take(wide ? Uint32Array : Uint16Array), 1));
   const w = new THREE.Mesh(g, fading(matter('fieldstone', {world: true, tint: 0xe6dccb, relief: 1.6}))); w.customDepthMaterial = shadow(); w.castShadow = w.receiveShadow = true; w.name = 'walls'; return far ? band(w, LOW, GONE) : band(w, [0, 0], LOW);
 }
 

@@ -39,10 +39,10 @@ function dome({stems, tiles, tall, leaf, spray, thick}, seed, far) {
   }
   return s.done();
 }
-// Dry grass: blades in a loose tuft, thinner towards its hem; the light one has the outer blade of each two, broader.
-function tuft(tiles, m, open, seed, far) {
+// Dry grass: blades in a loose tuft. Its few blades are one model at both levels, so that nothing changes where the levels do.
+function tuft(tiles, m, open, seed) {
   const s = sheaf();
-  for (let k = 0; k < m; k++) { if (far && hash(k, seed, 32) < hash(k ^ 1, seed, 32)) continue; const A = 6.2832 * hash(k, seed, 31), r = .75 * Math.sqrt(hash(k, seed, 32)), t = open * r * (.5 + hash(k, seed, 33)), d = vec(Math.cos(A) * Math.sin(t), Math.cos(t), Math.sin(A) * Math.sin(t)), B = 6.2832 * hash(k, seed, 34); s.card(vec(Math.cos(A) * r, -.05, Math.sin(A) * r), d, vec(Math.cos(B), 0, Math.sin(B)).cross(d).normalize(), .6 + .6 * hash(k, seed, 35), tiles[hash(k, seed, 37) * tiles.length | 0], UP, 1.4, .75 + .25 * hash(k, seed, 36), .08, far ? 1.6 : 1, 1); }
+  for (let k = 0; k < m; k++) { const A = 6.2832 * hash(k, seed, 31), r = .75 * Math.sqrt(hash(k, seed, 32)), t = open * r * (.5 + hash(k, seed, 33)), d = vec(Math.cos(A) * Math.sin(t), Math.cos(t), Math.sin(A) * Math.sin(t)), B = 6.2832 * hash(k, seed, 34); s.card(vec(Math.cos(A) * r, -.05, Math.sin(A) * r), d, vec(Math.cos(B), 0, Math.sin(B)).cross(d).normalize(), .6 + .6 * hash(k, seed, 35), tiles[hash(k, seed, 37) * tiles.length | 0], UP, 1.4, .75 + .25 * hash(k, seed, 36), .08, 1, 1); }
   return s.done();
 }
 // Thistle: one dry branching stem, spiny heads at its ends.
@@ -60,7 +60,7 @@ const KINDS = 3;
 /* Two levels of each variant of a species: [near, far]. */
 export const shapes = {
   ...Object.fromEntries(Object.entries(DOMES).map(([k, o]) => [k, () => Array.from({length: KINDS}, (_, v) => [dome(o, v + 1, false), dome(o, v + 1, true)])])),
-  grass: () => Array.from({length: KINDS}, (_, v) => [tuft([TILE.oats, TILE.oats, TILE.grass, TILE.oats], 16, .7, v + 1, false), tuft([TILE.oats, TILE.oats, TILE.grass, TILE.oats], 16, .7, v + 1, true)]),
+  grass: () => Array.from({length: KINDS}, (_, v) => { const one = tuft([TILE.oats, TILE.oats, TILE.grass, TILE.oats], 16, .7, v + 1); return [one, one.clone()]; }),
   thistle: () => Array.from({length: KINDS}, (_, v) => [thistle(v + 1), thistle(v + 1)]),
 };
 

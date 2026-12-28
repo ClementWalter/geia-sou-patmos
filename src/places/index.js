@@ -26,4 +26,4 @@ export function cleared(x, y) {
 // Builds what stands before the start button; the work left for later.
 export function buildPlaces(scene) { return PLACES.flatMap(p => { p.early?.(scene); p.build?.(scene); return p.jobs?.(scene) ?? []; }); }
 // Highest walkable surface built over a point, or null.
-export const placeTop = (x, y) => PLACES.reduce((m, p) => { const z = p.top?.(x, y) ?? null; return z === null ? m : m === null ? z : Math.max(m, z); }, null);
+export function placeTop(x, y) { let m = null; for (let k = 0; k < PLACES.length; k++) { const z = PLACES[k].top?.(x, y) ?? null; if (z !== null) m = m === null ? z : Math.max(m, z); } return m; }

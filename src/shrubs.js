@@ -66,9 +66,13 @@ export const shapes = {
 
 // --- Where they grow -----------------------------------------------------------
 // Slopes where golden thorn reigns: [x, y, radius].
-const GOLD = [[-1480, -4900, 420]], golden = (x, y) => GOLD.reduce((m, [X, Y, r]) => Math.max(m, ramp(r, .7 * r, Math.hypot(x - X, y - Y))), 0);
+const GOLD = [[-1480, -4900, 420]];
+// How deep a point lies in the round places [x, y, radius] of a list, 0 to 1, no less than `least`. Asked for every plant: it makes no object.
+function within(x, y, list, least) { let m = least; for (let k = 0; k < list.length; k++) { const o = list[k], r = o[2]; m = Math.max(m, ramp(r, .7 * r, Math.hypot(x - o[0], y - o[1]))); } return m; }
+const golden = (x, y) => within(x, y, GOLD, 0);
 // Smooth noise 0 to 1 over cells of `size` metres.
-function field(x, y, size, seed) { const X = x / size, Y = y / size, i = Math.floor(X), j = Math.floor(Y), e = t => t * t * (3 - 2 * t), u = e(X - i), v = e(Y - j), h = (a, b) => hash(a, b, seed); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; }
+const eased = t => t * t * (3 - 2 * t);
+function field(x, y, size, seed) { const X = x / size, Y = y / size, i = Math.floor(X), j = Math.floor(Y), u = eased(X - i), v = eased(Y - j); return (hash(i, j, seed) * (1 - u) + hash(i + 1, j, seed) * u) * (1 - v) + (hash(i, j + 1, seed) * (1 - u) + hash(i + 1, j + 1, seed) * u) * v; }
 /* Plants of the cell (i, j): [kind, x, y, radius]. A clump is long across the slope, its cushions overlap and shrink towards its ends; whole patches stay bare. */
 export function patch(i, j) {
   const h = k => hash(i, j, k), cx = (i + h(51)) * CELL, cy = (j + h(52)) * CELL, thick = .6 * field(cx, cy, 17, 61) + .4 * field(cx, cy, 6.5, 62), out = [];
@@ -117,24 +121,31 @@ export const dried = (kind, x, y) => {
   const t = .6 * (.5 + .5 * Math.sin(x * .21 + 2 * Math.sin(y * .13)) * Math.sin(y * .24 + 1.7 * Math.sin(x * .11))) + .4 * hash(Math.round(x * 9), Math.round(y * 9), 90);
   return kind === 'thorn' ? t > .5 ? 'gold' : t > .3 ? 'straw' : 'olive' : kind === 'burnet' || t > .7 ? 'straw' : 'olive';
 };
+// Height of a species against its breadth, where it is not as high as wide.
+const TALL = {grass: 2, thistle: 1};
 /* A plant of `patch` as it stands: place, turn, breadth, height and tint; each one a little drier or fresher. */
-export function stood([kind, x, y, r]) {
-  const i = Math.round(x * 9), j = Math.round(y * 9), l = .62 + .62 * hash(i, j, 91), q = hash(i, j, 92) - .5, gold = golden(x, y), dry = dried(kind, x, y), cast = russet(x, y) ?? (inPoly(x, y, LEE) ? SHADE : null), rest = kind === 'thorn' ? DULL : TONE[kind], full = (kind === 'thorn' || kind === 'thyme') && dry === 'straw' ? STRAW[kind] : kind === 'thorn' && dry === 'olive' ? OCHRE : TONE[kind], [a, b, c] = full.map((v, n) => (v * gold + rest[n] * (1 - gold)) * (cast?.[n] ?? 1)), tall = {grass: 2, thistle: 1}[kind] ?? 1;
-  return {kind, x, y, r, z: ground(x, y) - .03, v: Math.floor(hash(i, j, 93) * KINDS), turn: 6.2832 * hash(i, j, 94), wide: r, tall: r * tall * (.75 + .55 * hash(i, j, 95)), tint: new THREE.Color(a * l * (1 + .2 * q), b * l, c * l * (1 - .3 * q))};
+export function stood(p) {
+  const kind = p[0], x = p[1], y = p[2], r = p[3], i = Math.round(x * 9), j = Math.round(y * 9), l = .62 + .62 * hash(i, j, 91), q = hash(i, j, 92) - .5, gold = golden(x, y), dry = dried(kind, x, y), cast = russet(x, y) ?? (inPoly(x, y, LEE) ? SHADE : null), rest = kind === 'thorn' ? DULL : TONE[kind], full = (kind === 'thorn' || kind === 'thyme') && dry === 'straw' ? STRAW[kind] : kind === 'thorn' && dry === 'olive' ? OCHRE : TONE[kind], a = (full[0] * gold + rest[0] * (1 - gold)) * (cast ? cast[0] : 1), b = (full[1] * gold + rest[1] * (1 - gold)) * (cast ? cast[1] : 1), c = (full[2] * gold + rest[2] * (1 - gold)) * (cast ? cast[2] : 1), tall = TALL[kind] ?? 1;
+  return {kind, x, y, r, z: foot(x, y), v: Math.floor(hash(i, j, 93) * KINDS), turn: 6.2832 * hash(i, j, 94), wide: r, tall: r * tall * (.75 + .55 * hash(i, j, 95)), tint: new THREE.Color(a * l * (1 + .2 * q), b * l, c * l * (1 - .3 * q))};
 }
+// Where its foot stands, a little under the ground.
+const foot = (x, y) => ground(x, y) - .03;
 const sown = new Map();
 /* Models of a species, each variant [near, far], made once. */
 export const variants = k => sown.get(k) || sown.set(k, shapes[k]()).get(k);
 // Where a frame has no triangles to spare besides the streets: [x, y, radius].
 const HEAVY = [[-750, 3200, 450], [-1405, -1712, 70]];
 /* How short of triangles a place is, 0 to 1. */
-export const cramped = (x, y) => HEAVY.reduce((m, [X, Y, r]) => Math.max(m, ramp(r, .7 * r, Math.hypot(x - X, y - Y))), town(x, y));
+export const cramped = (x, y) => within(x, y, HEAVY, town(x, y));
 /* The band over which a species changes from its full model to its light one; a cushion's narrows to SMALL where cramped. */
 export const fades = (k, tight = 0) => DOMES[k] ? FULL.map((v, n) => v + (SMALL[n] - v) * tight) : SMALL;
 /* Models that need a flat view: every dome, one tuft and one thistle for all. */
 export const flatShapes = Object.fromEntries(Object.keys(shapes).map(k => [k, () => DOMES[k] ? variants(k) : variants(k).slice(0, 1)]));
 /* The plants that stand in the cell (i, j), near and far alike; `free(x, y, z)` tells where one may grow. */
-export const growing = (i, j, free) => patch(i, j).filter(p => !onSand(p[1], p[2])).map(stood).filter(t => free(t.x, t.y, t.z));
+export function growing(i, j, free) {
+  // Only what may stand here is dressed.
+  const out = []; for (const p of patch(i, j)) if (!onSand(p[1], p[2]) && free(p[1], p[2], foot(p[1], p[2]))) out.push(stood(p)); return out;
+}
 /* Sets the models of the low plants around the eye. */
 export function dressShrubs(scene, free) {
   const ex = eye.value.x, ey = -eye.value.z; const step = at ? Math.hypot(ex - at[0], ey - at[1]) : STRIDE; if (step < STRIDE) return; at = [ex, ey]; const more = spare(step), reach = LOWLAND[1] + more;

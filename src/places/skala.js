@@ -173,7 +173,7 @@ export const parasol = (k, u, d, tint = 0xf3efe3) => { k.bar('paint', [u, 0, d],
 
 const decks = [];
 // Deck of a pier or quay, or paving of the square, under a point; null elsewhere.
-export const top = (x, y) => inAny(x, y, decks) ? Math.max(DECK, inAny(x, y, [SQUARE]) ? ground(x, y) + .13 : 0) : inAny(x, y, [SQUARE]) ? ground(x, y) + .13 : inAny(x, y, FRONT) ? ground(x, y) + .11 : inAny(x, y, VERGE) ? Math.max(onRoad(x, y, 0) ? HAIR + .05 : HAIR, ground(x, y) + .12) : inAny(x, y, LOT) ? ground(x, y) + .13 : inAny(x, y, TAIL) ? ground(x, y) + .14 : null;
+export const top = (x, y) => inAny(x, y, decks) ? Math.max(DECK, inPoly(x, y, SQUARE) ? ground(x, y) + .13 : 0) : inPoly(x, y, SQUARE) ? ground(x, y) + .13 : inAny(x, y, FRONT) ? ground(x, y) + .11 : inAny(x, y, VERGE) ? Math.max(onRoad(x, y, 0) ? HAIR + .05 : HAIR, ground(x, y) + .12) : inAny(x, y, LOT) ? ground(x, y) + .13 : inAny(x, y, TAIL) ? ground(x, y) + .14 : null;
 // Jetties of the northern beaches and of Grikos, modelled with them.
 const ELSEWHERE = [[-686, 2150.6], [157, 3065.2], [398.5, 3063], [-79.6, -2216.4], [-83.3, -2194.2]];
 // Wear of a small landing stage: rounded edges, a dark band at the waterline, stains on the deck, a bollard and a ring at its deeper end.

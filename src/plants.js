@@ -1,6 +1,6 @@
 // Where plants grow: trees seen on the aerial photo, phrygana and dry grass over the hills and the small stones among them.
 import * as THREE from 'three';
-import {world, ground, shore, hash, ramp, onRoad, blocked, town, beach, steep, inPoly, eye, clock, VALE} from './world.js';
+import {world, ground, shore, hash, ramp, onRoad, blocked, town, strand, steep, inPoly, inAny, boxOf, eye, clock, VALE} from './world.js';
 import {MILLS} from './places/mills.js';
 import {placeTop, cleared} from './places/index.js';
 import {block, stone} from './rocks.js';
@@ -95,15 +95,16 @@ export async function plantChunk(c, group) {
   // A place may give a tint, [r, g, b] factors, as the eighth value of a plant it asks for.
   for (const [x, y, r, kind, high, turned, way] of [...PLANTED, ...(world.planted || []).map(p => p[6] === 'tamarisk' && p[2] > 1.4 ? [p[0], p[1], .85 * p[2], 'tamariskRound', 1.6 * p[2], p[7]] : [p[0], p[1], p[2], p[6], p[8], p[7]])]) if (mine(x, y)) { const z = ground(x, y); if (z < .3 || blocked(x, y, z, .4) || onRoad(x, y, .3)) continue; const t = plant(kind || 'tamarisk', x, y, z, r); if (high) t.tall = high / t.model.height; if (turned) t.tint.multiply(new THREE.Color(...turned)); if (way !== undefined) t.turn = way; out.push(t); hold(x, y, r * .9); }
   for (const [pts, kinds, gap, lo, hi, {tints, patch, top, high} = {}] of WOODS) {
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    for (let i = Math.floor(Math.min(...xs) / gap); i * gap < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...ys) / gap); j * gap < Math.max(...ys); j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || OPEN.some(o => inPoly(x, y, o))) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const thick = patch ? (.7 * wave(x / patch[0], y / patch[0]) + .3 * wave(x / patch[0] * 3, y / patch[0] * 3) - patch[1]) / (1 - patch[1]) : 1; if (thick <= 0 || (high && hash(i, j, 67) < .09)) continue; const rise = high && high[0] + (high[1] - high[0]) * hash(i, j, 68), r = high ? Math.max(lo, Math.min(hi, rise * (.36 + .22 * hash(i, j, 63)))) : lo + (hi - lo) * hash(i, j, 63) * (patch ? Math.min(1, .35 + 1.6 * thick) : 1); if (overhangs(x, y, r)) continue; const t = plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r); if (high) t.tall = rise / t.model.height; if (top) t.tall = Math.min(t.tall, top * (.7 + .3 * hash(i, j, 66)) / t.model.height); if (tints) t.tint.multiply(new THREE.Color(...tints[Math.floor(hash(i, j, 65) * tints.length)])); out.push(t); hold(x, y, Math.min(2.4, gap * .6)); }
+    // The part of the wood that lies in this chunk: a tree stands less than a gap above its cell.
+    const [x0, x1, y0, y1] = boxOf(pts), I = Math.max(Math.floor(x0 / gap), Math.floor(X0 / gap) - 1), J = Math.max(Math.floor(y0 / gap), Math.floor(Y0 / gap) - 1), XX = Math.min(x1, X0 + world.chunk), YY = Math.min(y1, Y0 + world.chunk);
+    for (let i = I; i * gap < XX; i++) for (let j = J; j * gap < YY; j++) { const x = (i + hash(i, j, 61)) * gap, y = (j + hash(i, j, 62)) * gap; if (!mine(x, y) || !inPoly(x, y, pts) || inAny(x, y, OPEN)) continue; const z = ground(x, y); if (z < 1.5 || shore(x, y) < 12 || barred(x, y, z, 1)) continue; const thick = patch ? (.7 * wave(x / patch[0], y / patch[0]) + .3 * wave(x / patch[0] * 3, y / patch[0] * 3) - patch[1]) / (1 - patch[1]) : 1; if (thick <= 0 || (high && hash(i, j, 67) < .09)) continue; const rise = high && high[0] + (high[1] - high[0]) * hash(i, j, 68), r = high ? Math.max(lo, Math.min(hi, rise * (.36 + .22 * hash(i, j, 63)))) : lo + (hi - lo) * hash(i, j, 63) * (patch ? Math.min(1, .35 + 1.6 * thick) : 1); if (overhangs(x, y, r)) continue; const t = plant(kinds[Math.floor(hash(i, j, 64) * kinds.length)], x, y, z, r); if (high) t.tall = rise / t.model.height; if (top) t.tall = Math.min(t.tall, top * (.7 + .3 * hash(i, j, 66)) / t.model.height); if (tints) t.tint.multiply(new THREE.Color(...tints[Math.floor(hash(i, j, 65) * tints.length)])); out.push(t); hold(x, y, Math.min(2.4, gap * .6)); }
   }
   for (const [u, v, r] of list) {
-    const x = X0 + u, y = Y0 + v, k = key(x, y, 3.4); if (taken.has(k) || OPEN.some(o => inPoly(x, y, o))) continue; taken.add(k); const z = ground(x, y); if (z < .8 || shore(x, y) < 6 || MILLS.some(([a, b]) => Math.hypot(x - a, y - b) < 22) || barred(x, y, z, .9) || Math.hypot(x, y + 2890) < 26) continue;
+    const x = X0 + u, y = Y0 + v, k = key(x, y, 3.4); if (taken.has(k) || inAny(x, y, OPEN)) continue; taken.add(k); const z = ground(x, y); if (z < .8 || shore(x, y) < 6 || MILLS.some(([a, b]) => Math.hypot(x - a, y - b) < 22) || barred(x, y, z, .9) || Math.hypot(x, y + 2890) < 26) continue;
     const thick = thicket(x, y);
     if (thick >= 0) {
       const some = hash(Math.round(x * 5), Math.round(y * 5), 7); if (thick < .36 && some > .3) continue;
-      if (some < .8) { out.push(scrub(x, y, z, 11)); for (let q = 0; q < Math.round(17 * (thick - .36)); q++) { const A = 2.4 * q + 6.28 * some, X = x + (3 + .75 * q) * Math.cos(A), Y = y + (2.4 + .35 * q) * Math.sin(A), Z = ground(X, Y), c = key(X, Y, 3.4); if (!mine(X, Y) || taken.has(c) || barred(X, Y, Z, .9) || OPEN.some(o => inPoly(X, Y, o)) || overhangs(X, Y, 3)) continue; taken.add(c); out.push(scrub(X, Y, Z, 21 + q)); } continue; }
+      if (some < .8) { out.push(scrub(x, y, z, 11)); for (let q = 0; q < Math.round(17 * (thick - .36)); q++) { const A = 2.4 * q + 6.28 * some, X = x + (3 + .75 * q) * Math.cos(A), Y = y + (2.4 + .35 * q) * Math.sin(A), Z = ground(X, Y), c = key(X, Y, 3.4); if (!mine(X, Y) || taken.has(c) || barred(X, Y, Z, .9) || inAny(X, Y, OPEN) || overhangs(X, Y, 3)) continue; taken.add(c); out.push(scrub(X, Y, Z, 21 + q)); } continue; }
     }
     const kind = kindOf(x, y, z), g = key(x, y, 4.4); if (kind !== 'mastic') { if (taken.has(g)) continue; taken.add(g); } const h = hash(Math.round(x * 5), Math.round(y * 5)), [lo, hi] = SPAN[kind], wide = Math.max(lo, Math.min(hi, r * (.75 + .45 * h))) * (inPoly(x, y, DARK[0]) ? .55 + .65 * hash(Math.round(x * 3), Math.round(y * 3), 31) : 1); if (overhangs(x, y, wide)) continue; const t = plant(kind, x, y, z, wide), wood = WOODS.find(w => w[5]?.top && inPoly(x, y, w[0])); if (wood && kind !== 'cypress') t.tall = Math.min(t.tall, wood[5].top * (.7 + .3 * h) / t.model.height); out.push(t);
   }
@@ -190,13 +191,13 @@ export function dressTrees(scene, chunks) {
 // The hills wear low cushions in clumps, thorn, burnet, thyme, with dry grass at their hem and small stones between. Those of shrubs.js stand near the eye as models and farther as flat views, in squares of N of their cells, filled as the eye comes near.
 const N = 33, SIDE = N * CELL, NEAR = 46, LOW = .5; let cover, at = null, filling = false;
 /* May a low plant grow here? Not on a strand, a road or among houses. */
-export const grows = (X, Y, z) => { const s = shore(X, Y); if (s < 6 || z < 1.2) return false; const [wide] = beach(X, Y); if (s < 95 && s < Math.max(12, wide * .5 + 3) && wide > 2) return false; return town(X, Y) < .45 && !barred(X, Y, z, .7); };
+export const grows = (X, Y, z) => { const s = shore(X, Y); if (s < 6 || z < 1.2) return false; const wide = strand(X, Y); if (s < 95 && s < Math.max(12, wide * .5 + 3) && wide > 2) return false; return town(X, Y) < .45 && !barred(X, Y, z, .7); };
 /* Low plants of the square (I, J), those that stand farthest first, and its stones; it yields after each row. */
 export function* fillSquare(I, J) {
   const out = [], rocks = [];
   for (let j = J * N; j < (J + 1) * N; j++) {
     for (let i = I * N; i < (I + 1) * N; i++) {
-      for (const t of growing(i, j, grows)) { const h = hash(Math.round(t.x * 9), Math.round(t.y * 9), 97), list = models['low_' + t.kind]; out.push({...t, model: list[t.v % list.length], from: LOW, order: t.kind === 'grass' ? .4 + .6 * h : .8 * h}); }
+      for (const t of growing(i, j, grows)) { const h = hash(Math.round(t.x * 9), Math.round(t.y * 9), 97), list = models['low_' + t.kind]; t.model = list[t.v % list.length]; t.from = LOW; t.order = t.kind === 'grass' ? .4 + .6 * h : .8 * h; out.push(t); }
       if (hash(i, j, 98) < .02) { const X = (i + hash(i, j, 99)) * CELL, Y = (j + hash(i, j, 100)) * CELL, z = ground(X, Y); if (grows(X, Y, z)) rocks.push([X, Y, z, .08 + .42 * hash(i, j, 101) ** 3, hash(i, j, 102)]); }
     }
     yield;
@@ -216,7 +217,7 @@ async function fillCover(scene, x, y) {
   todo.sort((a, b) => a[0] - b[0]); let t = performance.now();
   for (const [d, i, j] of todo) {
     if (Math.hypot(eye.value.x - x, -eye.value.z - y) > SIDE) break; const g = fillSquare(i, j); let s; while (!(s = g.next()).done) if (performance.now() - t > 4) { await new Promise(r => setTimeout(r)); t = performance.now(); }
-    const e = {i, j, ...s.value}; if (e.out.length) { e.mesh = arrive(flats(e.out, LOWLAND)); scene.add(e.mesh); } cover.set(i + '_' + j, e); if (d < 2 * SIDE) at = null;
+    const {out, rocks} = s.value, e = {i, j, rocks, order: Float64Array.from(out, t => t.order)}; if (out.length) { e.mesh = arrive(flats(out, LOWLAND)); scene.add(e.mesh); } cover.set(i + '_' + j, e); if (d < 2 * SIDE) at = null;
   }
   filling = false;
 }
@@ -229,7 +230,7 @@ export function dressGround(scene, x, y) {
   fillCover(scene, ex, ey); if (at && Math.hypot(ex - at[0], ey - at[1]) < 5) return; at = [ex, ey]; const loose = [];
   for (const [k, e] of cover) {
     const d = Math.hypot(Math.max(0, Math.abs((e.i + .5) * SIDE - ex) - SIDE / 2), Math.max(0, Math.abs((e.j + .5) * SIDE - ey) - SIDE / 2)); if (d > SIGHT + 2 * SIDE) { if (e.mesh) { scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.dispose(); } cover.delete(k); continue; }
-    if (e.mesh) { const s = 1.08 * standing(Math.max(0, d - 6)), n = e.out.findIndex(t => t.order > s); e.mesh.count = n < 0 ? e.out.length : n; } if (d > NEAR + 6) continue; for (const r of e.rocks) if (Math.hypot(r[0] - ex, r[1] - ey) < 48) loose.push(r);
+    if (e.mesh) { const s = 1.08 * standing(Math.max(0, d - 6)), n = e.order.findIndex(o => o > s); e.mesh.count = n < 0 ? e.order.length : n; } if (d > NEAR + 6) continue; for (const r of e.rocks) if (Math.hypot(r[0] - ex, r[1] - ey) < 48) loose.push(r);
   }
   stones.count = Math.min(1500, loose.length); for (let i = 0; i < stones.count; i++) { const [X, Y, z, r, h] = loose[i]; place(stones, i, X, Y, z + .02, h * 40, r * 1.4, r, r); stones.setColorAt(i, C.setHSL(.07, .16, .72 + .2 * h)); }
   stones.instanceMatrix.needsUpdate = stones.instanceColor.needsUpdate = true;

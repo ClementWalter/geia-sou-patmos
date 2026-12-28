@@ -326,7 +326,7 @@ export const stand = (t, m = M4) => m.compose(P.set(t.x, t.z, -t.y), Q.setFromAx
 /* Flat views of a list of plants {x, y, z, model, turn, wide, tall, tint, from, order}, as one mesh that comes in over `come` metres. */
 export function flats(list, come) {
   const {m, d} = flatMaterial(), g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, QUAD.attributes[k]); g.setIndex(QUAD.index); const plant = new Float32Array(3 * list.length), o = new THREE.InstancedMesh(g, m, list.length), box = new THREE.Box3();
-  list.forEach((t, i) => { o.setMatrixAt(i, stand(t)); o.setColorAt(i, C.set(t.tint)); plant.set([t.model.row, t.from ?? 1, t.order ?? -1], 3 * i); box.expandByPoint(P.set(t.x, t.z, -t.y)); }); g.setAttribute('plant', new THREE.InstancedBufferAttribute(plant, 3)); for (const a of [o.instanceMatrix, o.instanceColor, g.attributes.plant]) if (a) a.laid = true; box.expandByScalar(9);
+  list.forEach((t, i) => { o.setMatrixAt(i, stand(t)); o.setColorAt(i, C.set(t.tint)); plant[3 * i] = t.model.row; plant[3 * i + 1] = t.from ?? 1; plant[3 * i + 2] = t.order ?? -1; box.expandByPoint(P.set(t.x, t.z, -t.y)); }); g.setAttribute('plant', new THREE.InstancedBufferAttribute(plant, 3)); for (const a of [o.instanceMatrix, o.instanceColor, g.attributes.plant]) if (a) a.laid = true; box.expandByScalar(9);
   o.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); o.boundingBox = box; o.customDepthMaterial = d; o.receiveShadow = true; o.name = 'far plants'; return come ? band(o, come) : o;
 }
 /* A mesh of up to `most` plants of one model at one level; `fill` sets them. */

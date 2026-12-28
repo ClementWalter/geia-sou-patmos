@@ -69,8 +69,8 @@ export function inPoly(x, y, pts) {
   return c;
 }
 // The same for a list of outlines that never change: each is met by its bounding box first, kept on it as `box`.
-const boxOf = q => q.box ||= [Math.min(...q.map(a => a[0])), Math.max(...q.map(a => a[0])), Math.min(...q.map(a => a[1])), Math.max(...q.map(a => a[1]))];
-export const inAny = (x, y, list) => list.some(q => { const b = boxOf(q); return x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inPoly(x, y, q); });
+export const boxOf = q => q.box ||= [Math.min(...q.map(a => a[0])), Math.max(...q.map(a => a[0])), Math.min(...q.map(a => a[1])), Math.max(...q.map(a => a[1]))];
+export function inAny(x, y, list) { for (let k = 0; k < list.length; k++) { const q = list[k], b = boxOf(q); if (x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && inPoly(x, y, q)) return true; } return false; }
 export function segDist(x, y, a, b) {
   const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / l));
   return Math.hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - y);
@@ -143,41 +143,50 @@ export function rocky(m) {
   return m;
 }
 // Colour of the rock by the water.
-const rocksBy = among(() => world.rocks, disc(1)), rockAt = (x, y) => rocksBy(x, y).find(([a, b, r]) => Math.hypot(a - x, b - y) < r) || [0, 0, 0, OCHRE, 0];
+const rocksBy = among(() => world.rocks, disc(1));
+function rockAt(x, y) { const some = rocksBy(x, y); for (let k = 0; k < some.length; k++) { const q = some[k]; if (Math.hypot(q[0] - x, q[1] - y) < q[2]) return q; } return BANK; }
 export const shoreRock = (x, y) => rockAt(x, y)[3], ledged = (x, y) => !!rockAt(x, y)[4];
 export const steep = (x, y) => Math.hypot(ground(x + 7, y) - ground(x - 7, y), ground(x, y + 7) - ground(x, y - 7)) / 14;
 // Strand at a point: [width in metres, pebbles 0 to 1, colour, share of loose stones]; none under a steep shore.
 // Beaches melt into each other over 2 SEAM metres, along an uneven line.
-const PLAIN = 0xa58c70, OCHRE = 0x6e5d4b, SEAM = 3.5, LOOSE = .7;
+const PLAIN = 0xa58c70, OCHRE = 0x6e5d4b, SEAM = 3.5, LOOSE = .7, BANK = [0, 0, 0, OCHRE, 0];
 const wander = (x, y) => 1.3 * Math.sin(x * .29 + 1.4 * Math.sin(y * .17)) + .9 * Math.sin(y * .43 + 1.2 * Math.sin(x * .21));
 // Metres inside an outline, negative outside.
 export function inside(x, y, pts) {
-  let d = Infinity; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, ay] = pts[j], ux = pts[i][0] - ax, uy = pts[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1))); d = Math.min(d, Math.hypot(ax + t * ux - x, ay + t * uy - y)); }
+  let d = Infinity; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const ax = pts[j][0], ay = pts[j][1], ux = pts[i][0] - ax, uy = pts[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1))); d = Math.min(d, Math.hypot(ax + t * ux - x, ay + t * uy - y)); }
   return inPoly(x, y, pts) ? d : -d;
 }
-const between = (a, b, t) => [16, 8, 0].reduce((c, k) => c | Math.round((a >> k & 255) * (1 - t) + (b >> k & 255) * t) << k, 0);
-function melt(under, d, w, p, c) { const t = Math.min(1, .5 + d / (2 * SEAM)), [w0, p0, c0, l0] = under; return t <= 0 ? under : t >= 1 ? [w, p, c, +(p >= LOOSE)] : [w0 + (w - w0) * t, p0 + (p - p0) * t, w0 < 1 ? c : between(c0, c, t), l0 + ((p >= LOOSE) - l0) * t]; }
+const mixed = (a, b, t, k) => Math.round((a >> k & 255) * (1 - t) + (b >> k & 255) * t) << k, between = (a, b, t) => mixed(a, b, t, 16) | mixed(a, b, t, 8) | mixed(a, b, t, 0);
+// The strand last asked for: width, pebbles, colour, loose stones. Asked for every plant and every node of the ground, it lies in numbers and not in a list.
+let wide = 0, pebbly = 0, tone = 0, loose = 0;
+function melt(d, w, p, c) {
+  const t = Math.min(1, .5 + d / (2 * SEAM)), l = p >= LOOSE ? 1 : 0; if (t <= 0) return; if (t >= 1) { wide = w; pebbly = p; tone = c; loose = l; return; }
+  tone = wide < 1 ? c : between(tone, c, t); wide += (w - wide) * t; pebbly += (p - pebbly) * t; loose += (l - loose) * t;
+}
 const turned = new Map(), under = list => { if (!turned.has(list)) turned.set(list, [...list].reverse()); return turned.get(list); };
 const boxes = new Map(), frameOf = pts => { if (!boxes.has(pts)) { const X = pts.map(p => p[0]), Y = pts.map(p => p[1]); boxes.set(pts, [Math.min(...X) - 14, Math.max(...X) + 14, Math.min(...Y) - 14, Math.max(...Y) + 14]); } return boxes.get(pts); };
 const beachesBy = among(() => under(world.beaches), disc(6)), sandsBy = among(() => under(world.sands), ([outline]) => frameOf(outline));
 // Whether a point lies on a sand drawn by outline.
 export function onSand(x, y) { const some = sandsBy(x, y); for (let k = 0; k < some.length; k++) if (inPoly(x, y, some[k][0])) return true; return false; }
-export function beach(x, y) {
-  const s = shore(x, y), strands = s <= 250 ? beachesBy(x, y) : [], sands = sandsBy(x, y), n = strands.length || sands.length ? wander(x, y) : 0; let out = [0, 0, PLAIN, 0];
+const NONE = [];
+export const beach = (x, y) => { strand(x, y); return [wide, pebbly, tone, loose]; };
+// The width of that strand alone.
+export function strand(x, y) {
+  const s = shore(x, y), strands = s <= 250 ? beachesBy(x, y) : NONE, sands = sandsBy(x, y), n = strands.length || sands.length ? wander(x, y) : 0; wide = pebbly = loose = 0; tone = PLAIN;
   // The first of a list lies on top.
-  if (s <= 250 && !ledged(x, y)) { const slope = steep(x, y), flat = 1 - ramp(.15, .32, slope); out = [7 * (1 - ramp(.08, .2, slope)), .6, PLAIN, 0]; for (const [a, b, r, w, p, c] of strands) out = melt(out, r - Math.hypot(a - x, b - y) + n, w * flat, p, c); }
-  for (const [outline, p, c] of sands) { const [x0, x1, y0, y1] = frameOf(outline); if (x > x0 && x < x1 && y > y0 && y < y1) {
+  if (s <= 250 && !ledged(x, y)) { const slope = steep(x, y), flat = 1 - ramp(.15, .32, slope); wide = 7 * (1 - ramp(.08, .2, slope)); pebbly = .6; for (let k = 0; k < strands.length; k++) { const q = strands[k]; melt(q[2] - Math.hypot(q[0] - x, q[1] - y) + n, q[3] * flat, q[4], q[5]); } }
+  for (let k = 0; k < sands.length; k++) { const outline = sands[k][0], f = frameOf(outline); if (x > f[0] && x < f[1] && y > f[2] && y < f[3]) {
     // Behind a strand the pebbles are gone, 8 m before the sand that lies there.
-    const d = inside(x, y, outline) + n, w = out[0], gone = ramp(w * 1.1, w * 1.1 + Math.max(6, w * .6), s) * Math.max(0, Math.min(1, (d + SEAM + 8) / 8));
-    out = melt([w, out[1] * (1 - gone), out[2], out[3] * (1 - gone)], d, 30 + 1.5 * Math.max(0, s), p, c); } }
-  return out;
+    const d = inside(x, y, outline) + n, w = wide, gone = ramp(w * 1.1, w * 1.1 + Math.max(6, w * .6), s) * Math.max(0, Math.min(1, (d + SEAM + 8) / 8));
+    pebbly *= 1 - gone; loose *= 1 - gone; melt(d, 30 + 1.5 * Math.max(0, s), sands[k][1], sands[k][2]); } }
+  return wide;
 }
 // Old terraces: where hills carry them (above zero), and their level; a dry-stone wall stands at each whole level.
 // Hillsides kept in steps to this day, 0 to 1.
 const steppedBy = among(() => world.stepped, disc(1)), ruggedBy = among(() => world.rugged, disc(1, 1.3));
-export const stepped = (x, y) => steppedBy(x, y).reduce((m, [a, b, r]) => Math.max(m, ramp(r, r * .7, Math.hypot(a - x, b - y))), 0);
+export function stepped(x, y) { const some = steppedBy(x, y); let m = 0; for (let k = 0; k < some.length; k++) { const q = some[k], r = q[2]; m = Math.max(m, ramp(r, r * .7, Math.hypot(q[0] - x, q[1] - y))); } return m; }
 // Hills of broken rock, never terraced.
-export const wild = (x, y) => ruggedBy(x, y).reduce((m, [a, b, r, f]) => f ? m : Math.max(m, ramp(r * 1.3, r * .9, Math.hypot(a - x, b - y))), 0);
+export function wild(x, y) { const some = ruggedBy(x, y); let m = 0; for (let k = 0; k < some.length; k++) { const q = some[k], r = q[2]; if (!q[3]) m = Math.max(m, ramp(r * 1.3, r * .9, Math.hypot(q[0] - x, q[1] - y))); } return m; }
 export const terraced = (x, y) => Math.max(Math.min(Math.sin(x * .0091 + 1.3 * Math.sin(y * .0047)) + Math.sin(y * .0083 + 1.1 * Math.sin(x * .0053) + 2), .55 + Math.sin(x * .043 + 1.6 * Math.sin(y * .029)) + Math.sin(y * .037 + 1.4 * Math.sin(x * .023))), .5 * stepped(x, y)) - 4 * wild(x, y);
 export const RISE = 3.4, level = (x, y, z) => z / RISE + .18 * Math.sin(x * .05) + .16 * Math.sin(y * .061);
 // Where rock breaks through: crests and knolls standing out of their surroundings, on slopes; 0 to 1.

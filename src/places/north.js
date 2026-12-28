@@ -37,7 +37,7 @@ clear.push(Array.from({length: 8}, (_, i) => [1125 + 130 * Math.cos(.785 * i), 2
 
 const floors = [];
 // Height of a terrace or jetty over a point, or null.
-export const top = (x, y) => floors.reduce((m, f) => x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1 && inPoly(x, y, f.pts) ? Math.max(m ?? -99, f.z) : m, null);
+export function top(x, y) { let m = null; for (let k = 0; k < floors.length; k++) { const f = floors[k]; if (x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1 && inPoly(x, y, f.pts)) m = Math.max(m ?? -99, f.z); } return m; }
 const free = (x, y, r = 1) => !onRoad(x, y, r) && !blocked(x, y, ground(x, y), r) && top(x, y) === null;
 
 // Sun beds in pairs under parasols, a row at each distance from the water.

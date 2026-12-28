@@ -36,9 +36,11 @@ const crowdedLedge = (x, y, z) => ramp(15, 5, z) * ramp(-.5, .7, Math.sin(x * .1
 // Rocks of the hills lie in groups: 0 between them, 2 in their midst.
 const grouped = (x, y) => 2 * ramp(.1, 1, Math.sin(x * .061 + 2 * Math.sin(y * .023)) + Math.sin(y * .053 + 1.7 * Math.sin(x * .031)) + .5 * Math.sin(x * .19 + y * .13));
 // Lightness of loose rock on a hill, 1 on most: dark where the hill itself is of dark stone.
-const lightness = (x, y) => world.scrub.reduce((m, [a, b, r, , , stone], i) => i && Math.hypot(a - x, b - y) < r ? Math.max(.3, Math.min(1, ((stone >> 8) & 255) / 100)) : m, 1);
+function lightness(x, y) { let m = 1; for (let i = 1; i < world.scrub.length; i++) { const q = world.scrub[i]; if (Math.hypot(q[0] - x, q[1] - y) < q[2]) m = Math.max(.3, Math.min(1, ((q[5] >> 8) & 255) / 100)); } return m; }
 // Outcrops of the hill behind Agriolivado: none at its foot, thickest at the top; 0 to 1.
 const TOR = [-660, 2420, 330], outcrop = (x, y, z) => ramp(TOR[2], TOR[2] * .75, Math.hypot(TOR[0] - x, TOR[1] - y)) * ramp(46, 68, z);
+// Are there houses within some 25 m?
+const housed = (x, y) => town(x + 25, y) > .05 || town(x - 25, y) > .05 || town(x, y + 25) > .05 || town(x, y - 25) > .05;
 // Rocks of a chunk, scattered once: the large ones, being solid, would push themselves off their own places the next time.
 export const rocksOf = c => c.bed ||= scatter(c);
 // Each as {x, y, z, r, h, coast}, h a number of its own; none on roads, in houses, on strands or where a place keeps clear.
@@ -46,7 +48,7 @@ function scatter(c) {
   const X0 = c.cx * world.chunk, Y0 = c.cy * world.chunk, STEP = 5, n = Math.floor(world.chunk / STEP), out = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const h = hash(X0 / STEP + i, Y0 / STEP + j, 31), x = X0 + (i + hash(i, j, X0 + 32)) * STEP, y = Y0 + (j + hash(i, j, Y0 + 33)) * STEP, s = shore(x, y); if (s < -3) continue;
-    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3 && steep(x, y) > .25, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y), tor = coast ? 0 : outcrop(x, y, ground(x, y)); if (coast && !slab && [[25, 0], [-25, 0], [0, 25], [0, -25]].some(([a, b]) => town(x + a, y + b) > .05)) continue; if (coast ? h > (slab ? .97 * crowdedLedge(x, y, ground(x, y)) : .34) || beach(x, y)[0] > 3 : h > (.015 + .75 * crag + .3 * tor * tor) * Math.max(grouped(x, y), .5 * tor)) continue; const g = steep(x, y); if (g > (slab ? 1.6 : coast ? 1.1 : .55)) continue;
+    const slab = s < 24 && s > -2 && ledged(x, y) && beach(x, y)[0] < 3 && steep(x, y) > .25, coast = s < 9 || slab, crag = coast ? 0 : h > .8 ? 0 : craggy(x, y), tor = coast ? 0 : outcrop(x, y, ground(x, y)); if (coast && !slab && housed(x, y)) continue; if (coast ? h > (slab ? .97 * crowdedLedge(x, y, ground(x, y)) : .34) || beach(x, y)[0] > 3 : h > (.015 + .75 * crag + .3 * tor * tor) * Math.max(grouped(x, y), .5 * tor)) continue; const g = steep(x, y); if (g > (slab ? 1.6 : coast ? 1.1 : .55)) continue;
     const z = ground(x, y), q = hash(i, j, X0 + 34), r = slab ? 1.1 + 3.6 * q * q * q : coast ? .3 + 1.5 * q * q * q : .28 + (.7 + 1.7 * crag) * q * q * q + tor * (1 + 5.5 * q * q * q); if (town(x, y) > .1 || onRoad(x, y, r + 1) || blocked(x, y, z, r + 1) || cleared(x, y)) continue;
     // Bedded in the slope, so that no underside shows.
     out.push({x, y, z: z - .6 * r * g, r, h: hash(i, j, 77), coast, slab, tor});

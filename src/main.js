@@ -1,4 +1,5 @@
 // Patmos on foot: game loop, walker, scooter, camera, discoveries.
+import {open} from './halves.js';
 import * as THREE from 'three';
 import {PHONE} from './spare.js';
 import {world, loadWorld, arrived as relief, ground, shore, blocked, buildTerrain, buildHorizon, buildRoads, streamChunks, mouldOn, pour, chunks, onRoad, V, WATER, clock, eye, ramp} from './world.js';
@@ -273,7 +274,7 @@ async function boot() {
   picture.begin(scene); buildTerrain(scene); buildHorizon(scene); buildSea(picture.water); settleHouses(); later.add(...buildPlaces(scene), ...farJobs(here).map(j => ({...j, rank: 1}))); town.add(houses); buildLife(scene, floor); buildRent(me, floor); buildDrive(me, floor); buildPeople(scene, floor); buildHeld(scene); embark(me, floor, say, settle); tables(me, SERVICE, scene); tables(me, CAFE, scene); scene.add(avatar.root, scooter, scooter.beam, ...lamps); avatar.root.visible = true;
   later.complete(here[0], here[1], later.PLANTED, world.chunk); land(here[0], here[1], here[2], later.AT_BUTTON); if (old) { me.hour = saved.hour; me.seen = new Set(saved.seen); me.rung = new Set(saved.rung); me.parked = saved.parked ?? null; pocket.fill(saved.pocket); restore(saved.rent); if (killed) remount(saved); }
   if (!me.parked) parkNear();
-  $('#play').disabled = false; label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
+  $('#play').disabled = false; open(); label(old ? 'resume' : 'start'); $('#reset').hidden = !old; requestAnimationFrame(loop);
 }
 // The flight over the island behind the title, given back when the walk starts. Once running it moves by itself, so the long work of the start waits for it, a second at most; on a thin line, where it cannot be running in time, not at all.
 const film = $('#film'), still = matchMedia('(prefers-reduced-motion: reduce)').matches; let rolling;

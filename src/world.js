@@ -1,4 +1,5 @@
 // The island: relief, shore, photo chunks, roads. Local metres, x east, y north, z up.
+import {halved} from './halves.js';
 import {lean} from './lean.js';
 import {PHONE, reindex} from './spare.js';
 import * as THREE from 'three';
@@ -447,7 +448,7 @@ ${world.rugged.filter(w => !w[3]).map(([x, y, r]) => `  untilled = max(untilled,
 export const chunks = new Map();
 let overview, wholeBox;
 // Phones hold the photos at half size.
-const SMALL = matchMedia('(pointer: coarse)').matches, SIDE = lean ? 512 : 1024;
+const SMALL = matchMedia('(pointer: coarse)').matches, SIDE = halved.ground || lean ? 512 : 1024;
 // Nodes between two vertices of a far chunk; side of a tile in cells; spacings of a tile by its distance; depth (m) of the skirts that close the joints.
 const COARSE = 4, TILE = 50, SPACINGS = [[1, SMALL ? 260 : 420], [2, SMALL ? 600 : 1000], [5, 1e9]], SKIRT = 9;
 const plans = new Map();
@@ -502,7 +503,7 @@ function refineChunk(c, x, y) {
 // The tiles of the near chunks follow the walker: every node close by, fewer farther off.
 function refine(x, y) { seen[0] = x; seen[1] = y; for (const c of chunks.values()) if (c.near && !works.has(c)) refineChunk(c, x, y); }
 export function buildTerrain(scene) {
-  overview = texture('world/island.jpg'); overview.colorSpace = THREE.SRGBColorSpace; overview.anisotropy = 8;
+  overview = texture('world/island.jpg', undefined, halved.island ? [1000, 1500] : undefined); overview.colorSpace = THREE.SRGBColorSpace; overview.anisotropy = 8;
   const [x0, x1, y0, y1] = world.bounds; wholeBox = new THREE.Vector4(x0, y0, x1 - x0, y1 - y0);
   for (const [cx, cy] of world.chunks) {
     const m = new THREE.Mesh(new THREE.BufferGeometry(), groundMaterial(overview, wholeBox)); m.receiveShadow = true; m.name = 'ground'; /* Its matter is the dearest: drawn after all that hides it. */ m.renderOrder = 1; scene.add(m);

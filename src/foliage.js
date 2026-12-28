@@ -1,4 +1,5 @@
 // Plants as models: scanned or grown wood, clumps of photographed foliage, their physical material in the wind, and flat views of them for the distance.
+import {halved, opened} from './halves.js';
 import * as THREE from 'three';
 import {PHONE} from './spare.js';
 import {hash, ramp, clock, eye, arrived} from './world.js';
@@ -9,8 +10,8 @@ const BASE = new URL('../assets/models/plants/', import.meta.url).href, SMALL = 
 // Tiles of the foliage sheet, four in a row, five rows.
 export const TILE = Object.fromEntries(['olive', 'olive2', 'tamarisk', 'tamarisk2', 'pine', 'pine2', 'cypress', 'carob', 'spurge', 'twigs', 'thyme', 'grass', 'oats', 'fig', 'bougainvillea', 'eucalyptus', 'frond', 'agave', 'prickly', 'oleander'].map((k, i) => [k, i]));
 const COLS = 4, ROWS = 5, PINE_BARK = 3;
-const sheet = (file, colour) => { const t = texture(BASE + file, arrived); t.flipY = false; t.anisotropy = SMALL ? 2 : 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
-let sheets; const sheetsOf = () => sheets ||= {leafC: sheet('foliage_c.webp', true), leafN: sheet('foliage_n.webp'), barkC: sheet('bark_c.webp', true), barkN: sheet('bark_n.webp')};
+const sheet = (file, colour, side) => { const t = texture(BASE + file, halved.leaves ? opened.then(() => arrived) : arrived, halved.leaves ? side : undefined); t.flipY = false; t.anisotropy = SMALL ? 2 : 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
+let sheets; const sheetsOf = () => sheets ||= {leafC: sheet('foliage_c.webp', true, [1024, 1280]), leafN: sheet('foliage_n.webp', false, [1024, 1280]), barkC: sheet('bark_c.webp', true, [1024, 1024]), barkN: sheet('bark_n.webp', false, [1024, 1024])};
 
 // --- Geometry ----------------------------------------------------------------
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -231,7 +232,7 @@ const WIND = `
 // Colour of the wood or the leaf; small far leaves keep their share of the sheet.
 const PICK = `
   vec4 leafC = texture2D(map, vMapUv, -0.7); vec3 barkC = texture2D(uBarkC, vMapUv).rgb; bool wood = vLook.x > 0.5;
-  { vec2 q = vMapUv * vec2(2048.0, 2560.0); float lod = 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q)))); leafC.a *= 1.0 + 0.12 * max(0.0, lod); }
+  { vec2 q = vMapUv * ${halved.leaves ? 'vec2(textureSize(map, 0))' : 'vec2(2048.0, 2560.0)'}; float lod = 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q)))); leafC.a *= 1.0 + 0.12 * max(0.0, lod); }
   diffuseColor *= wood ? vec4(barkC, 1.0) : leafC;
 `;
 // Leaves let some of the sun through and shine a little.

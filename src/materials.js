@@ -1,4 +1,5 @@
 // Photographed matter: physical materials by name, sized in metres, loaded when first drawn.
+import {halved} from './halves.js';
 import * as THREE from 'three';
 import index from '../assets/tex/index.js';
 import {dress, picture} from './get.js';
@@ -6,6 +7,8 @@ import {dress, picture} from './get.js';
 const BASE = new URL('../assets/tex/', import.meta.url).href, SMALL = matchMedia('(pointer: coarse)').matches;
 // Matter without courses or joints: neighbouring projections may melt into one another.
 const LOOSE = new Set(['cliff', 'coast_rock', 'boulder', 'soil', 'gravel', 'dry_grass', 'sand', 'pebbles', 'bark', 'plaster', 'limewash', 'trachyte', 'concrete']);
+// Halved on a phone: whitewash, the paving of Chora, the earth by the mills. Bare stone, the quay and the shingle stay whole.
+const SMALLER = new Set(['limewash', 'plaster', 'plaster_old', 'flags', 'kalderimi', 'sand']);
 // Limed rubble: the blue of the normal picture is the height, 0 to 1 over `RISE` metres (`LIMED` in tools/fetch_assets.py).
 const STONES = new Set(['limewash']), RISE = .16;
 // Beside the eye the lumps of old walls stand out this many times as far as the picture has them, and throw shadows this much deeper.
@@ -30,22 +33,25 @@ export function sheet(name) {
   for (const k of ['c', 'n', 'm']) { const t = s[k] = new THREE.Texture(pixel(first[k])); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = SMALL ? 2 : 8; if (k === 'c') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }
   s.load = () => {
     if (s.asked) return; s.asked = true;
-    for (const k of ['c', 'n', 'm']) { pending.n++; dress(s[k], `${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`).catch(() => console.warn('missing matter', name, k)).then(() => pending.n--); }
+    // The blue of a limed stone's normal picture is its height: that one stays whole.
+    const size = k => halved.walls && SMALLER.has(name) && !(k === 'n' && STONES.has(name)) ? [256, 256] : undefined;
+    for (const k of ['c', 'n', 'm']) { pending.n++; dress(s[k], `${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`, size(k)).catch(() => console.warn('missing matter', name, k)).then(() => pending.n--); }
   };
   sheets.set(name, s); return s;
 }
 // Several matters in two array textures, for a surface that blends them: `c` colour, `n` normal x and y, roughness, occlusion.
 export function layers(names) {
-  const px = SMALL ? 512 : 1024, first = names.map(n => sheet(n).c.image.getContext('2d').getImageData(0, 0, 1, 1).data), make = (data, color) => {
+  // Halved, the colour alone: the relief and roughness stay whole.
+  const px = SMALL ? 512 : 1024, shade = halved.bed ? 256 : px, first = names.map(n => sheet(n).c.image.getContext('2d').getImageData(0, 0, 1, 1).data), make = (data, color) => {
     const t = new THREE.DataArrayTexture(data, 1, 1, names.length); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = SMALL ? 2 : 8; if (color) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
   };
   const L = {c: make(new Uint8Array(first.flatMap(d => [...d])), true), n: make(new Uint8Array(names.flatMap(() => [128, 128, 220, 255]))), size: names.map(n => index[n].size), mean: names.map(n => index[n].mean), asked: false};
-  const pixels = async (name, k) => { const im = await picture(`${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`), c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0, px, px); return g.getImageData(0, 0, px, px).data; };
+  const pixels = async (name, k, px) => { const im = await picture(`${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`), c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0, px, px); return g.getImageData(0, 0, px, px).data; };
   L.load = async () => {
-    if (L.asked) return; L.asked = true; pending.n++; const one = 4 * px * px, C = new Uint8Array(one * names.length), N = new Uint8Array(one * names.length);
+    if (L.asked) return; L.asked = true; pending.n++; const one = 4 * px * px, ink = 4 * shade * shade, C = new Uint8Array(ink * names.length), N = new Uint8Array(one * names.length);
     try {
-      await Promise.all(names.map(async (name, i) => { const [c, n, m] = await Promise.all(['c', 'n', 'm'].map(k => pixels(name, k))); C.set(c, i * one); for (let q = 0, o = i * one; q < one; q += 4) { N[o + q] = n[q]; N[o + q + 1] = n[q + 1]; N[o + q + 2] = m[q + 1]; N[o + q + 3] = m[q]; } }));
-      for (const [t, data] of [[L.c, C], [L.n, N]]) { t.dispose(); t.image = {data, width: px, height: px, depth: names.length}; t.onUpdate = () => { t.image.data = null; }; t.needsUpdate = true; }
+      await Promise.all(names.map(async (name, i) => { const [c, n, m] = await Promise.all(['c', 'n', 'm'].map(k => pixels(name, k, k === 'c' ? shade : px))); C.set(c, i * ink); for (let q = 0, o = i * one; q < one; q += 4) { N[o + q] = n[q]; N[o + q + 1] = n[q + 1]; N[o + q + 2] = m[q + 1]; N[o + q + 3] = m[q]; } }));
+      for (const [t, data, side] of [[L.c, C, shade], [L.n, N, px]]) { t.dispose(); t.image = {data, width: side, height: side, depth: names.length}; t.onUpdate = () => { t.image.data = null; }; t.needsUpdate = true; }
     } finally { pending.n--; }
   };
   return L;

@@ -1,8 +1,7 @@
 // Photographed matter: physical materials by name, sized in metres, loaded when first drawn.
 import * as THREE from 'three';
 import index from '../assets/tex/index.js';
-import {picture} from './get.js';
-import {show} from './spare.js';
+import {dress, picture} from './get.js';
 
 const BASE = new URL('../assets/tex/', import.meta.url).href, SMALL = matchMedia('(pointer: coarse)').matches;
 // Matter without courses or joints: neighbouring projections may melt into one another.
@@ -31,7 +30,7 @@ export function sheet(name) {
   for (const k of ['c', 'n', 'm']) { const t = s[k] = new THREE.Texture(pixel(first[k])); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = SMALL ? 2 : 8; if (k === 'c') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }
   s.load = () => {
     if (s.asked) return; s.asked = true;
-    for (const k of ['c', 'n', 'm']) { pending.n++; picture(`${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`).then(im => { s[k].dispose(); show(s[k], im); }, () => console.warn('missing matter', name, k)).then(() => pending.n--); }
+    for (const k of ['c', 'n', 'm']) { pending.n++; dress(s[k], `${BASE}${SMALL ? 's/' : ''}${name}_${k}.webp`).catch(() => console.warn('missing matter', name, k)).then(() => pending.n--); }
   };
   sheets.set(name, s); return s;
 }

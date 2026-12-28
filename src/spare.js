@@ -20,7 +20,7 @@ if (PHONE) {
   for (const [name, real, key] of [['computeBoundingBox', box, 'boundingBox'], ['computeBoundingSphere', sphere, 'boundingSphere']]) P[name] = function () { const a = this.attributes.position; if (given(a) && a.bounds) this[key] = a.bounds[key].clone(); else real.call(this); };
 }
 // A photograph for a texture, decoded once: on a phone it goes when the card has it.
-export function show(t, image) { t.image = image; if (PHONE) t.onUpdate = () => { t.source.data = null; }; t.needsUpdate = true; }
+export function show(t, image) { t.image = image; t.userData.there = true; if (PHONE) t.onUpdate = () => { t.source.data?.close?.(); t.source.data = null; }; t.needsUpdate = true; }
 // A picture made of numbers, given up by a phone once on the card.
 export const once = t => { if (PHONE) t.onUpdate = () => { t.image.data = null; }; return t; };
 // The renderer's count of what it holds; `counted` tells it.

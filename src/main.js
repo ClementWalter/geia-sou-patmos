@@ -25,7 +25,7 @@ import {plantChunk, dressTrees, dressGround, nearTrees} from './plants.js';
 import {avatar, poseAvatar, loadFigure, scooter, yieldTo} from './figure.js';
 import {t, own, greek, onLanguage, loadLanguage} from './language.js';
 import * as sound from './sound.js';
-import {get, picture as imageOf} from './get.js';
+import {get, send, picture as imageOf} from './get.js';
 import * as later from './later.js';
 import {work as makeAhead} from './ahead.js';
 import {admit, admitAll} from './stage.js';
@@ -258,7 +258,7 @@ export function frame(dt) {
   setHour(scene, me.hour, game.view ? camera.position : A.position, camera.getWorldDirection(facing)); nightWindows(); rockBoats(clock.value, camera.position.x, -camera.position.z, camera); yieldTo(camera.position); live(clock.value, camera.position.x, -camera.position.z, light.night);
   // Behind the film the ground is shaped in larger slices, and one picture in ten is drawn.
   if (jumped) { jumped = false; visit(); streamNear(); for (const f of DRESS) f(); }
-  mouldOn(me.playing ? .8 : 12); later.some(me.playing ? 4 : 12, me.x, me.y); admit(renderer, camera, clock.value); pour(renderer); const turn = ++tick % 12; if (turn === 0) streamNear(); else DRESS[[2, 4, 6, 8, 10, 11].indexOf(turn)]?.(); if (turn === 0) { lightLamps(); if (me.playing) { discover(); visit(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03 + (wayOf(me)?.wash?.() ?? 0), wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: steering(me) ? wayOf(me).engine ?? .07 : 0, rev: wayOf(me)?.rev?.(me) ?? 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 180 === 0 && me.playing) store();
+  mouldOn(me.playing ? .8 : 12); later.some(me.playing ? 4 : 12, me.x, me.y); admit(renderer, camera, clock.value); pour(renderer); send(renderer, me.playing ? 4 : 12); const turn = ++tick % 12; if (turn === 0) streamNear(); else DRESS[[2, 4, 6, 8, 10, 11].indexOf(turn)]?.(); if (turn === 0) { lightLamps(); if (me.playing) { discover(); visit(); const s = shore(me.x, me.y); sound.mix({sea: .5 * Math.exp(-Math.max(0, s - 5) / 45) + .03 + (wayOf(me)?.wash?.() ?? 0), wind: .1 + .35 * ramp(60, 240, me.z) + .012 * Math.abs(me.speed), cicada: .5 * (1 - light.night) * ramp(8, 11, me.hour) * Math.min(1, nearTrees.length / 160) * ramp(.9, .1, light.sunset), engine: steering(me) ? wayOf(me).engine ?? .07 : 0, rev: wayOf(me)?.rev?.(me) ?? 48 + 4.5 * Math.abs(me.speed)}); } } if (tick % 180 === 0 && me.playing) store();
   if (me.playing) { if (tick % 6 === 0) lookAround(me); pointOut(camera); compass(); speed(me); minimap(me, marks()); } hideBehindHills(scene, ground, camera.position); if (me.playing || game.view || tick % 10 === 0) picture.draw(scene, camera);
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (game.paused) return; frame(dt); if (dt < .05) picture.pace(dt); }

@@ -4,7 +4,7 @@ import {PHONE, reindex} from './spare.js';
 import * as THREE from 'three';
 import {matter, layers, MATTER, LAYERS} from './materials.js';
 import {roadTexture} from './textures.js';
-import {get, texture} from './get.js';
+import {decoded, get, picture, texture} from './get.js';
 export {roadTexture};
 import {onRoad} from './roads.js';
 export {buildRoads, onRoad} from './roads.js';
@@ -521,14 +521,17 @@ export function pour(renderer) {
   // The smaller copies are made with the last strip.
   const y = next.y, end = Math.min(h, y + ROWS); to.generateMipmaps = end === h; strip.min.set(0, y); strip.max.set(w, end); renderer.copyTextureToTexture(from, to, strip, row.set(0, y));
   // The card holds the photo now: on a phone the decoded copy, megabytes outside the script's heap, is given back.
-  next.y = end; if (end === h) { pouring.shift(); if (PHONE) from.image.close(); done(to); }
+  next.y = end; if (end === h) { pouring.shift(); if (PHONE) from.image.close?.(); done(to); }
+}
+// The same photo where the browser cannot decode it so: drawn upside down on a canvas.
+async function drawnOver(url) {
+  const im = await picture(url), c = document.createElement('canvas'), g = c.getContext('2d'), side = SMALL || lean ? SIDE : im.naturalWidth; c.width = c.height = side; g.translate(0, side); g.scale(1, -1); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, side, side); return c;
 }
 async function photo(url, wanted) {
-  const r = await get(url);
-  const t = new THREE.Texture(await createImageBitmap(await r.blob(), {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(SMALL || lean) && {resizeWidth: SIDE, resizeHeight: SIDE, resizeQuality: 'high'}}));
+  const t = new THREE.Texture(await decoded(await (await get(url)).blob(), true, (SMALL || lean) && [SIDE, SIDE]) ?? await drawnOver(url));
   t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const from = new THREE.Texture(t.image); return new Promise(done => pouring.push({to: t, from, y: 0, wanted, done}));
 }
-const drain = t => { t.dispose(); t.image.close(); };
+const drain = t => { t.dispose(); t.image.close?.(); };
 // Chunks coming near get their photo and `fill` adds their trees and roads; those left behind give them back.
 export function streamChunks(x, y, fill, drop) {
   refine(x, y); let turn = true;
